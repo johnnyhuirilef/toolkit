@@ -6,7 +6,7 @@ import type {
   UpdateFilter,
   WithoutId,
 } from 'mongodb';
-import { isNullish, shake, tryit } from 'radashi';
+import { isNullish, pick, shake, tryit } from 'radashi';
 
 import type { DatabaseLike } from './collection-like.js';
 import type { CollectionDef, Doc } from './collection.js';
@@ -42,13 +42,16 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     return error ? err(toDbError(error)) : ok(value as Infer<Schema>);
   };
 
-  const parsePartialSchema = (data: unknown): Result<Partial<Infer<Schema>>> => {
-    // ponytail: ZodCompat doesn't expose partial() — probe at runtime to avoid hard Zod dependency.
-    const partial =
-      'partial' in schema && typeof (schema as { partial?: unknown }).partial === 'function'
-        ? (schema as { partial: () => ZodCompat }).partial()
-        : schema;
-    const [error, value] = tryit(() => partial.parse(data))();
+  const parsePartialSchema = (data: object): Result<Partial<Infer<Schema>>> => {
+    const [error, value] = tryit(() => {
+      // ponytail: ZodCompat doesn't expose partial() — probe at runtime to avoid hard Zod dependency.
+      if (!('partial' in schema) || typeof schema.partial !== 'function') return schema.parse(data);
+      const partial = (schema as { partial: () => ZodCompat<object> }).partial();
+      // ponytail: Zod 4 fills in `.default()` values for keys the patch never sent; writing them
+      // would reset stored fields, so only keys the caller supplied survive.
+      const sent = shake(data);
+      return pick(partial.parse(data), (_value, key) => Object.hasOwn(sent, key));
+    })();
     return error ? err(toDbError(error)) : ok(value as Partial<Infer<Schema>>);
   };
 

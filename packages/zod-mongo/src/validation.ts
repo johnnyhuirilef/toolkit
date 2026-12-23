@@ -22,9 +22,7 @@ export const validateIdStrategy = (value: unknown): value is IdStrategy =>
   value === 'objectid' || value === 'uuid' || value === 'string' || validateZodCompat(value);
 
 // IndexSpec (IndexDescription['key']) is a plain key/direction object, or a Map — the driver's
-// own createIndexes() accepts either. generateIndexMigration()'s Object.keys() call only walks
-// the plain-object case; that pre-existing gap is not something this boundary check should widen
-// or narrow — it stays honest to the declared union.
+// own createIndexes() accepts either.
 const validateIndexSpec = (value: unknown): value is IndexSpec =>
   isObject(value) || value instanceof Map;
 

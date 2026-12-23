@@ -102,6 +102,35 @@ describe('generateIndexMigration()', () => {
   });
 });
 
+const setupMapSpec = () => ({
+  output: generateIndexMigration(
+    defineCollection({
+      name: 'users',
+      schema,
+      indexes: [
+        index(
+          new Map([
+            ['email', 1],
+            ['name', -1],
+          ]),
+        ),
+      ],
+    }),
+  ),
+});
+
+describe('generateIndexMigration() with a Map spec', () => {
+  it('should keep the index keys in up() when the spec is a Map', () => {
+    const { output } = setupMapSpec();
+    expect(output.replaceAll(/\s/g, '')).toContain('"key":{"email":1,"name":-1}');
+  });
+
+  it('should drop the index by its MongoDB name in down() when the spec is a Map', () => {
+    const { output } = setupMapSpec();
+    expect(output).toContain('dropIndexes(["email_1_name_-1"])');
+  });
+});
+
 describe('syncIndexes()', () => {
   describe('with indexes defined', () => {
     const col = defineCollection({

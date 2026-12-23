@@ -34,6 +34,10 @@ export const syncIndexes = async (
   return isNullish(error) ? ok(void 0) : err(toDbError(error));
 };
 
+// ponytail: a Map spec serializes to `{}` in JSON and has no own keys — flatten it first.
+const toPlainSpec = (spec: IndexSpec): Record<string, unknown> =>
+  spec instanceof Map ? Object.fromEntries(spec) : { ...spec };
+
 const emptyMigration = () => dedent`
   'use strict'
 
@@ -62,7 +66,10 @@ export const generateIndexMigration = (
   if (isEmpty(collection.indexes)) return emptyMigration();
 
   const specs = JSON.stringify(
-    collection.indexes.map((indexEntry) => ({ key: indexEntry.spec, ...indexEntry.options })),
+    collection.indexes.map((indexEntry) => ({
+      key: toPlainSpec(indexEntry.spec),
+      ...indexEntry.options,
+    })),
     null,
     2,
   );
@@ -71,9 +78,8 @@ export const generateIndexMigration = (
   const names = JSON.stringify(
     collection.indexes.map((indexEntry) => {
       if (indexEntry.options?.name) return indexEntry.options.name;
-      const keys = Object.keys(indexEntry.spec as object);
-      return keys
-        .map((key) => `${key}_${String((indexEntry.spec as Record<string, number | string>)[key])}`)
+      return Object.entries(toPlainSpec(indexEntry.spec))
+        .map(([key, direction]) => `${key}_${String(direction)}`)
         .join('_');
     }),
   );

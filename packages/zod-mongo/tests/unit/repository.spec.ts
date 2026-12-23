@@ -9,6 +9,7 @@ import type {
 import { ObjectId } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
+import * as z4 from 'zod/v4';
 
 import { findAndModifyResult } from './driver-shape.js';
 import type { CollectionLike, DatabaseLike } from '../../src/collection-like.js';
@@ -1463,5 +1464,122 @@ describe('update patches with an explicit null field', () => {
       { $set: { deletedAt: null } },
       expect.anything(),
     );
+  });
+});
+
+// Zod 4 applies `.default()` inside `.optional()`, so `.partial().parse()` fills in fields the
+// caller never sent; Zod 3 does not. Both must write only what the patch contains.
+describe.each([
+  {
+    version: 'Zod 3',
+    schemaWithDefaults: z.object({ name: z.string(), role: z.string().default('user') }),
+  },
+  {
+    version: 'Zod 4',
+    schemaWithDefaults: z4.object({ name: z4.string(), role: z4.string().default('user') }),
+  },
+])('update patches on a schema with defaults ($version)', ({ schemaWithDefaults }) => {
+  type DefaultsDoc = { _id: string; name: string; role: string };
+
+  const setupDefaults = () => {
+    const coll = makeCollection<DefaultsDoc>();
+    const collection = defineCollection({
+      name: 'defaults-test',
+      schema: schemaWithDefaults as ZodCompat<{ name: string; role: string }>,
+      idStrategy: 'uuid' as const,
+    });
+    return { coll, repo: createRepository(collection, makeDb(coll)) };
+  };
+
+  it('should leave defaulted fields untouched when updateById does not send them', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateById('uuid-1', { name: 'Ann' });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'uuid-1' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should leave defaulted fields untouched when updateOne does not send them', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateOne({ name: 'Bob' }, { name: 'Ann' });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { name: 'Bob' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should leave defaulted fields untouched when updateMany does not send them', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateMany({ name: 'Bob' }, { name: 'Ann' });
+
+    expect(coll.updateMany).toHaveBeenCalledWith(
+      { name: 'Bob' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should treat an explicit undefined as not sent when the field has a default', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateById('uuid-1', { name: 'Ann', role: undefined });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'uuid-1' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should write a defaulted field when the patch sends it', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateById('uuid-1', { role: 'admin' });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'uuid-1' },
+      { $set: { role: 'admin' } },
+      expect.anything(),
+    );
+  });
+});
+
+const setupThrowingPartial = () => {
+  const coll = makeCollection();
+  const schemaWithThrowingPartial = {
+    _output: { name: '' },
+    parse: (data: unknown) => schema.parse(data),
+    partial: () => {
+      throw new Error('.partial() cannot be used on object schemas containing refinements');
+    },
+  };
+  const collection = defineCollection({
+    name: 'throwing-partial-test',
+    schema: schemaWithThrowingPartial,
+    idStrategy: 'uuid' as const,
+  });
+  return { coll, repo: createRepository(collection, makeDb(coll)) };
+};
+
+// Zod 4.6.7 throws from `.partial()` itself when the object schema carries refinements.
+describe('update patches on a schema whose partial() throws', () => {
+  it('should return err without touching the driver when partial() throws', async () => {
+    const { coll, repo } = setupThrowingPartial();
+
+    const result = await repo.updateById('uuid-1', { name: 'Ann' });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { message: '.partial() cannot be used on object schemas containing refinements' },
+    });
+    expect(coll.findOneAndUpdate).not.toHaveBeenCalled();
   });
 });

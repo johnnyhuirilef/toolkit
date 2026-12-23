@@ -347,6 +347,10 @@ if (bulk.ok) {
 }
 ```
 
+A patch only writes the fields you send: `.default()` values in the schema apply on insert, never on
+update. With Zod 4, a schema that has object-level refinements (`.refine()` on the `z.object()`)
+cannot be made partial, so these three methods return an error for it — use `updateRaw` there.
+
 All update methods accept an optional `options` parameter forwarded directly to the MongoDB driver:
 
 ```typescript
@@ -460,7 +464,7 @@ type DbErrorKind =
   | 'validation' // Zod parse failed (insert/update input) — no DB call was made
   | 'duplicate-key' // MongoDB error code 11000 (unique index violation)
   | 'not-found' // upsert returned null after write (NotFoundError)
-  | 'connection' // reserved for future use
+  | 'connection' // driver network or server-selection failure
   | 'unknown'; // any other driver error
 ```
 
