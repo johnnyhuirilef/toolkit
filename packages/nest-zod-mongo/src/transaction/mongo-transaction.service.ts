@@ -7,10 +7,10 @@ import { isError, isObject, tryit } from 'radashi';
 import type { MongoClientWrapper } from '../zod-mongo.interfaces.js';
 
 // The driver aborts only when its callback throws, and retries only when it receives its own
-// labelled error back, so a returned err must be rethrown with the original cause.
+// labelled error back, so a returned err must be rethrown as the driver error it carries.
 const toRollbackError = (error: unknown): Error => {
-  if (isError(error)) return error;
-  if (isObject(error) && 'cause' in error && isError(error.cause)) return error.cause;
+  if (isError(error) && 'hasErrorLabel' in error) return error;
+  if ((isError(error) || isObject(error)) && 'cause' in error) return toRollbackError(error.cause);
   return new Error('Transaction rolled back: the callback returned err');
 };
 

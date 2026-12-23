@@ -603,9 +603,9 @@ export class TransferService {
 ```
 
 Check each result inside the callback, as above: a failed operation you ignore does not reach `run`,
-so it cannot roll back. Return driver errors unchanged (`return debit`) so the driver can retry
-transient failures. A retry calls the callback again, so keep emails, HTTP calls and other side
-effects out of it.
+so it cannot roll back. Return driver errors unchanged (`return debit`), or set them as the `cause`
+of your own error, so the driver can retry transient failures. A retry calls the callback again, so
+keep emails, HTTP calls and other side effects out of it.
 
 ---
 

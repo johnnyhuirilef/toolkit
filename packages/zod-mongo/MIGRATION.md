@@ -26,6 +26,8 @@ after this one.
 | `findOne(filter, { projection })`                     | `findOne({ where: filter, options: { projection } })` |
 | `query().filter(f).sort(s).limit(n).exec()`           | `find({ where: f, sort: s, limit: n })`               |
 
+Only the option is named `idStrategy`. The collection still exposes its value as `Users.id`.
+
 ## Steps
 
 ### 1. Switch the package and let TypeScript guide you
