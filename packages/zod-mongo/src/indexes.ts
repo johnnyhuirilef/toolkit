@@ -4,6 +4,7 @@ import { dedent, isEmpty, isNullish, isObject, tryit } from 'radashi';
 import type { DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
 import { ConfigurationError, toDbError } from './errors.js';
+import type { KeyOf } from './query.js';
 import { err, ok } from './result.js';
 import type { Result } from './result.js';
 
@@ -20,12 +21,14 @@ type IndexKey = IndexField | DirectedIndexField;
 
 type Leaf = string | number | bigint | boolean | null | undefined | Date | ObjectId | Binary;
 
-/** A reference to every field of `T`, nested ones included. */
-export type IndexFields<T> = T extends Leaf
-  ? unknown
-  : T extends readonly (infer Item)[]
-    ? IndexFields<Item>
-    : { readonly [Key in keyof T & string]-?: IndexField & IndexFields<NonNullable<T[Key]>> };
+// The indexable objects inside T: skips leaves, looks through arrays, keeps every union member.
+type ObjectIn<T> = T extends Leaf ? never : T extends readonly (infer Item)[] ? ObjectIn<Item> : T;
+type ValueAt<T, Key> = T extends unknown ? (Key extends keyof T ? T[Key] : never) : never;
+
+/** A reference to every field of `T`, nested ones and those of any union member included. */
+export type IndexFields<T> = {
+  readonly [Key in KeyOf<ObjectIn<T>>]: IndexField & IndexFields<ValueAt<ObjectIn<T>, Key>>;
+};
 
 const fieldAt = (path: string): object =>
   new Proxy(

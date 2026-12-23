@@ -27,10 +27,10 @@ requested).
 ## Trust Boundary: Filters and Raw Updates Are Not Validated
 
 `@wenu/mongo` (and by extension `@wenu/nest-mongo`) validates **documents** with Zod on every insert
-and update. It does **not** validate the shape of MongoDB **filters** or `updateRaw` operators —
-`Filter<Doc>` and `UpdateFilter<Doc>` objects passed to `find`, `findOne`, `count`, `exists`,
-`updateOne`, `updateMany`, `deleteMany`, `query().filter()`, and `updateRaw` are forwarded to the
-driver as-is.
+and update. It does **not** validate the shape of MongoDB **filters** or `updateRaw` operators — the
+filters passed to `find`, `findOne`, `count`, `exists`, `upsertOne`, `updateOne`, `updateMany`,
+`deleteOne` and `deleteMany`, and the filters and updates passed to `updateRaw`, are forwarded to
+the driver as-is.
 
 This is a deliberate design choice — validating arbitrary filter shapes would require a parallel
 schema system for MongoDB query operators. It also means that passing untrusted input (request

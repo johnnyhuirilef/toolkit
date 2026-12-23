@@ -86,6 +86,21 @@ describe('find()', () => {
   });
 });
 
+describe('query precedence', () => {
+  it('should prefer the query sort over the one inside options', async () => {
+    const { users } = setup();
+
+    const result = await users.find({
+      where: { role: 'admin' },
+      sort: { name: 1 },
+      limit: 1,
+      options: { sort: { name: -1 }, limit: 3 },
+    });
+
+    expect(result).toStrictEqual({ ok: true, value: [USERS[1]] });
+  });
+});
+
 describe('findOne()', () => {
   it('should return the first match in sort order', async () => {
     const { users } = setup();
@@ -107,6 +122,8 @@ describe('findOne()', () => {
 describe('malformed queries from untyped callers', () => {
   it.each([
     { scenario: 'find receives a bare filter', method: 'find', argument: { role: 'admin' } },
+    { scenario: 'find has a null where', method: 'find', argument: { where: null } },
+    { scenario: 'findOne has an array where', method: 'findOne', argument: { where: [] } },
     { scenario: 'findOne receives a bare filter', method: 'findOne', argument: { name: 'Bob' } },
     { scenario: 'findOne receives no query', method: 'findOne', argument: undefined },
     { scenario: 'findOne has no where', method: 'findOne', argument: { sort: { name: 1 } } },
@@ -121,6 +138,22 @@ describe('malformed queries from untyped callers', () => {
       const { callUntyped } = setup();
 
       const result = await callUntyped(method, argument);
+
+      expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
+    },
+  );
+});
+
+describe('find() called with the 0.4 signature', () => {
+  it.each([
+    { scenario: 'an empty filter', filter: {} },
+    { scenario: 'no filter', filter: undefined },
+  ])(
+    'should reject a second argument instead of ignoring it with $scenario',
+    async ({ filter }) => {
+      const { users } = setup();
+
+      const result: unknown = await Reflect.apply(users.find, undefined, [filter, { limit: 1 }]);
 
       expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
     },

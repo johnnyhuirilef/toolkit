@@ -94,6 +94,8 @@ const UserCollection = defineCollection('users', {
   schema: z.object({
     name: z.string().min(1),
     email: z.string().email(),
+    role: z.enum(['admin', 'user', 'guest']).default('user'),
+    status: z.enum(['active', 'archived']).default('active'),
     createdAt: z.date(),
   }),
 });
@@ -317,7 +319,7 @@ const updatedOne = await users.updateOne({ email: 'alice@example.com' }, { name:
 // Bulk update — returns { modifiedCount }
 const bulk = await users.updateMany(
   { createdAt: { $lt: new Date('2024-01-01') } },
-  { name: 'archived' },
+  { status: 'archived' },
 );
 if (bulk.ok) {
   console.log(`Updated ${bulk.value.modifiedCount} documents`);
@@ -346,7 +348,7 @@ schema validation on the update itself:
 
 ```typescript
 // Increment a counter
-await users.updateRaw({ tag: 'active' }, { $inc: { loginCount: 1 } });
+await users.updateRaw({ status: 'active' }, { $inc: { loginCount: 1 } });
 
 // Push to an array
 await users.updateRaw({ _id: id }, { $push: { tags: 'premium' } });
@@ -359,7 +361,7 @@ await users.updateRaw({ _id: id }, { $unset: { legacyField: '' } });
 
 // With options
 const result = await users.updateRaw(
-  { status: 'inactive' },
+  { status: 'archived' },
   { $set: { archivedAt: new Date() } },
   { writeConcern: { w: 'majority' } },
 );
@@ -413,7 +415,7 @@ try {
     const order = await orders.session(session).insert({ userId, total: 99 });
     if (!order.ok) throw order.error.cause;
 
-    const user = await users.session(session).updateById(userId, { lastOrderAt: new Date() });
+    const user = await users.session(session).updateById(userId, { status: 'active' });
     if (!user.ok) throw user.error.cause;
     if (!user.value) throw new Error('user not found');
   });
@@ -813,6 +815,8 @@ Behaviour changes to check:
 - Writes take the schema **input** type. Fields with `.default()` are now optional, and fields with
   `.transform()` take the value before the transform.
 - Unknown fields in filters and `sort` no longer compile.
+- A missing filter returns a `validation` error in every method that needs one. `deleteMany()` and
+  `exists()` called without a filter from JavaScript used to match every document.
 - An unknown id strategy throws in `defineCollection()`, no longer in `createRepository()`.
 - `CollectionDef.indexes` holds driver index descriptions (`{ key, ...options }`), no longer
   `{ spec, options }`.
@@ -858,7 +862,7 @@ Returns a `Repository<typeof Collection>` bound to the collection definition and
 | `updateRaw(filter, update, options?)`               | `Promise<Result<{ modifiedCount: number }>>` |
 | `deleteById(id)`                                    | `Promise<Result<Doc \| null>>`               |
 | `deleteOne(filter)`                                 | `Promise<Result<Doc \| null>>`               |
-| `deleteMany(filter?)`                               | `Promise<Result<{ deletedCount: number }>>`  |
+| `deleteMany(filter)`                                | `Promise<Result<{ deletedCount: number }>>`  |
 | `aggregate(pipeline, outputSchema)`                 | `Promise<Result<Infer<Out>[]>>`              |
 | `session(clientSession)`                            | `Repository<typeof Collection>`              |
 

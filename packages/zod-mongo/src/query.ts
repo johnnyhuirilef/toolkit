@@ -1,9 +1,10 @@
 import type { Condition, Document, Filter, FindOptions, SortDirection } from 'mongodb';
-import { isNullish, isObject, shake } from 'radashi';
+import { isEmpty, isNullish, isObject, shake } from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
 
-type KeyOf<T> = T extends unknown ? keyof T & string : never;
+/** The keys of every member of a union, where `keyof` keeps only the shared ones. */
+export type KeyOf<T> = T extends unknown ? keyof T & string : never;
 type NestedPath<T> = `${KeyOf<T>}.${string}`;
 
 type RootOperators<T> = {
@@ -43,24 +44,28 @@ export type FindOneQuery<T> = Omit<FindQuery<T>, 'where' | 'limit'> & { readonly
 
 const QUERY_KEYS: ReadonlySet<string> = new Set(['where', 'sort', 'limit', 'skip', 'options']);
 
-// A bare filter from an untyped caller would otherwise be read as a query without `where`,
-// which matches every document.
-export const ensureFindQuery = <Query extends object>(query: Query): Query => {
-  const unknownKey = isObject(query)
-    ? Object.keys(query).find((key) => !QUERY_KEYS.has(key))
-    : String(query);
+// The guards below protect untyped callers: a missing filter, a bare filter or the 0.4 signature
+// would otherwise match every document.
+export const ensureFilter = <Filter>(filter: Filter): Filter => {
+  if (!isObject(filter))
+    throw new InvalidQueryError('A filter object is required. Pass {} to match every document.');
+  return filter;
+};
+
+export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
+  query: Query,
+  extraArguments: readonly unknown[],
+): Query => {
+  if (!isObject(query) || !isEmpty(extraArguments.filter((extra) => !isNullish(extra))))
+    throw new InvalidQueryError(
+      'Pass a single query object: { where, sort, limit, skip, options }.',
+    );
+  const unknownKey = Object.keys(query).find((key) => !QUERY_KEYS.has(key));
   if (!isNullish(unknownKey))
     throw new InvalidQueryError(
       `Unknown query key "${unknownKey}". Pass filters as { where: { ... } }.`,
     );
-  return query;
-};
-
-export const ensureFindOneQuery = <Query extends { readonly where?: unknown }>(
-  query: Query,
-): Query => {
-  if (!isObject(ensureFindQuery(query).where))
-    throw new InvalidQueryError('findOne() requires a "where" filter.');
+  if (query.where !== undefined) ensureFilter(query.where);
   return query;
 };
 

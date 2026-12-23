@@ -141,6 +141,16 @@ describe('collection types', () => {
   });
 });
 
+describe('index fields', () => {
+  it('should offer the fields of every variant when the document is a union', () => {
+    type Fields = IndexFields<Events['$inferSelect']>;
+    expectTypeOf<Fields>().toHaveProperty('type');
+    expectTypeOf<Fields>().toHaveProperty('x');
+    expectTypeOf<Fields>().toHaveProperty('code');
+    expectTypeOf<Fields>().not.toHaveProperty('y');
+  });
+});
+
 describe('query types', () => {
   type Find = Parameters<Repository<Users>['find']>[0];
   const accept = (query: Find) => query;

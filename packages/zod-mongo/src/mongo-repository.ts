@@ -15,7 +15,7 @@ import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
-import { ensureFindOneQuery, ensureFindQuery, toFindOptions } from './query.js';
+import { ensureFilter, ensureFindQuery, toFindOptions } from './query.js';
 import type { Where } from './query.js';
 import type { Repository } from './repository.js';
 import { err, ok } from './result.js';
@@ -40,7 +40,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
   // Where is the driver's Filter minus its index signature; TypeScript cannot relate the two
   // while Schema is still generic.
-  const toFilter = (where?: Where<TDoc>) => (where ?? {}) as Filter<TDoc>;
+  const toFilter = (where: Where<TDoc>) => ensureFilter(where) as Filter<TDoc>;
 
   const parseSchema = (data: unknown): Result<Infer<Schema>> => {
     const [error, value] = tryit(() => schema.parse(data))();
@@ -113,9 +113,9 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
           .then((found) => (isNullish(found) ? null : found) as TDoc | null),
       ),
 
-    findOne: (query) =>
+    findOne: (query, ...extraArguments: unknown[]) =>
       runSafe(async () => {
-        const { where, ...rest } = ensureFindOneQuery(query);
+        const { where, ...rest } = ensureFindQuery(query, extraArguments);
         const found = await coll.findOne(toFilter(where), {
           ...sessionOptions,
           ...toFindOptions(rest),
@@ -123,17 +123,20 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
         return found as TDoc | null;
       }),
 
-    find: (query = {}) =>
+    find: (query = {}, ...extraArguments: unknown[]) =>
       runSafe(async () => {
-        const { where, ...rest } = ensureFindQuery(query);
-        const cursor = coll.find(toFilter(where), {
+        const { where, ...rest } = ensureFindQuery(query, extraArguments);
+        const filter = where ? toFilter(where) : {};
+        // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
+        const cursor = coll.find(filter, {
           ...sessionOptions,
           ...toFindOptions(rest),
         });
         return (await cursor.toArray()) as TDoc[];
       }),
 
-    count: (filter) => runSafe(() => coll.countDocuments(toFilter(filter), sessionOptions)),
+    count: (filter) =>
+      runSafe(() => coll.countDocuments(filter ? toFilter(filter) : {}, sessionOptions)),
 
     exists: async (filter) => {
       const result = await runSafe(() =>
@@ -273,10 +276,10 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
           .then((result) => ({ deletedCount: result.deletedCount })),
       ),
 
-    aggregate: <Out extends ZodCompat>(pipeline: Document[], outputSchema: Out) =>
+    aggregate: <Out extends ZodCompat>(pipeline: readonly Document[], outputSchema: Out) =>
       runSafe(() =>
         coll
-          .aggregate(pipeline, sessionOptions)
+          .aggregate([...pipeline], sessionOptions)
           .toArray()
           .then((records) => records.map((r) => outputSchema.parse(r) as Infer<Out>)),
       ),

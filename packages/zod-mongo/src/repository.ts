@@ -24,7 +24,7 @@ export type Repository<Definition extends CollectionDef> = {
   count(filter?: Where<Select<Definition>>): Promise<Result<number>>;
   exists(filter: Where<Select<Definition>>): Promise<Result<boolean>>;
   insert(data: Definition['$inferInsert']): Promise<Result<Select<Definition>>>;
-  insertMany(data: Definition['$inferInsert'][]): Promise<Result<Select<Definition>[]>>;
+  insertMany(data: readonly Definition['$inferInsert'][]): Promise<Result<Select<Definition>[]>>;
   upsertById(
     id: Select<Definition>['_id'],
     data: Definition['$inferInsert'],
@@ -57,7 +57,7 @@ export type Repository<Definition extends CollectionDef> = {
   deleteOne(filter: Where<Select<Definition>>): Promise<Result<Select<Definition> | null>>;
   deleteMany(filter: Where<Select<Definition>>): Promise<Result<{ deletedCount: number }>>;
   aggregate<Out extends ZodCompat>(
-    pipeline: Document[],
+    pipeline: readonly Document[],
     outputSchema: Out,
   ): Promise<Result<Infer<Out>[]>>;
   session(clientSession: ClientSession): Repository<Definition>;

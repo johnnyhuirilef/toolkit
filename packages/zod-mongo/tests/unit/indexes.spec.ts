@@ -8,6 +8,7 @@ import {
   desc,
   generateIndexMigration,
   index,
+  indexFields,
   syncIndexes,
   uniqueIndex,
 } from '../../src/indexes.js';
@@ -173,6 +174,7 @@ describe('index()', () => {
     { scenario: 'a string', keys: 'email' },
     { scenario: 'undefined', keys: undefined },
     { scenario: 'no fields', keys: [] },
+    { scenario: 'a field without direction', keys: { field: indexFields<{ a: string }>().a } },
     { scenario: 'the 0.4 object spec', keys: { email: 1 } },
   ])('should throw ConfigurationError when an untyped caller passes $scenario', ({ keys }) => {
     expect(() => {
@@ -195,6 +197,9 @@ const setupMigration = () => ({
       ],
     }),
   ),
+  namedOutput: generateIndexMigration(
+    defineCollection('users', { schema, indexes: (f) => [index(f.email, { name: 'by_email' })] }),
+  ),
   quotedOutput: generateIndexMigration(
     defineCollection("user's", { schema, indexes: (f) => [index(f.email)] }),
   ),
@@ -209,6 +214,11 @@ describe('generateIndexMigration() edge cases', () => {
   it('should drop the index by its MongoDB name in down() when the key is a Map', () => {
     const { mapOutput } = setupMigration();
     expect(mapOutput).toContain('dropIndexes(["email_1_name_-1"])');
+  });
+
+  it('should drop a named index by its own name', () => {
+    const { namedOutput } = setupMigration();
+    expect(namedOutput).toContain('dropIndexes(["by_email"])');
   });
 
   it('should generate parsable JavaScript when the collection name contains a quote', () => {
