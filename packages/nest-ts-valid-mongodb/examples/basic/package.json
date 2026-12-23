@@ -22,6 +22,7 @@
   "dependencies": {
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
+    "@nestjs/platform-express": "^11.2.15",
     "@nestjs/testing": "^11.0.1",
     "@ioni/nest-ts-valid-mongodb": "workspace:*",
     "mongodb": "^7.9.0",

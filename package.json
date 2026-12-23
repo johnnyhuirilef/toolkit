@@ -60,6 +60,7 @@
     "typedoc": "^0.28.15",
     "typescript": "~5.9.2",
     "typescript-eslint": "^8.50.1",
+    "verdaccio": "^6.11.5",
     "vite": "^6.0.0",
     "vitest": "^4.1.12",
     "zod": "^4.6.6"
@@ -88,7 +89,6 @@
     "overrides": {
       "@ioni/nest-ts-valid-mongodb>mongodb": "^7.9.0",
       "@ioni/nest-ts-valid-mongodb>zod": "^4.6.6",
-      "@nestjs/platform-express": "^11.2.15",
       "axios@<1.21.0": "^1.21.0",
       "brace-expansion@>=5.0.0 <5.0.12": "^5.0.12",
       "file-type@<21.3.2": "^21.3.2",
@@ -100,8 +100,7 @@
       "smol-toml@<1.9.0": "^1.9.0",
       "ts-valid-mongodb>mongodb": "^7.9.0",
       "ts-valid-mongodb>zod": "^4.6.6",
-      "uuid@<11.1.1": "^11.1.1",
-      "verdaccio": "^6.11.5"
+      "uuid@<11.1.1": "^11.1.1"
     }
   }
 }
