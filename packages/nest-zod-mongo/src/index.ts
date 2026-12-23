@@ -24,10 +24,6 @@ export type {
   MongoClientWrapper,
 } from './zod-mongo.interfaces';
 
-// Health check (opt-in — requires @nestjs/terminus peer dep)
-export { MongoHealthIndicator } from './health/mongo-health.indicator.js';
-export { MongoHealthModule } from './health/mongo-health.module.js';
-
 // Transaction (opt-in)
 export { MongoTransactionService } from './transaction/mongo-transaction.service.js';
 export { MongoTransactionModule } from './transaction/mongo-transaction.module.js';

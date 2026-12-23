@@ -16,6 +16,23 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./health": {
+      "import": {
+        "types": "./dist/health.d.mts",
+        "default": "./dist/health.mjs"
+      },
+      "require": {
+        "types": "./dist/health.d.cts",
+        "default": "./dist/health.cjs"
+      }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "health": [
+        "./dist/health.d.cts"
+      ]
     }
   },
   "files": [
