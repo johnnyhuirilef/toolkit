@@ -8,6 +8,8 @@ import * as z from 'zod';
 
 import { createRepository, defineCollection, syncIndexes, uniqueIndex } from '../../src/index.js';
 
+// z.email() does not exist in Zod 3, which this suite also runs against.
+// eslint-disable-next-line @typescript-eslint/no-deprecated
 const schema = z.object({ name: z.string(), email: z.string().email() });
 
 const UserCollection = defineCollection('users', {

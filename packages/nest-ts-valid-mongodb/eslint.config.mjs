@@ -17,7 +17,15 @@ export default [
             '{projectRoot}/vite.config.{js,ts,mjs,mts}',
             '{projectRoot}/vitest.config.{js,ts,mjs,mts}',
           ],
-          ignoredDependencies: ['vitest', '@nx/vite', '@nestjs/testing', 'tsdown'],
+          // mongodb and zod: pnpm.overrides installs patched majors that the peer ranges exclude.
+          ignoredDependencies: [
+            'vitest',
+            '@nx/vite',
+            '@nestjs/testing',
+            'tsdown',
+            'mongodb',
+            'zod',
+          ],
         },
       ],
     },
