@@ -1,7 +1,7 @@
+import { defineCollection } from '@code-lovers/mongo';
 import type { DynamicModule } from '@nestjs/common';
 import { Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { defineCollection } from '@wenu/mongo';
 import { MongoClient } from 'mongodb';
 import { describe, it, expect, vi } from 'vitest';
 import * as z from 'zod';
@@ -26,7 +26,7 @@ const makeUnconnectedClient = (): MongoClient => {
 
 const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  id: 'objectid',
+  idStrategy: 'objectid',
 });
 
 const createFakeConnectionOptions = (connectionName: string): MongoConnectionOptions => ({

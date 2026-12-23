@@ -56,10 +56,10 @@ export const ensureCollectionConfig = <Config extends { readonly indexes?: unkno
       `defineCollection("${collectionName}") requires a config object with a "schema". ` +
         `Received ${describeType(config)}.`,
     );
-  // Ignoring the 0.4 name would silently fall back to ObjectId ids.
-  if ('idStrategy' in config)
+  // Ignoring the alias deprecated in 0.4.3 would silently fall back to ObjectId ids.
+  if ('id' in config)
     throw new ConfigurationError(
-      `defineCollection("${collectionName}") no longer accepts "idStrategy". Rename it to "id".`,
+      `defineCollection("${collectionName}") no longer accepts "id". Rename it to "idStrategy".`,
     );
   if (!isNullish(config.indexes) && typeof config.indexes !== 'function')
     throw new ConfigurationError(
@@ -72,7 +72,7 @@ export const ensureCollectionConfig = <Config extends { readonly indexes?: unkno
 export const ensureIdStrategy = (id: IdStrategy, collectionName: string): IdStrategy => {
   if (!validateIdStrategy(id))
     throw new ConfigurationError(
-      `defineCollection("${collectionName}") requires "id" to be "objectid", "uuid", "string", ` +
+      `defineCollection("${collectionName}") requires "idStrategy" to be "objectid", "uuid", "string", ` +
         `or a Zod-compatible schema. Received ${isString(id) ? `"${String(id)}"` : describeType(id)}.`,
     );
   return id;

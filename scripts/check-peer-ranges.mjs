@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Verifies every workspace package's published peerDependencies range on a
 // sibling workspace package is satisfied by that sibling's current version.
-// Prevents the class of bug where package A ships peerDependencies["@wenu/mongo"]
+// Prevents the class of bug where package A ships peerDependencies["@code-lovers/mongo"]
 // pinned to a stale range after B bumps its version (see nest-mongo ^0.3.0 bug).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,11 @@ const packagesDir = join(import.meta.dirname, '..', 'packages');
 // Minimal semver comparator: handles the "^x.y.z", ">=x.y.z", and "a || b"
 // shapes actually used in this workspace's peerDependencies. Not a general
 // semver-range parser — intentionally, to avoid a new dependency.
-const parse = (version) => version.replace(/^[\^~>=<]+/, '').split('.').map(Number);
+const parse = (version) =>
+  version
+    .replace(/^[\^~>=<]+/, '')
+    .split('.')
+    .map(Number);
 
 const compare = ([aMajor, aMinor, aPatch], [bMajor, bMinor, bPatch]) =>
   aMajor - bMajor || aMinor - bMinor || aPatch - bPatch;

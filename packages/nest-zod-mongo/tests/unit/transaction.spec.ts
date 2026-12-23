@@ -1,6 +1,6 @@
+import { err, ok } from '@code-lovers/mongo';
+import type { DbError, Err, Ok } from '@code-lovers/mongo';
 import type { FactoryProvider } from '@nestjs/common';
-import { err, ok } from '@wenu/mongo';
-import type { DbError, Err, Ok } from '@wenu/mongo';
 import type { ClientSession } from 'mongodb';
 import { describe, it, expect, expectTypeOf, vi } from 'vitest';
 

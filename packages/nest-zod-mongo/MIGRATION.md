@@ -1,21 +1,28 @@
-# Migrating `@wenu/nest-mongo` to 0.6
+# Migrating from `@wenu/nest-mongo` 0.5 to `@code-lovers/nest-mongo` 0.6
 
-0.6.0 is a breaking release with no compatibility layer. It requires `@wenu/mongo` 0.5 and `mongodb`
-6 or later. Stored documents do not change.
+> **New name.** The package moved from `@wenu/nest-mongo` to `@code-lovers/nest-mongo`.
+> `@wenu/nest-mongo` stays on npm at its last version and receives no new features, so nothing
+> breaks until you decide to migrate.
+
+0.6.0 is a breaking release with no compatibility layer. It requires `@code-lovers/mongo` 0.5 and
+`mongodb` 6 or later. Stored documents do not change.
 
 ## Steps
 
-### 1. Upgrade both packages
+### 1. Switch both packages
 
 ```bash
-npm install @wenu/nest-mongo@^0.6.0 @wenu/mongo@^0.5.0
+npm uninstall @wenu/nest-mongo @wenu/mongo
+npm install @code-lovers/nest-mongo@^0.6.0 @code-lovers/mongo@^0.5.0
 ```
+
+Replace the `@wenu/` scope with `@code-lovers/` in every import.
 
 ### 2. Migrate the collections and queries
 
 Follow the
-[`@wenu/mongo` guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md).
-`@wenu/nest-mongo` re-exports `defineCollection`, `index`, `uniqueIndex` and `desc`.
+[`@code-lovers/mongo` guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md).
+`@code-lovers/nest-mongo` re-exports `defineCollection`, `index`, `uniqueIndex` and `desc`.
 
 ### 3. Change the health check import
 
@@ -26,7 +33,7 @@ import { MongoHealthIndicator, MongoHealthModule } from '@wenu/nest-mongo';
 
 ```typescript
 // After
-import { MongoHealthIndicator, MongoHealthModule } from '@wenu/nest-mongo/health';
+import { MongoHealthIndicator, MongoHealthModule } from '@code-lovers/nest-mongo/health';
 ```
 
 `@nestjs/terminus` is needed only by this entry point.
@@ -67,14 +74,14 @@ registration now owns and closes its own connection independently.
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `connectionName` type                   | `string \| symbol`                                                                                                | `string`                                                                                                                           | Replace any symbol connection names with strings.                                                                                                                           |
 | Default connection constant             | `DEFAULT_CONNECTION` (symbol)                                                                                     | `DEFAULT_CONNECTION_NAME` (`'default'`, a string)                                                                                  | Import `DEFAULT_CONNECTION_NAME` instead; `DEFAULT_CONNECTION` is no longer exported.                                                                                       |
-| Token string values                     | Ad hoc per-helper formats (e.g. `getConnectionToken(name)` returned the raw `name`)                               | One rule for all helpers: `@wenu/nest-mongo/{kind}/{name}[/{collection}]`                                                          | Always resolve tokens via `getConnectionToken`/`getClientWrapperToken`/`getRepositoryToken` or the `@Inject*` decorators — never a literal string or a cached token value.  |
+| Token string values                     | Ad hoc per-helper formats (e.g. `getConnectionToken(name)` returned the raw `name`)                               | One rule for all helpers: `@code-lovers/nest-mongo/{kind}/{name}[/{collection}]`                                                   | Always resolve tokens via `getConnectionToken`/`getClientWrapperToken`/`getRepositoryToken` or the `@Inject*` decorators — never a literal string or a cached token value.  |
 | `MongoModule` scope                     | `MongoModule` itself was `@Global()`                                                                              | `MongoModule` is a plain (non-global) facade; each registration imports its own `@Global()` core module internally                 | No action if you only use decorators/`forFeature`. Code that referenced `MongoModule`'s own providers directly must resolve the exported per-connection tokens instead.     |
 | Shutdown scope                          | One shared shutdown path; a second registration could silently take over the first one's bookkeeping              | Every registered connection closes independently on `app.close()`                                                                  | If a `mongoClient` you pass in must stay open after shutdown, set `autoCloseConnection: false` on that registration.                                                        |
 | `forRootAsync` factory invocation count | `useFactory` / `createMongoOptions` could run twice for one registration                                          | Runs exactly once per registration                                                                                                 | No action — side-effecting factories now behave correctly.                                                                                                                  |
 | `forRootAsync` options mechanism        | Only `useFactory` was supported                                                                                   | Exactly one of `useFactory`, `useClass`, or `useExisting` is required; the resolved options object never carries `connectionName`  | Pass `connectionName` on the `forRootAsync(...)` call itself, not inside the factory's/`createMongoOptions`'s return value.                                                 |
-| `mongodb` peer dependency               | `>=5.0.0`                                                                                                         | `>=6.0.0`                                                                                                                          | Upgrade the `mongodb` driver to `6.x` or later before upgrading `@wenu/nest-mongo`.                                                                                         |
+| `mongodb` peer dependency               | `>=5.0.0`                                                                                                         | `>=6.0.0`                                                                                                                          | Upgrade the `mongodb` driver to `6.x` or later before upgrading `@code-lovers/nest-mongo`.                                                                                  |
 | Connection name validation              | Any string (including empty or containing `/`) was accepted                                                       | An empty string or a name containing `/` throws `MongoConfigurationError`                                                          | Use a non-empty connection name without `/` everywhere a connection name is passed (`forRoot`, `forRootAsync`, `forFeature`, the `@Inject*` decorators, the token helpers). |
 | Connection options validation           | An empty `databaseName`, or a `mongoClient` that is not an instance of `MongoClient`, silently reached the driver | Both throw `MongoConfigurationError` before a connection is attempted                                                              | Pass a non-empty `databaseName`, and pass a `MongoClient` instance built from the same `mongodb` package your app depends on.                                               |
-| Collection API                          | `@wenu/mongo` 0.4                                                                                                 | `@wenu/mongo` 0.5 is required                                                                                                      | Follow the [`@wenu/mongo` migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md). `Doc` is no longer re-exported.            |
-| Health check import                     | `@wenu/nest-mongo`                                                                                                | `@wenu/nest-mongo/health`                                                                                                          | Import `MongoHealthModule` and `MongoHealthIndicator` from the new entry point.                                                                                             |
+| Collection API                          | `@wenu/mongo` 0.4                                                                                                 | `@code-lovers/mongo` 0.5 is required                                                                                               | Follow the [`@code-lovers/mongo` migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md). `Doc` is no longer re-exported.     |
+| Health check import                     | `@wenu/nest-mongo`                                                                                                | `@code-lovers/nest-mongo/health`                                                                                                   | Import `MongoHealthModule` and `MongoHealthIndicator` from the new entry point.                                                                                             |
 | `MongoTransactionService.run`           | Returned `ok(value)` with whatever the callback returned, and committed even if that was an `err`                 | The callback must return a `Result`; `err` rolls back, and `run` returns that same `Result`, or `err(DbError)` if the commit fails | Return `ok(value)` or a repository result from the callback, and stop unwrapping the result twice.                                                                          |

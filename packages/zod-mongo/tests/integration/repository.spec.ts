@@ -12,30 +12,30 @@ const schema = z.object({ name: z.string(), email: z.string().email() });
 
 const UserCollection = defineCollection('users', {
   schema,
-  id: 'uuid' as const,
+  idStrategy: 'uuid' as const,
   indexes: (f) => [uniqueIndex(f.email)],
 });
 
 const ObjectIdCollection = defineCollection('items', {
   schema: z.object({ label: z.string() }),
-  id: 'objectid' as const,
+  idStrategy: 'objectid' as const,
 });
 
 const StringIdCollection = defineCollection('slugs', {
   schema: z.object({ _id: z.string(), title: z.string() }),
-  id: 'string' as const,
+  idStrategy: 'string' as const,
 });
 
 // Regression fixture for the silent-corruption bug: schema names its identity
 // field `id`, not `_id` — the 'string' strategy contract requires `_id` itself.
 const MisnamedStringIdCollection = defineCollection('misnamed-slugs', {
   schema: z.object({ id: z.string(), title: z.string() }),
-  id: 'string' as const,
+  idStrategy: 'string' as const,
 });
 
 const NumericIdCollection = defineCollection('numeric', {
   schema: z.object({ _id: z.number(), value: z.string() }),
-  id: z.number(),
+  idStrategy: z.number(),
 });
 
 describe('repository integration', () => {
@@ -245,7 +245,7 @@ describe('repository integration', () => {
   describe('session() — non-transactional smoke', () => {
     const SessionCollection = defineCollection('session-smoke', {
       schema: z.object({ label: z.string() }),
-      id: 'uuid' as const,
+      idStrategy: 'uuid' as const,
     });
 
     let session: ClientSession;
@@ -492,7 +492,7 @@ describe('compound _id strategy (ZodCompat object)', () => {
       _id: z.object({ tenantId: z.string(), userId: z.string() }),
       role: z.string(),
     }),
-    id: z.object({ tenantId: z.string(), userId: z.string() }),
+    idStrategy: z.object({ tenantId: z.string(), userId: z.string() }),
   });
 
   beforeAll(async () => {
@@ -566,7 +566,7 @@ describe('count and exists', () => {
 
   const CountCollection = defineCollection('counters', {
     schema: z.object({ tag: z.string() }),
-    id: 'uuid' as const,
+    idStrategy: 'uuid' as const,
   });
 
   beforeAll(async () => {
@@ -636,7 +636,7 @@ describe('upsertById and upsertOne', () => {
 
   const UpsertCollection = defineCollection('upserts', {
     schema: z.object({ slug: z.string(), title: z.string() }),
-    id: 'uuid' as const,
+    idStrategy: 'uuid' as const,
   });
 
   beforeAll(async () => {
@@ -730,7 +730,7 @@ describe('composite _id via custom ZodCompat schema', () => {
 
   const ArticleCollection = defineCollection('articles', {
     schema: z.object({ _id: CompositeId, title: z.string() }),
-    id: CompositeId,
+    idStrategy: CompositeId,
   });
 
   beforeAll(async () => {
@@ -837,7 +837,7 @@ describe('updateRaw', () => {
 
   const RawCollection = defineCollection('raw', {
     schema: z.object({ tag: z.string(), count: z.number() }),
-    id: 'uuid' as const,
+    idStrategy: 'uuid' as const,
   });
 
   beforeAll(async () => {

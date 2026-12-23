@@ -7,7 +7,7 @@ import { createRepository } from '../../src/mongo-repository.js';
 
 const Users = defineCollection('users', {
   schema: z.object({ name: z.string(), role: z.string() }),
-  id: 'uuid',
+  idStrategy: 'uuid',
 });
 
 type User = typeof Users.$inferSelect;

@@ -205,7 +205,9 @@ jobs:
       # mutates the runner's local node_modules/ resolution only; the committed pnpm-lock.yaml is
       # never pushed from CI.
       - name: Pin mongodb v${{ matrix.mongodb }} and zod v${{ matrix.zod }} for zod-mongo
-        run: pnpm --filter @wenu/mongo add -D mongodb@${{ matrix.mongodb }} zod@${{ matrix.zod }}
+        run:
+          pnpm --filter @code-lovers/mongo add -D mongodb@${{ matrix.mongodb }} zod@${{ matrix.zod
+          }}
 
       - name:
           Typecheck and test zod-mongo against mongodb v${{ matrix.mongodb }} and zod v${{

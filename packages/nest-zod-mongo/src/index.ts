@@ -28,8 +28,8 @@ export type {
 export { MongoTransactionService } from './transaction/mongo-transaction.service.js';
 export { MongoTransactionModule } from './transaction/mongo-transaction.module.js';
 
-// Re-exports from @wenu/mongo for DX
-export type { Repository, CollectionDef, Result, DbError } from '@wenu/mongo';
+// Re-exports from @code-lovers/mongo for DX
+export type { Repository, CollectionDef, Result, DbError } from '@code-lovers/mongo';
 export {
   defineCollection,
   index,
@@ -40,4 +40,4 @@ export {
   isOk,
   isErr,
   NotFoundError,
-} from '@wenu/mongo';
+} from '@code-lovers/mongo';

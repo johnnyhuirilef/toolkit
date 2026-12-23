@@ -1,5 +1,5 @@
+import { defineCollection, uniqueIndex } from '@code-lovers/mongo';
 import { Test } from '@nestjs/testing';
-import { defineCollection, uniqueIndex } from '@wenu/mongo';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as z from 'zod';
@@ -11,13 +11,13 @@ import { DEFAULT_CONNECTION_NAME, getConnectionToken } from '../../src/zod-mongo
 
 const UserCollection = defineCollection('users_idx', {
   schema: z.object({ email: z.string() }),
-  id: 'objectid',
+  idStrategy: 'objectid',
   indexes: (f) => [uniqueIndex(f.email)],
 });
 
 const NoSyncCollection = defineCollection('users_idx_skip', {
   schema: z.object({ email: z.string() }),
-  id: 'objectid',
+  idStrategy: 'objectid',
   indexes: (f) => [uniqueIndex(f.email)],
 });
 

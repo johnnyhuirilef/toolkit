@@ -1,6 +1,6 @@
+import { defineCollection, err, ok, toDbError } from '@code-lovers/mongo';
+import type { Repository } from '@code-lovers/mongo';
 import { Test } from '@nestjs/testing';
-import { defineCollection, err, ok, toDbError } from '@wenu/mongo';
-import type { Repository } from '@wenu/mongo';
 import { MongoErrorLabel, MongoServerError } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as z from 'zod';
@@ -13,7 +13,7 @@ import { getRepositoryToken } from '../../src/zod-mongo.tokens';
 
 const Accounts = defineCollection('accounts', {
   schema: z.object({ owner: z.string() }),
-  id: 'uuid',
+  idStrategy: 'uuid',
 });
 
 const setup = async (databaseName: string) => {

@@ -1,7 +1,7 @@
 {
-  "name": "@wenu/nest-mongo",
+  "name": "@code-lovers/nest-mongo",
   "version": "0.5.2",
-  "description": "NestJS dynamic module for @wenu/mongo — typed repository injection with graceful shutdown",
+  "description": "NestJS dynamic module for @code-lovers/mongo — typed repository injection with graceful shutdown",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
@@ -83,12 +83,12 @@
     "@nestjs/common": "^10.0.0 || ^11.0.0",
     "@nestjs/core": "^10.0.0 || ^11.0.0",
     "@nestjs/terminus": ">=10.0.0",
-    "@wenu/mongo": "^0.5.0",
+    "@code-lovers/mongo": "^0.5.0",
     "mongodb": ">=6.0.0",
     "zod": ">=3.0.0"
   },
   "peerDependenciesMeta": {
-    "@wenu/mongo": {
+    "@code-lovers/mongo": {
       "optional": false
     },
     "@nestjs/terminus": {
@@ -107,7 +107,7 @@
     "@nestjs/testing": "^11.0.0",
     "@nx/vite": "^22.0.0",
     "@testcontainers/mongodb": "^11.10.0",
-    "@wenu/mongo": "workspace:*",
+    "@code-lovers/mongo": "workspace:*",
     "jsonc-eslint-parser": "^2.0.0",
     "reflect-metadata": "^0.2.2",
     "tsdown": "^0.22.3",

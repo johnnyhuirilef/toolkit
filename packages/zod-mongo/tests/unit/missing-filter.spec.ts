@@ -17,7 +17,10 @@ const setup = () => {
       },
     },
   );
-  const Users = defineCollection('users', { schema: z.object({ name: z.string() }), id: 'uuid' });
+  const Users = defineCollection('users', {
+    schema: z.object({ name: z.string() }),
+    idStrategy: 'uuid',
+  });
   const users = createRepository(Users, {
     collection: () => collection,
   } as unknown as DatabaseLike);

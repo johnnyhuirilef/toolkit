@@ -1,6 +1,6 @@
+import { err, toDbError } from '@code-lovers/mongo';
+import type { DbError, Err, Result } from '@code-lovers/mongo';
 import { Injectable } from '@nestjs/common';
-import { err, toDbError } from '@wenu/mongo';
-import type { DbError, Err, Result } from '@wenu/mongo';
 import type { ClientSession } from 'mongodb';
 import { isError, isObject, tryit } from 'radashi';
 

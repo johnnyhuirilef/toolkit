@@ -1,5 +1,5 @@
-import type { Result } from '@wenu/mongo';
-import { ok, err, toDbError } from '@wenu/mongo';
+import type { Result } from '@code-lovers/mongo';
+import { ok, err, toDbError } from '@code-lovers/mongo';
 import { tryit } from 'radashi';
 
 import { unknownError } from './errors';

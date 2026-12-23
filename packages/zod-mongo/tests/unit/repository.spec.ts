@@ -20,7 +20,7 @@ import { createRepository } from '../../src/mongo-repository.js';
 
 const schema = z.object({ name: z.string() });
 
-const TestCollection = defineCollection('test', { schema, id: 'uuid' as const });
+const TestCollection = defineCollection('test', { schema, idStrategy: 'uuid' as const });
 
 type TestDoc = { _id: string; name: string };
 
@@ -35,7 +35,7 @@ const throwingIdStrategy: ZodCompat<string> = {
 
 const ThrowingIdCollection = defineCollection('throwing-id', {
   schema: throwingIdSchema,
-  id: throwingIdStrategy,
+  idStrategy: throwingIdStrategy,
 });
 
 type ThrowingIdDoc = { _id: string; name: string };
@@ -46,7 +46,10 @@ const setupThrowingId = (overrides: Partial<CollectionLike<ThrowingIdDoc>> = {})
   return { coll, repo };
 };
 
-const ObjectIdCollection = defineCollection('objectid-test', { schema, id: 'objectid' as const });
+const ObjectIdCollection = defineCollection('objectid-test', {
+  schema,
+  idStrategy: 'objectid' as const,
+});
 
 type ObjectIdDoc = { _id: ObjectId; name: string };
 
@@ -58,7 +61,7 @@ const setupObjectId = (overrides: Partial<CollectionLike<ObjectIdDoc>> = {}) => 
 
 const StringIdCollection = defineCollection('string-id-test', {
   schema: z.object({ _id: z.string(), name: z.string() }),
-  id: 'string' as const,
+  idStrategy: 'string' as const,
 });
 
 type StringIdDoc = { _id: string; name: string };
@@ -73,7 +76,7 @@ const setupStringId = (overrides: Partial<CollectionLike<StringIdDoc>> = {}) => 
 // strategy contract requires `_id` itself, which this schema never declares.
 const MisnamedStringIdCollection = defineCollection('misnamed-string-id-test', {
   schema: z.object({ id: z.string(), name: z.string() }),
-  id: 'string' as const,
+  idStrategy: 'string' as const,
 });
 
 type MisnamedStringIdDoc = { _id: string; id: string; name: string };
@@ -93,7 +96,7 @@ const customIdStrategy: ZodCompat<string> = {
 
 const CustomIdCollection = defineCollection('custom-id-test', {
   schema: customIdSchema,
-  id: customIdStrategy,
+  idStrategy: customIdStrategy,
 });
 
 type CustomIdDoc = { _id: string; name: string };
@@ -1384,7 +1387,7 @@ describe('upsertOne — driver failure on the pre-write lookup', () => {
 // clears the stored field. These tests pin that contract for every method that builds a $set.
 const NullableCollection = defineCollection('nullable', {
   schema: z.object({ name: z.string(), deletedAt: z.string().nullable() }),
-  id: 'uuid' as const,
+  idStrategy: 'uuid' as const,
 });
 
 type NullableDoc = { _id: string; name: string; deletedAt: string | null };
@@ -1451,7 +1454,7 @@ describe.each([
     const coll = makeCollection<DefaultsDoc>();
     const collection = defineCollection('defaults-test', {
       schema: schemaWithDefaults as ZodCompat<{ name: string; role: string }>,
-      id: 'uuid' as const,
+      idStrategy: 'uuid' as const,
     });
     return { coll, repo: createRepository(collection, makeDb(coll)) };
   };
@@ -1528,7 +1531,7 @@ const setupThrowingPartial = () => {
   };
   const collection = defineCollection('throwing-partial-test', {
     schema: schemaWithThrowingPartial,
-    id: 'uuid' as const,
+    idStrategy: 'uuid' as const,
   });
   return { coll, repo: createRepository(collection, makeDb(coll)) };
 };

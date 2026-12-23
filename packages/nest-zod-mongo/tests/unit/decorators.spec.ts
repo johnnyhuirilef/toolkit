@@ -1,6 +1,6 @@
+import { defineCollection } from '@code-lovers/mongo';
 import { Inject } from '@nestjs/common';
 import type { InjectionToken } from '@nestjs/common';
-import { defineCollection } from '@wenu/mongo';
 import { describe, it, expect } from 'vitest';
 import * as z from 'zod';
 
@@ -17,12 +17,12 @@ import {
 
 const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  id: 'objectid',
+  idStrategy: 'objectid',
 });
 
 const OrderCollection = defineCollection('orders', {
   schema: z.object({ total: z.number() }),
-  id: 'objectid',
+  idStrategy: 'objectid',
 });
 
 // Parameter decorators can't be compared by reference — @Inject(token) builds a

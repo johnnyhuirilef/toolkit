@@ -1,6 +1,6 @@
+import { defineCollection } from '@code-lovers/mongo';
+import type { Repository } from '@code-lovers/mongo';
 import { Test } from '@nestjs/testing';
-import { defineCollection } from '@wenu/mongo';
-import type { Repository } from '@wenu/mongo';
 import { MongoClient } from 'mongodb';
 import type { Db } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -12,7 +12,7 @@ import { getConnectionToken, getRepositoryToken } from '../../src/zod-mongo.toke
 
 const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  id: 'objectid',
+  idStrategy: 'objectid',
 });
 
 const setup = () => {

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
+import { isErr } from '@code-lovers/mongo';
 import type { DynamicModule, OnApplicationShutdown, Provider } from '@nestjs/common';
 import { Global, Inject, Logger, Module } from '@nestjs/common';
-import { isErr } from '@wenu/mongo';
 
 import { closeConnection, resolveShutdownConfig } from './shutdown';
 import type {

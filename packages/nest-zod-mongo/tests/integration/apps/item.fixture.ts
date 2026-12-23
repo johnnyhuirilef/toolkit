@@ -1,6 +1,6 @@
+import { defineCollection } from '@code-lovers/mongo';
+import type { Repository } from '@code-lovers/mongo';
 import { Injectable } from '@nestjs/common';
-import { defineCollection } from '@wenu/mongo';
-import type { Repository } from '@wenu/mongo';
 import * as z from 'zod';
 
 import { InjectRepository } from '../../../src/zod-mongo.decorators';
@@ -10,7 +10,7 @@ import { InjectRepository } from '../../../src/zod-mongo.decorators';
 // redefining the same collection and repository-consuming service six times.
 export const ItemCollection = defineCollection('items', {
   schema: z.object({ label: z.string() }),
-  id: 'objectid',
+  idStrategy: 'objectid',
 });
 
 export type ItemRepository = Repository<typeof ItemCollection>;

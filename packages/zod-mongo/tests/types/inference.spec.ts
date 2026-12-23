@@ -62,7 +62,7 @@ describe('Infer type — type-level assertions', () => {
 describe('defineCollection — type-level assertions', () => {
   it('infers CollectionDef with correct TId from explicit id option', () => {
     const nameSchema = z.object({ name: z.string() });
-    const col = defineCollection('users', { schema: nameSchema, id: 'uuid' as const });
+    const col = defineCollection('users', { schema: nameSchema, idStrategy: 'uuid' as const });
     expectTypeOf(col.id).toEqualTypeOf<'uuid'>();
     // use col.schema to avoid unused-value lint; parse confirms schema is a live ZodCompat instance
     expect(typeof col.schema.parse).toBe('function');
@@ -90,7 +90,7 @@ const setupTypedCollection = () => {
       joinedAt: z.string().transform((value) => new Date(value)),
       address: z.object({ city: z.string() }).optional(),
     }),
-    id: 'uuid',
+    idStrategy: 'uuid',
     indexes: (f) => [uniqueIndex(f.email), index([f.address.city, desc(f.joinedAt)])],
   });
   const Events = defineCollection('events', {
@@ -156,7 +156,7 @@ describe('query types', () => {
   const accept = (query: Find) => query;
 
   it('should accept known fields, operators, dotted paths and logical operators', () => {
-    accept({ where: { role: 'admin', email: /@wenu/ }, sort: { joinedAt: -1 } });
+    accept({ where: { role: 'admin', email: /@code-lovers/ }, sort: { joinedAt: -1 } });
     accept({ where: { 'joinedAt': { $gte: new Date(0) }, 'address.city': 'Santiago' } });
     accept({ where: { $or: [{ role: 'admin' }, { email: { $in: ['a', 'b'] } }] } });
     accept({ sort: { 'address.city': 1, '_id': 1 }, options: { projection: { email: 1 } } });

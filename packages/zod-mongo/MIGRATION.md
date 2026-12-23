@@ -1,9 +1,13 @@
-# Migrating `@wenu/mongo` from 0.4 to 0.5
+# Migrating from `@wenu/mongo` 0.4 to `@code-lovers/mongo` 0.5
+
+> **New name.** The package moved from `@wenu/mongo` to `@code-lovers/mongo`. `@wenu/mongo` stays on
+> npm at its last version and receives no new features, so nothing breaks until you decide to
+> migrate.
 
 0.5.0 is a breaking release with no compatibility layer. Stored documents, `_id` values and existing
 index names do not change, so there is no data migration.
 
-If you use `@wenu/nest-mongo`, upgrade both packages together and read
+If you use `@code-lovers/nest-mongo`, upgrade both packages together and read
 [its guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/nest-zod-mongo/MIGRATION.md)
 after this one.
 
@@ -11,8 +15,9 @@ after this one.
 
 | Before                                                | After                                                 |
 | ----------------------------------------------------- | ----------------------------------------------------- |
+| `import ... from '@wenu/mongo'`                       | `import ... from '@code-lovers/mongo'`                |
 | `defineCollection({ name: 'users', schema })`         | `defineCollection('users', { schema })`               |
-| `idStrategy: 'uuid'`                                  | `id: 'uuid'`                                          |
+| `id: 'uuid'` (deprecated in 0.4.3)                    | `idStrategy: 'uuid'`                                  |
 | `indexes: [index({ email: 1 }, { unique: true })]`    | `indexes: (f) => [uniqueIndex(f.email)]`              |
 | `index({ a: 1, b: -1 })`                              | `index([f.a, desc(f.b)])`                             |
 | `Doc<(typeof Users)['schema'], (typeof Users)['id']>` | `typeof Users.$inferSelect`                           |
@@ -23,14 +28,16 @@ after this one.
 
 ## Steps
 
-### 1. Upgrade the package and let TypeScript guide you
+### 1. Switch the package and let TypeScript guide you
 
 ```bash
-npm install @wenu/mongo@^0.5.0
+npm uninstall @wenu/mongo
+npm install @code-lovers/mongo@^0.5.0
 ```
 
-Run your type check. It reports every call that must change. An old `defineCollection` or `find`
-call from plain JavaScript fails with an error that names the fix.
+Replace `@wenu/mongo` with `@code-lovers/mongo` in every import, then run your type check. It
+reports every call that must change. An old `defineCollection` or `find` call from plain JavaScript
+fails with an error that names the fix.
 
 ### 2. Update the collection definitions
 
@@ -46,7 +53,7 @@ const Users = defineCollection({
 
 ```typescript
 // After
-import { defineCollection, desc, index, uniqueIndex } from '@wenu/mongo';
+import { defineCollection, desc, index, uniqueIndex } from '@code-lovers/mongo';
 import * as z from 'zod';
 
 export const Users = defineCollection('users', {
@@ -55,7 +62,7 @@ export const Users = defineCollection('users', {
     role: z.enum(['admin', 'user']).default('user'),
     createdAt: z.date(),
   }),
-  id: 'uuid',
+  idStrategy: 'uuid',
   indexes: (f) => [uniqueIndex(f.email), index([f.role, desc(f.createdAt)])],
 });
 ```
@@ -70,7 +77,7 @@ type UserRepository = Repository<typeof Users.schema, 'uuid'>;
 
 ```typescript
 // After
-import type { Repository } from '@wenu/mongo';
+import type { Repository } from '@code-lovers/mongo';
 
 export type User = typeof Users.$inferSelect;
 export type NewUser = typeof Users.$inferInsert;

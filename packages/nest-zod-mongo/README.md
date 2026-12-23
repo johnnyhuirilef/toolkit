@@ -1,10 +1,10 @@
-# @wenu/nest-mongo
+# @code-lovers/nest-mongo
 
-[![npm](https://img.shields.io/npm/v/@wenu/nest-mongo)](https://www.npmjs.com/package/@wenu/nest-mongo)
-[![node](https://img.shields.io/node/v/@wenu/nest-mongo)](https://www.npmjs.com/package/@wenu/nest-mongo)
+[![npm](https://img.shields.io/npm/v/@code-lovers/nest-mongo)](https://www.npmjs.com/package/@code-lovers/nest-mongo)
+[![node](https://img.shields.io/node/v/@code-lovers/nest-mongo)](https://www.npmjs.com/package/@code-lovers/nest-mongo)
 
-NestJS dynamic module for `@wenu/mongo` — typed MongoDB repository injection with graceful shutdown.
-MongoDB 6/7 compatible. NestJS 10/11 compatible.
+NestJS dynamic module for `@code-lovers/mongo` — typed MongoDB repository injection with graceful
+shutdown. MongoDB 6/7 compatible. NestJS 10/11 compatible.
 
 ## Table of Contents
 
@@ -55,10 +55,10 @@ MongoDB 6/7 compatible. NestJS 10/11 compatible.
 
 ```bash
 # npm
-npm install @wenu/nest-mongo @wenu/mongo
+npm install @code-lovers/nest-mongo @code-lovers/mongo
 
 # pnpm
-pnpm add @wenu/nest-mongo @wenu/mongo
+pnpm add @code-lovers/nest-mongo @code-lovers/mongo
 ```
 
 ### Peer dependencies
@@ -76,7 +76,7 @@ npm install @nestjs/common@"^10 || ^11" @nestjs/core@"^10 || ^11" mongodb@">=6.0
 ```typescript
 // app.module.ts
 import { Module } from '@nestjs/common';
-import { MongoModule } from '@wenu/nest-mongo';
+import { MongoModule } from '@code-lovers/nest-mongo';
 import { UserModule } from './user/user.module';
 
 @Module({
@@ -94,7 +94,7 @@ export class AppModule {}
 ```typescript
 // user/user.module.ts
 import { Module } from '@nestjs/common';
-import { MongoModule } from '@wenu/nest-mongo';
+import { MongoModule } from '@code-lovers/nest-mongo';
 import { UserCollection } from './user.collection';
 import { UserService } from './user.service';
 
@@ -108,7 +108,7 @@ export class UserModule {}
 ```typescript
 // user/user.collection.ts
 import * as z from 'zod';
-import { defineCollection, uniqueIndex } from '@wenu/nest-mongo';
+import { defineCollection, uniqueIndex } from '@code-lovers/nest-mongo';
 
 export const UserCollection = defineCollection('users', {
   schema: z.object({
@@ -124,8 +124,8 @@ export const UserCollection = defineCollection('users', {
 ```typescript
 // user/user.service.ts
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@wenu/nest-mongo';
-import type { Repository } from '@wenu/nest-mongo';
+import { InjectRepository } from '@code-lovers/nest-mongo';
+import type { Repository } from '@code-lovers/nest-mongo';
 import { UserCollection } from './user.collection';
 
 type UserRepo = Repository<typeof UserCollection>;
@@ -210,7 +210,7 @@ own `connectionName`, and — like `useFactory` — is called exactly once per r
 
 ```typescript
 import { Injectable } from '@nestjs/common';
-import type { MongoConnectionOptions, MongoOptionsFactory } from '@wenu/nest-mongo';
+import type { MongoConnectionOptions, MongoOptionsFactory } from '@code-lovers/nest-mongo';
 
 @Injectable()
 export class MongoConfigFactory implements MongoOptionsFactory {
@@ -261,12 +261,12 @@ Each collection gets a repository provider keyed by
 ## Defining Collections
 
 `defineCollection()` is the single source of truth for a collection's shape, id strategy, indexes
-and types. `@wenu/nest-mongo` re-exports it with the index helpers `index`, `uniqueIndex` and
+and types. `@code-lovers/nest-mongo` re-exports it with the index helpers `index`, `uniqueIndex` and
 `desc`.
 
 ```typescript
 import * as z from 'zod';
-import { defineCollection, index, uniqueIndex } from '@wenu/nest-mongo';
+import { defineCollection, index, uniqueIndex } from '@code-lovers/nest-mongo';
 
 export const ProductCollection = defineCollection('products', {
   schema: z.object({
@@ -275,7 +275,7 @@ export const ProductCollection = defineCollection('products', {
     price: z.number().positive(),
     tags: z.array(z.string()).default([]),
   }),
-  id: 'uuid',
+  idStrategy: 'uuid',
   indexes: (f) => [uniqueIndex(f.sku), index(f.tags)],
 });
 
@@ -283,7 +283,7 @@ type Product = typeof ProductCollection.$inferSelect;
 type NewProduct = typeof ProductCollection.$inferInsert;
 ```
 
-The `@wenu/mongo` README documents [id strategies](../zod-mongo/README.md#id-strategies) and
+The `@code-lovers/mongo` README documents [id strategies](../zod-mongo/README.md#id-strategies) and
 [index options](../zod-mongo/README.md#index-management).
 
 ---
@@ -310,7 +310,7 @@ Inject a typed repository for a collection. Accepts a `CollectionDef` or a plain
 Inject the raw `Db` handle for direct driver access.
 
 ```typescript
-import { InjectConnection } from '@wenu/nest-mongo';
+import { InjectConnection } from '@code-lovers/nest-mongo';
 import type { Db } from 'mongodb';
 
 @Injectable()
@@ -346,7 +346,7 @@ if (!result.ok) {
 return result.value;
 ```
 
-See the `@wenu/mongo` README for [every operation](../zod-mongo/README.md#crud-operations),
+See the `@code-lovers/mongo` README for [every operation](../zod-mongo/README.md#crud-operations),
 [aggregation](../zod-mongo/README.md#aggregation) and the
 [method reference](../zod-mongo/README.md#api-reference).
 
@@ -404,7 +404,7 @@ To disable: `MongoModule.forRoot({ ..., syncIndexes: false })`.
 You can also sync or generate a migrate-mongo migration manually:
 
 ```typescript
-import { syncIndexes, generateIndexMigration } from '@wenu/mongo';
+import { syncIndexes, generateIndexMigration } from '@code-lovers/mongo';
 
 // Sync manually (e.g. in a CLI script)
 const result = await syncIndexes(UserCollection, db);
@@ -472,8 +472,8 @@ closed once shutdown completes, even if another registration sharing it set `fal
 ## Health Checks
 
 `MongoHealthModule` provides an opt-in `MongoHealthIndicator` that integrates with
-`@nestjs/terminus`. It has its own entry point, `@wenu/nest-mongo/health`, so only apps that import
-it need `@nestjs/terminus` installed.
+`@nestjs/terminus`. It has its own entry point, `@code-lovers/nest-mongo/health`, so only apps that
+import it need `@nestjs/terminus` installed.
 
 ```bash
 npm install @nestjs/terminus
@@ -483,7 +483,7 @@ npm install @nestjs/terminus
 // health/health.module.ts
 import { Module } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { MongoHealthModule } from '@wenu/nest-mongo/health';
+import { MongoHealthModule } from '@code-lovers/nest-mongo/health';
 
 @Module({
   imports: [TerminusModule, MongoHealthModule],
@@ -495,8 +495,8 @@ export class HealthModule {}
 // health/health.controller.ts
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
-import { InjectConnection } from '@wenu/nest-mongo';
-import { MongoHealthIndicator } from '@wenu/nest-mongo/health';
+import { InjectConnection } from '@code-lovers/nest-mongo';
+import { MongoHealthIndicator } from '@code-lovers/nest-mongo/health';
 import type { Db } from 'mongodb';
 
 @Controller('health')
@@ -536,7 +536,7 @@ within a MongoDB transaction. This is an opt-in module — it is NOT registered 
 ```typescript
 // transfer.module.ts
 import { Module } from '@nestjs/common';
-import { MongoModule, MongoTransactionModule } from '@wenu/nest-mongo';
+import { MongoModule, MongoTransactionModule } from '@code-lovers/nest-mongo';
 import { AccountCollection } from './account.collection';
 import { LedgerCollection } from './ledger.collection';
 import { TransferService } from './transfer.service';
@@ -564,8 +564,8 @@ a `DbError` if the commit itself fails, and never throws.
 ```typescript
 // transfer.service.ts
 import { Injectable } from '@nestjs/common';
-import { err, InjectRepository, MongoTransactionService } from '@wenu/nest-mongo';
-import type { Repository } from '@wenu/nest-mongo';
+import { err, InjectRepository, MongoTransactionService } from '@code-lovers/nest-mongo';
+import type { Repository } from '@code-lovers/nest-mongo';
 import type { ObjectId } from 'mongodb';
 import { AccountCollection } from './account.collection';
 import { LedgerCollection } from './ledger.collection';
@@ -614,7 +614,7 @@ effects out of it.
 `DbError` carries a discriminated `kind` field — branch on error type without inspecting strings:
 
 ```typescript
-import type { DbError } from '@wenu/nest-mongo';
+import type { DbError } from '@code-lovers/nest-mongo';
 
 type DbErrorKind =
   | 'validation' // Zod parse failed — no DB call was made
@@ -642,8 +642,8 @@ if (!result.ok) {
 Convert any caught value to a `DbError` with `toDbError`:
 
 ```typescript
-import { NotFoundError } from '@wenu/nest-mongo';
-import { toDbError } from '@wenu/mongo';
+import { NotFoundError } from '@code-lovers/nest-mongo';
+import { toDbError } from '@code-lovers/mongo';
 
 try {
   // ...
@@ -669,7 +669,7 @@ connection and the remedy:
 | `MongoConfigurationError` | `connectionName` is empty or contains `/`                                    |
 
 ```typescript
-import { MongoConnectionError } from '@wenu/nest-mongo';
+import { MongoConnectionError } from '@code-lovers/nest-mongo';
 
 try {
   await app.init();
@@ -683,6 +683,8 @@ try {
 ---
 
 ## Migration to 0.6.0
+
+This package was published as `@wenu/nest-mongo` before this release.
 
 0.6.0 is a breaking release: connections are independent, a returned `err` rolls back a transaction,
 and the health check has its own entry point. Follow the
@@ -711,10 +713,10 @@ and the health check has its own entry point. Follow the
 ### Token helpers
 
 All three public token helpers, plus the `@Inject*` decorators, follow one namespaced naming rule:
-`@wenu/nest-mongo/{kind}/{name}[/{collection}]`, where `{name}` is the connection name (defaulting
-to `DEFAULT_CONNECTION_NAME`) and `{collection}` is only present for repository tokens. The default
-connection always resolves identically whether you omit the name, pass `'default'`, or pass
-`DEFAULT_CONNECTION_NAME` — and a named connection's token never equals its raw name. **Always
+`@code-lovers/nest-mongo/{kind}/{name}[/{collection}]`, where `{name}` is the connection name
+(defaulting to `DEFAULT_CONNECTION_NAME`) and `{collection}` is only present for repository tokens.
+The default connection always resolves identically whether you omit the name, pass `'default'`, or
+pass `DEFAULT_CONNECTION_NAME` — and a named connection's token never equals its raw name. **Always
 resolve tokens through these helpers or the decorators; never hardcode a token string.**
 
 ```typescript
@@ -723,20 +725,20 @@ import {
   getConnectionToken,
   getClientWrapperToken,
   DEFAULT_CONNECTION_NAME,
-} from '@wenu/nest-mongo';
+} from '@code-lovers/nest-mongo';
 
-getRepositoryToken('users'); // '@wenu/nest-mongo/repository/default/users'
-getRepositoryToken('users', 'analytics'); // '@wenu/nest-mongo/repository/analytics/users'
-getConnectionToken(); // '@wenu/nest-mongo/connection/default'
+getRepositoryToken('users'); // '@code-lovers/nest-mongo/repository/default/users'
+getRepositoryToken('users', 'analytics'); // '@code-lovers/nest-mongo/repository/analytics/users'
+getConnectionToken(); // '@code-lovers/nest-mongo/connection/default'
 getConnectionToken(DEFAULT_CONNECTION_NAME); // same token as above
-getConnectionToken('analytics'); // '@wenu/nest-mongo/connection/analytics'
-getClientWrapperToken(); // '@wenu/nest-mongo/client-wrapper/default'
-getClientWrapperToken('secondary'); // '@wenu/nest-mongo/client-wrapper/secondary'
+getConnectionToken('analytics'); // '@code-lovers/nest-mongo/connection/analytics'
+getClientWrapperToken(); // '@code-lovers/nest-mongo/client-wrapper/default'
+getClientWrapperToken('secondary'); // '@code-lovers/nest-mongo/client-wrapper/secondary'
 ```
 
 ### MongoHealthModule
 
-Imported from `@wenu/nest-mongo/health`.
+Imported from `@code-lovers/nest-mongo/health`.
 
 | Export                 | Description                                                        |
 | ---------------------- | ------------------------------------------------------------------ |
@@ -766,18 +768,18 @@ Requires a MongoDB replica set or sharded cluster.
 
 ## Using this in a hexagonal / clean architecture setup
 
-`@wenu/mongo`'s `createRepository(collection, db)` is already framework-agnostic — it accepts a
-`DatabaseLike` (a structural subset of `Db`, not a NestJS type) and returns a plain object with zero
-Nest dependency. `@wenu/nest-mongo` only adds the Nest infrastructure layer on top: DI, connection
-lifecycle, graceful shutdown, health checks.
+`@code-lovers/mongo`'s `createRepository(collection, db)` is already framework-agnostic — it accepts
+a `DatabaseLike` (a structural subset of `Db`, not a NestJS type) and returns a plain object with
+zero Nest dependency. `@code-lovers/nest-mongo` only adds the Nest infrastructure layer on top: DI,
+connection lifecycle, graceful shutdown, health checks.
 
 That split lets a consumer keep their domain/application layer depending on **their own** repository
-port — not `@wenu/mongo`'s `Repository<typeof Collection>` directly, not anything Nest-shaped —
-while still reusing `nest-mongo`'s infrastructure for the Nest-hosted deployment.
+port — not `@code-lovers/mongo`'s `Repository<typeof Collection>` directly, not anything Nest-shaped
+— while still reusing `nest-mongo`'s infrastructure for the Nest-hosted deployment.
 
 ```typescript
 // domain/product.repository.ts — port, zero infra imports
-import type { Result } from '@wenu/mongo';
+import type { Result } from '@code-lovers/mongo';
 
 export interface ProductRepository {
   save(product: Product): Promise<Result<Product, ProductRepositoryError>>;
@@ -791,18 +793,18 @@ export type ProductRepositoryError = { readonly kind: 'unknown'; readonly messag
 ```typescript
 // infrastructure/mongo/product.collection.ts
 import * as z from 'zod';
-import { defineCollection } from '@wenu/mongo';
+import { defineCollection } from '@code-lovers/mongo';
 
 export const ProductCollection = defineCollection('products', {
   schema: z.object({ _id: z.string(), name: z.string(), price: z.number().positive() }),
-  id: 'string',
+  idStrategy: 'string',
 });
 ```
 
 ```typescript
-// infrastructure/mongo/product-mongo.repository.ts — adapter, only depends on @wenu/mongo
-import { createRepository } from '@wenu/mongo';
-import type { DatabaseLike, Repository, Result } from '@wenu/mongo';
+// infrastructure/mongo/product-mongo.repository.ts — adapter, only depends on @code-lovers/mongo
+import { createRepository } from '@code-lovers/mongo';
+import type { DatabaseLike, Repository, Result } from '@code-lovers/mongo';
 
 import type {
   Product,
@@ -846,7 +848,7 @@ export class ProductMongoRepository implements ProductRepository {
 ```typescript
 // infrastructure/mongo/product-infra.module.ts — the only file that knows Nest exists
 import { Module } from '@nestjs/common';
-import { MongoModule, getConnectionToken } from '@wenu/nest-mongo';
+import { MongoModule, getConnectionToken } from '@code-lovers/nest-mongo';
 import type { Db } from 'mongodb';
 
 import { ProductMongoRepository } from './product-mongo.repository';
@@ -878,7 +880,7 @@ it only when you need the raw `MongoClient` (e.g. custom shutdown coordination);
 
 ### Testing
 
-Because `ProductMongoRepository` only depends on `@wenu/mongo`, testing it never needs Nest's
+Because `ProductMongoRepository` only depends on `@code-lovers/mongo`, testing it never needs Nest's
 `TestingModule`.
 
 **Unit — mocked driver, no Nest, no Docker:**
@@ -906,14 +908,14 @@ enough.
 `@InjectRepository`, `@InjectClientWrapper`, and any other `nest-mongo` decorator are valid **only
 inside the infrastructure/wiring module** that constructs the adapter (`ProductInfraModule` above).
 A use-case/application service (e.g. `ProductService`) must **never** inject
-`Repository<typeof Collection>` from `@wenu/mongo` directly, and must never carry a `nest-mongo`
-decorator — it receives its own `ProductRepository` port via plain Nest constructor injection
-instead (itself framework-agnostic as a _pattern_ — every DI container has some form of constructor
-injection; it's wiring, not a library-specific concept).
+`Repository<typeof Collection>` from `@code-lovers/mongo` directly, and must never carry a
+`nest-mongo` decorator — it receives its own `ProductRepository` port via plain Nest constructor
+injection instead (itself framework-agnostic as a _pattern_ — every DI container has some form of
+constructor injection; it's wiring, not a library-specific concept).
 
-**The decorator boundary IS the infrastructure boundary.** Crossing it — injecting `@wenu/mongo`'s
-`Repository` or a `nest-mongo` decorator into an application/use-case service — defeats the entire
-point of writing a domain-owned port in the first place.
+**The decorator boundary IS the infrastructure boundary.** Crossing it — injecting
+`@code-lovers/mongo`'s `Repository` or a `nest-mongo` decorator into an application/use-case service
+— defeats the entire point of writing a domain-owned port in the first place.
 
 ### A second adapter on a second, named connection
 
@@ -928,18 +930,18 @@ second, named connection alongside the default one:
 ```typescript
 // infrastructure/mongo/order.collection.ts
 import * as z from 'zod';
-import { defineCollection } from '@wenu/mongo';
+import { defineCollection } from '@code-lovers/mongo';
 
 export const OrderCollection = defineCollection('orders', {
   schema: z.object({ _id: z.string(), productId: z.string(), quantity: z.number().positive() }),
-  id: 'string',
+  idStrategy: 'string',
 });
 ```
 
 ```typescript
-// infrastructure/mongo/order-mongo.repository.ts — adapter, only depends on @wenu/mongo
-import { createRepository } from '@wenu/mongo';
-import type { DatabaseLike, Repository, Result } from '@wenu/mongo';
+// infrastructure/mongo/order-mongo.repository.ts — adapter, only depends on @code-lovers/mongo
+import { createRepository } from '@code-lovers/mongo';
+import type { DatabaseLike, Repository, Result } from '@code-lovers/mongo';
 
 import type { Order, OrderRepository, OrderRepositoryError } from '../../domain/order.repository';
 import { OrderCollection } from './order.collection';
@@ -973,7 +975,7 @@ export class OrderMongoRepository implements OrderRepository {
 ```typescript
 // infrastructure/mongo/order-infra.module.ts — the only file that knows Nest exists
 import { Module } from '@nestjs/common';
-import { MongoModule, getConnectionToken } from '@wenu/nest-mongo';
+import { MongoModule, getConnectionToken } from '@code-lovers/nest-mongo';
 import type { Db } from 'mongodb';
 
 import { OrderMongoRepository } from './order-mongo.repository';
@@ -1011,9 +1013,9 @@ provider under its own DI token. The only difference from the default-connection
 
 ## Security
 
-Like `@wenu/mongo`, repositories injected via `@wenu/nest-mongo` validate **documents**, not
-**filters** or `updateRaw` operators — both arguments are forwarded to the driver as-is. Never pass
-`req.query` or `req.body` directly as a filter or `updateRaw` update:
+Like `@code-lovers/mongo`, repositories injected via `@code-lovers/nest-mongo` validate
+**documents**, not **filters** or `updateRaw` operators — both arguments are forwarded to the driver
+as-is. Never pass `req.query` or `req.body` directly as a filter or `updateRaw` update:
 
 ```typescript
 // ❌ attacker-controlled operators reach the driver unchecked
@@ -1023,15 +1025,15 @@ await this.users.updateRaw({ _id: userId }, req.body.update);
 await this.users.updateOne({ _id: userId }, { name: req.body.name });
 ```
 
-See [`@wenu/mongo` — Security](../zod-mongo/README.md#security) for the full guidance, including the
-`$where` server-side hardening option, and the repo-root [SECURITY.md](../../SECURITY.md) for the
-vulnerability reporting policy.
+See [`@code-lovers/mongo` — Security](../zod-mongo/README.md#security) for the full guidance,
+including the `$where` server-side hardening option, and the repo-root
+[SECURITY.md](../../SECURITY.md) for the vulnerability reporting policy.
 
 ---
 
 ## Acknowledgements
 
-`@wenu/nest-mongo` builds on `@wenu/mongo` the same way
+`@code-lovers/nest-mongo` builds on `@code-lovers/mongo` the same way
 [`@ioni/nest-ts-valid-mongodb`](https://www.npmjs.com/package/@ioni/nest-ts-valid-mongodb) built on
 `ts-valid-mongodb` — adding the NestJS layer: dynamic modules, `forRoot`/`forFeature`, typed
 repository injection, and graceful shutdown. The evolution of the stack made it the natural home for

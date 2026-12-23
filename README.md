@@ -8,14 +8,14 @@ See [SECURITY.md](SECURITY.md) for the vulnerability reporting policy.
 
 ## 📦 Packages
 
-| Package                                                         | Description                                                                                  | Version                                                                                                                       |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`@wenu/mongo`](packages/zod-mongo)                             | Declarative, immutable, type-safe MongoDB repository layer with Zod validation. Zero throws. | [![npm](https://img.shields.io/npm/v/@wenu/mongo)](https://www.npmjs.com/package/@wenu/mongo)                                 |
-| [`@wenu/nest-mongo`](packages/nest-zod-mongo)                   | NestJS dynamic module for `@wenu/mongo` — typed repository injection with graceful shutdown. | [![npm](https://img.shields.io/npm/v/@wenu/nest-mongo)](https://www.npmjs.com/package/@wenu/nest-mongo)                       |
-| [`@ioni/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb) | Legacy NestJS MongoDB wrapper with Zod validation (superseded by `@wenu/nest-mongo`).        | [![npm](https://img.shields.io/npm/v/@ioni/nest-ts-valid-mongodb)](https://www.npmjs.com/package/@ioni/nest-ts-valid-mongodb) |
+| Package                                                         | Description                                                                                         | Version                                                                                                                       |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`@code-lovers/mongo`](packages/zod-mongo)                      | Declarative, immutable, type-safe MongoDB repository layer with Zod validation. Zero throws.        | [![npm](https://img.shields.io/npm/v/@code-lovers/mongo)](https://www.npmjs.com/package/@code-lovers/mongo)                   |
+| [`@code-lovers/nest-mongo`](packages/nest-zod-mongo)            | NestJS dynamic module for `@code-lovers/mongo` — typed repository injection with graceful shutdown. | [![npm](https://img.shields.io/npm/v/@code-lovers/nest-mongo)](https://www.npmjs.com/package/@code-lovers/nest-mongo)         |
+| [`@ioni/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb) | Legacy NestJS MongoDB wrapper with Zod validation (superseded by `@code-lovers/nest-mongo`).        | [![npm](https://img.shields.io/npm/v/@ioni/nest-ts-valid-mongodb)](https://www.npmjs.com/package/@ioni/nest-ts-valid-mongodb) |
 
 > [!NOTE] `@ioni/nest-ts-valid-mongodb` is the original package and is no longer actively developed.
-> New projects should use `@wenu/mongo` and `@wenu/nest-mongo`.
+> New projects should use `@code-lovers/mongo` and `@code-lovers/nest-mongo`.
 
 ## 🛠️ Development
 

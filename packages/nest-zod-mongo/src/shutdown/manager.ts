@@ -1,5 +1,5 @@
-import type { Result } from '@wenu/mongo';
-import { err, isErr, toDbError } from '@wenu/mongo';
+import type { Result } from '@code-lovers/mongo';
+import { err, isErr, toDbError } from '@code-lovers/mongo';
 import { isNullish, tryit } from 'radashi';
 
 import type { MongoClientWrapper } from '../zod-mongo.interfaces';

@@ -1,7 +1,7 @@
+import { createRepository, defineCollection } from '@code-lovers/mongo';
+import type { DatabaseLike, Repository, Result } from '@code-lovers/mongo';
 import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { createRepository, defineCollection } from '@wenu/mongo';
-import type { DatabaseLike, Repository, Result } from '@wenu/mongo';
 import { MongoClient } from 'mongodb';
 import type { Db } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -24,7 +24,7 @@ type ProductRepository = {
 
 const ProductCollection = defineCollection('products_hexagonal', {
   schema: z.object({ _id: z.string(), name: z.string(), price: z.number().positive() }),
-  id: 'string',
+  idStrategy: 'string',
 });
 
 // Adapter — zero @nestjs/* imports anywhere in this class. Portable to any runtime
@@ -91,7 +91,7 @@ type OrderRepository = {
 
 const OrderCollection = defineCollection('orders_hexagonal', {
   schema: z.object({ _id: z.string(), productId: z.string(), quantity: z.number().positive() }),
-  id: 'string',
+  idStrategy: 'string',
 });
 
 class OrderMongoRepository implements OrderRepository {
@@ -166,7 +166,7 @@ describe('hexagonal adapter pattern', () => {
   });
 
   describe('adapter alone — zero Nest involved', () => {
-    it('saves a product and finds it by id via a plain @wenu/mongo adapter', async () => {
+    it('saves a product and finds it by id via a plain @code-lovers/mongo adapter', async () => {
       const { client, repo } = await setup();
 
       const saveResult = await repo.save({ id: 'sku-1', name: 'Widget', price: 9.99 });

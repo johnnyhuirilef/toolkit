@@ -1,4 +1,4 @@
-import { ok, err, isOk, isErr } from '@wenu/mongo';
+import { ok, err, isOk, isErr } from '@code-lovers/mongo';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import type { ShutdownConfig } from '../../src/shutdown/config';

@@ -2,7 +2,7 @@ import { ensureConnectionName } from './zod-mongo.validation';
 
 export const DEFAULT_CONNECTION_NAME = 'default';
 
-const TOKEN_NAMESPACE = '@wenu/nest-mongo';
+const TOKEN_NAMESPACE = '@code-lovers/nest-mongo';
 
 type ConnectionTokenKind = 'connection' | 'client-wrapper' | 'options' | 'repository';
 
@@ -30,6 +30,6 @@ export const getOptionsToken = (connectionName: string = DEFAULT_CONNECTION_NAME
 
 // Internal — core-module-local tokens. They need no connection scope: Nest resolves a module's
 // own providers before its imports, so each MongoCoreModule registration sees only its own.
-export const MONGO_CORE_OPTIONS = '@wenu/nest-mongo/core/options';
-export const MONGO_CORE_CONNECTION = '@wenu/nest-mongo/core/connection';
-export const MONGO_CORE_ID = '@wenu/nest-mongo/core/id';
+export const MONGO_CORE_OPTIONS = '@code-lovers/nest-mongo/core/options';
+export const MONGO_CORE_CONNECTION = '@code-lovers/nest-mongo/core/connection';
+export const MONGO_CORE_ID = '@code-lovers/nest-mongo/core/id';

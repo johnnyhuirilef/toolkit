@@ -1,5 +1,5 @@
 {
-  "name": "@wenu/mongo",
+  "name": "@code-lovers/mongo",
   "version": "0.5.0",
   "description": "Declarative, immutable, type-safe MongoDB repository layer with Zod validation. Zero throws, dual ESM/CJS, pluggable ID strategies.",
   "main": "./dist/index.cjs",

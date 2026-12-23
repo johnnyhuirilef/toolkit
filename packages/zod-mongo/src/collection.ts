@@ -33,7 +33,7 @@ export type CollectionDef<
 export type CollectionConfig<Schema extends ZodCompat, Id extends IdStrategy> = {
   readonly schema: Schema;
   /** How `_id` is produced. Defaults to `'objectid'`. */
-  readonly id?: Id;
+  readonly idStrategy?: Id;
   readonly indexes?: (fields: IndexFields<Doc<Schema, Id>>) => readonly IndexDescription[];
 };
 
@@ -50,7 +50,7 @@ export const defineCollection = <
   return Object.freeze({
     name,
     schema: ensureZodCompatSchema(config.schema, name),
-    id: ensureIdStrategy(config.id ?? 'objectid', name),
+    id: ensureIdStrategy(config.idStrategy ?? 'objectid', name),
     indexes: Object.freeze([...ensureIndexDescriptions(indexes, name)]),
   }) as CollectionDef<Schema, Id>;
 };

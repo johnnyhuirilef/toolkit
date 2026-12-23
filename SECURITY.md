@@ -4,10 +4,10 @@
 
 Only the latest minor release of each package receives security fixes.
 
-| Package            | Supported version |
-| ------------------ | ----------------- |
-| `@wenu/mongo`      | 0.5.x             |
-| `@wenu/nest-mongo` | 0.6.x             |
+| Package                   | Supported version |
+| ------------------------- | ----------------- |
+| `@code-lovers/mongo`      | 0.5.x             |
+| `@code-lovers/nest-mongo` | 0.6.x             |
 
 Older minor versions are not patched — upgrade to the latest minor to receive fixes.
 
@@ -26,11 +26,11 @@ requested).
 
 ## Trust Boundary: Filters and Raw Updates Are Not Validated
 
-`@wenu/mongo` (and by extension `@wenu/nest-mongo`) validates **documents** with Zod on every insert
-and update. It does **not** validate the shape of MongoDB **filters** or `updateRaw` operators — the
-filters passed to `find`, `findOne`, `count`, `exists`, `upsertOne`, `updateOne`, `updateMany`,
-`deleteOne` and `deleteMany`, and the filters and updates passed to `updateRaw`, are forwarded to
-the driver as-is.
+`@code-lovers/mongo` (and by extension `@code-lovers/nest-mongo`) validates **documents** with Zod
+on every insert and update. It does **not** validate the shape of MongoDB **filters** or `updateRaw`
+operators — the filters passed to `find`, `findOne`, `count`, `exists`, `upsertOne`, `updateOne`,
+`updateMany`, `deleteOne` and `deleteMany`, and the filters and updates passed to `updateRaw`, are
+forwarded to the driver as-is.
 
 This is a deliberate design choice — validating arbitrary filter shapes would require a parallel
 schema system for MongoDB query operators. It also means that passing untrusted input (request
@@ -40,8 +40,8 @@ bodies, query strings) directly as a filter or update is a classic
 
 Both package READMEs document how to avoid this:
 
-- [`@wenu/mongo` — Security](packages/zod-mongo/README.md#security)
-- [`@wenu/nest-mongo` — Security](packages/nest-zod-mongo/README.md#security)
+- [`@code-lovers/mongo` — Security](packages/zod-mongo/README.md#security)
+- [`@code-lovers/nest-mongo` — Security](packages/nest-zod-mongo/README.md#security)
 
 The short version: never spread request bodies or query params into a filter or update object —
 allow-list keys explicitly or build filters as code.

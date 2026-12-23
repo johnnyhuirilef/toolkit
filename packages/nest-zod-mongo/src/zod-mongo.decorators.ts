@@ -1,5 +1,5 @@
+import type { CollectionDef } from '@code-lovers/mongo';
 import { Inject } from '@nestjs/common';
-import type { CollectionDef } from '@wenu/mongo';
 import { isString } from 'radashi';
 
 import { getRepositoryToken, getConnectionToken, getClientWrapperToken } from './zod-mongo.tokens';

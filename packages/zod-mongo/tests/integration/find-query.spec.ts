@@ -8,7 +8,10 @@ import { createRepository, defineCollection } from '../../src/index.js';
 
 const schema = z.object({ name: z.string(), score: z.number() });
 
-const ScoreCollection = defineCollection('find-query-integration', { schema, id: 'uuid' as const });
+const ScoreCollection = defineCollection('find-query-integration', {
+  schema,
+  idStrategy: 'uuid' as const,
+});
 
 describe('find() query — integration', () => {
   let container: StartedMongoDBContainer;

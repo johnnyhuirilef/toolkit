@@ -29,7 +29,7 @@ describe('defineCollection()', () => {
     (id) => {
       const { schema } = setup();
 
-      expect(defineCollection('users', { schema, id }).id).toBe(id);
+      expect(defineCollection('users', { schema, idStrategy: id }).id).toBe(id);
     },
   );
 
@@ -72,13 +72,13 @@ describe('defineCollection() called by untyped callers', () => {
     { scenario: 'schema has no parse', input: ['users', { schema: {} }], message: /"schema"/ },
     {
       scenario: 'the id strategy is unknown',
-      input: ['users', { schema, id: 'uid' }],
-      message: /"id"/,
+      input: ['users', { schema, idStrategy: 'uid' }],
+      message: /"idStrategy"/,
     },
     {
-      scenario: 'the 0.4 idStrategy option is used',
-      input: ['users', { schema, idStrategy: 'uuid' }],
-      message: /"idStrategy".*"id"/,
+      scenario: 'the deprecated id option is used',
+      input: ['users', { schema, id: 'uuid' }],
+      message: /"id".*"idStrategy"/,
     },
     {
       scenario: 'indexes is an array',

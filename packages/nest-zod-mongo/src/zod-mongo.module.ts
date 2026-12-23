@@ -1,6 +1,6 @@
+import type { CollectionDef } from '@code-lovers/mongo';
 import type { DynamicModule } from '@nestjs/common';
 import { Module } from '@nestjs/common';
-import type { CollectionDef } from '@wenu/mongo';
 
 import { MongoCoreModule } from './mongo-core.module';
 import type { MongoOptions, MongoAsyncOptions } from './zod-mongo.interfaces';
