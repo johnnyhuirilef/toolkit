@@ -1453,7 +1453,7 @@ describe.each([
   const setupDefaults = () => {
     const coll = makeCollection<DefaultsDoc>();
     const collection = defineCollection('defaults-test', {
-      schema: schemaWithDefaults as ZodCompat<{ name: string; role: string }>,
+      schema: schemaWithDefaults,
       idStrategy: 'uuid' as const,
     });
     return { coll, repo: createRepository(collection, makeDb(coll)) };

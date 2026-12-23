@@ -103,15 +103,15 @@
     "url": "https://github.com/sponsors/johnnyhuirilef"
   },
   "devDependencies": {
+    "@code-lovers/mongo": "workspace:*",
     "@nestjs/terminus": "^11.1.1",
     "@nestjs/testing": "^11.0.0",
-    "@nx/vite": "^22.0.0",
-    "@testcontainers/mongodb": "^11.10.0",
-    "@code-lovers/mongo": "workspace:*",
+    "@testcontainers/mongodb": "^12.2.3",
     "jsonc-eslint-parser": "^2.0.0",
     "reflect-metadata": "^0.2.2",
     "tsdown": "^0.22.3",
     "tsx": "^4.0.0",
+    "typescript": "~5.9.2",
     "vitest": "^4.1.12"
   },
   "dependencies": {

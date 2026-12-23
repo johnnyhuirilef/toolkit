@@ -546,7 +546,7 @@ describe('compound _id strategy (ZodCompat object)', () => {
     await repo.insert({ _id: idAB, role: 'owner' });
 
     // Querying with same values but different key order returns null
-    const found = await repo.findById({ userId: 'y', tenantId: 'x' } as typeof idAB);
+    const found = await repo.findById({ userId: 'y', tenantId: 'x' });
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value).toBeNull();

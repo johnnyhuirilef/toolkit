@@ -2,13 +2,10 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { defineConfig } from 'vitest/config';
-import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
-import { nxCopyAssetsPlugin } from '@nx/vite/plugins/nx-copy-assets.plugin';
 
 export default defineConfig(() => ({
   root: path.dirname(fileURLToPath(import.meta.url)),
   cacheDir: '../../node_modules/.vite/packages/nest-zod-mongo',
-  plugins: [nxViteTsPaths(), nxCopyAssetsPlugin(['*.md'])],
   test: {
     name: 'nest-zod-mongo',
     watch: false,

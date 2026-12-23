@@ -149,7 +149,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     insert: async (data) => {
       const parsed = parseSchema(data);
-      if (!parsed.ok) return parsed as Result<TDoc>;
+      if (!parsed.ok) return parsed;
       const record = buildDoc(parsed.value);
       if (!record.ok) return record;
       return runSafe(async () => {
@@ -162,12 +162,12 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       const parsedItems: Infer<Schema>[] = [];
       for (const item of data) {
         const result = parseSchema(item);
-        if (!result.ok) return result as Result<TDoc[]>;
+        if (!result.ok) return result;
         parsedItems.push(result.value);
       }
       const built = parsedItems.map((item) => buildDoc(item));
       const failed = built.find((r) => !r.ok);
-      if (failed) return failed as Result<TDoc[]>;
+      if (failed) return failed;
       const records = (built as { ok: true; value: TDoc }[]).map((r) => r.value);
       return runSafe(async () => {
         await coll.insertMany(records as OptionalUnlessRequiredId<TDoc>[], sessionOptions);
@@ -177,7 +177,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     upsertById: async (id, data) => {
       const parsed = parseSchema(data);
-      if (!parsed.ok) return parsed as Result<TDoc>;
+      if (!parsed.ok) return parsed;
       const replacement = { ...(parsed.value as object), _id: id } as WithoutId<TDoc>;
       return runSafe(() =>
         findOneAndModify(coll, { _id: id } as Filter<TDoc>, {
@@ -193,14 +193,14 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     upsertOne: async (filter, data) => {
       const parsed = parseSchema(data);
-      if (!parsed.ok) return parsed as Result<TDoc>;
+      if (!parsed.ok) return parsed;
       const existing = await runSafe(() => coll.findOne(toFilter(filter), sessionOptions));
-      if (!existing.ok) return existing as Result<TDoc>;
+      if (!existing.ok) return existing;
       // ponytail: preserve existing _id on replace-path; generate per strategy only on insert-path
       const replacement = isNullish(existing.value)
         ? buildReplacement(parsed.value)
         : ok({ ...(parsed.value as object), _id: existing.value._id } as WithoutId<TDoc>);
-      if (!replacement.ok) return replacement as Result<TDoc>;
+      if (!replacement.ok) return replacement;
       return runSafe(async () => {
         const found = await findOneAndModify(coll, toFilter(filter), {
           kind: 'upsert',
@@ -214,7 +214,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     updateById: async (id, patch, options?) => {
       const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed as Result<TDoc | null>;
+      if (!parsed.ok) return parsed;
       return runSafe(() =>
         findOneAndModify(coll, { _id: id } as Filter<TDoc>, {
           kind: 'update',
@@ -226,7 +226,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     updateOne: async (filter, patch, options?) => {
       const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed as Result<TDoc | null>;
+      if (!parsed.ok) return parsed;
       return runSafe(() =>
         findOneAndModify(coll, toFilter(filter), {
           kind: 'update',
@@ -238,7 +238,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     updateMany: async (filter, patch, options?) => {
       const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed as Result<{ modifiedCount: number }>;
+      if (!parsed.ok) return parsed;
       return runSafe(() =>
         coll
           .updateMany(toFilter(filter), { $set: shake(parsed.value) } as UpdateFilter<TDoc>, {

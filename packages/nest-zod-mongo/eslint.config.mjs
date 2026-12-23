@@ -42,7 +42,6 @@ export default [
           ],
           ignoredDependencies: [
             'vitest',
-            '@nx/vite',
             '@nx/rollup',
             '@testcontainers/mongodb',
             '@nestjs/testing',

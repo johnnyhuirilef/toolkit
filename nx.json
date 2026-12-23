@@ -38,16 +38,15 @@
       "options": {
         "testTargetName": "test",
         "ciTargetName": "test-ci",
-        "testMode": "watch"
+        "testMode": "run"
       }
     }
   ],
   "nxCloudId": "6949af25dc6a25b78ac240bb",
   "ignoredGlobs": [".agents/**", ".claude/**", ".cursor/**", ".atl/**"],
   "targetDefaults": {
-    "@nx/vitest:test": {
-      "cache": true,
-      "inputs": ["default", "^production"]
+    "test": {
+      "dependsOn": ["^build"]
     }
   },
   "release": {
