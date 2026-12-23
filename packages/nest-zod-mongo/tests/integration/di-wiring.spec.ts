@@ -9,13 +9,12 @@ import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { InjectRepository } from '../../src/zod-mongo.decorators';
 import { MongoModule } from '../../src/zod-mongo.module';
 
-const UserCollection = defineCollection({
-  name: 'users_di',
+const UserCollection = defineCollection('users_di', {
   schema: z.object({ name: z.string() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
-type UserRepo = Repository<typeof UserCollection.schema, 'objectid'>;
+type UserRepo = Repository<typeof UserCollection>;
 
 @Injectable()
 class UserService {

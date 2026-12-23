@@ -20,10 +20,6 @@ export type CollectionLike<T extends Document = Document> = Pick<
   | 'aggregate'
 >;
 
-// ponytail: query-builder.ts only ever calls .find() — narrower than CollectionLike so its
-// unit fixture doesn't need to stub methods it never exercises.
-export type QueryableCollection<T extends Document = Document> = Pick<Collection<T>, 'find'>;
-
 // ponytail: compat/driver.ts's findOneAndModify() shim only calls the three findOneAnd*
 // methods — narrower than CollectionLike so its unit fixtures stub only what's exercised.
 export type FindOneAndModifyCollection<T extends Document = Document> = Pick<

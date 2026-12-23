@@ -33,5 +33,15 @@ export { MongoTransactionService } from './transaction/mongo-transaction.service
 export { MongoTransactionModule } from './transaction/mongo-transaction.module.js';
 
 // Re-exports from @wenu/mongo for DX
-export type { Repository, CollectionDef, Doc, Result, DbError } from '@wenu/mongo';
-export { defineCollection, ok, err, isOk, isErr, NotFoundError } from '@wenu/mongo';
+export type { Repository, CollectionDef, Result, DbError } from '@wenu/mongo';
+export {
+  defineCollection,
+  index,
+  uniqueIndex,
+  desc,
+  ok,
+  err,
+  isOk,
+  isErr,
+  NotFoundError,
+} from '@wenu/mongo';

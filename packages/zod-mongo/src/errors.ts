@@ -18,6 +18,10 @@ export class MissingIdError extends Error {
   override readonly name = 'MissingIdError';
 }
 
+export class InvalidQueryError extends Error {
+  override readonly name = 'InvalidQueryError';
+}
+
 // Thrown synchronously by defineCollection() and createRepository() for a malformed argument —
 // a programmer/configuration mistake caught at setup time, not a runtime data error, so it never
 // flows through toDbError() or Result.
@@ -32,7 +36,7 @@ export const toDbError = (error: unknown): DbError => {
     return { kind: 'validation', message: getErrorMessage(error), cause: error };
   if (error instanceof NotFoundError)
     return { kind: 'not-found', message: getErrorMessage(error), cause: error };
-  if (error instanceof MissingIdError)
+  if (error instanceof MissingIdError || error instanceof InvalidQueryError)
     return { kind: 'validation', message: getErrorMessage(error), cause: error };
   if (isError(error) && 'code' in error && error.code === MONGO_DUPLICATE_KEY_CODE)
     return { kind: 'duplicate-key', message: getErrorMessage(error), cause: error };

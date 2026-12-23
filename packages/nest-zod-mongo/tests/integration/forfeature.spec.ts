@@ -8,13 +8,12 @@ import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { establishConnection, createRepositoryProviders } from '../../src/zod-mongo.providers';
 import { DEFAULT_CONNECTION_NAME } from '../../src/zod-mongo.tokens';
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
-type UserRepo = Repository<typeof UserCollection.schema, 'objectid'>;
+type UserRepo = Repository<typeof UserCollection>;
 
 let database: Db;
 let repo: UserRepo;

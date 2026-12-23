@@ -1,11 +1,11 @@
-import { isEmpty, isNullish, isObject } from 'radashi';
+import type { IndexDescription } from 'mongodb';
+import { isEmpty, isNullish, isObject, isString } from 'radashi';
 
 import type { DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
 import type { ZodCompat } from './compat/zod.js';
 import { ConfigurationError } from './errors.js';
 import type { IdStrategy } from './id.js';
-import type { IndexDef, IndexSpec } from './indexes.js';
 
 const describeType = (value: unknown): string => (value === null ? 'null' : typeof value);
 
@@ -21,18 +21,14 @@ export const validateZodCompat = (value: unknown): value is ZodCompat =>
 export const validateIdStrategy = (value: unknown): value is IdStrategy =>
   value === 'objectid' || value === 'uuid' || value === 'string' || validateZodCompat(value);
 
-// IndexSpec (IndexDescription['key']) is a plain key/direction object, or a Map — the driver's
-// own createIndexes() accepts either.
-const validateIndexSpec = (value: unknown): value is IndexSpec =>
-  isObject(value) || value instanceof Map;
-
-const validateIndexDefinition = (value: unknown): value is IndexDef =>
-  isObject(value) && 'spec' in value && validateIndexSpec(value.spec);
+const validateIndexDescription = (value: unknown): value is IndexDescription =>
+  isObject(value) && 'key' in value && (isObject(value.key) || value.key instanceof Map);
 
 export const ensureCollectionName = (name: string): string => {
   if (typeof name !== 'string')
     throw new ConfigurationError(
-      `defineCollection() requires "name" to be a non-empty string. Received ${describeType(name)}.`,
+      `defineCollection() requires "name" to be a non-empty string: defineCollection(name, { schema }). ` +
+        `Received ${describeType(name)}.`,
     );
   if (isEmpty(name))
     throw new ConfigurationError('defineCollection() requires "name" to be a non-empty string.');
@@ -51,22 +47,52 @@ export const ensureZodCompatSchema = <Schema extends ZodCompat>(
   return schema;
 };
 
-export const ensureIndexDefs = (
-  indexes: IndexDef[] | undefined,
+export const ensureCollectionConfig = <Config extends { readonly indexes?: unknown }>(
+  config: Config,
   collectionName: string,
-): IndexDef[] | undefined => {
-  if (isNullish(indexes)) return indexes;
+): Config => {
+  if (!isObject(config))
+    throw new ConfigurationError(
+      `defineCollection("${collectionName}") requires a config object with a "schema". ` +
+        `Received ${describeType(config)}.`,
+    );
+  // Ignoring the 0.4 name would silently fall back to ObjectId ids.
+  if ('idStrategy' in config)
+    throw new ConfigurationError(
+      `defineCollection("${collectionName}") no longer accepts "idStrategy". Rename it to "id".`,
+    );
+  if (!isNullish(config.indexes) && typeof config.indexes !== 'function')
+    throw new ConfigurationError(
+      `defineCollection("${collectionName}") requires "indexes" to be a function: ` +
+        `(f) => [index(f.email)]. Received ${describeType(config.indexes)}.`,
+    );
+  return config;
+};
+
+export const ensureIdStrategy = (id: IdStrategy, collectionName: string): IdStrategy => {
+  if (!validateIdStrategy(id))
+    throw new ConfigurationError(
+      `defineCollection("${collectionName}") requires "id" to be "objectid", "uuid", "string", ` +
+        `or a Zod-compatible schema. Received ${isString(id) ? `"${String(id)}"` : describeType(id)}.`,
+    );
+  return id;
+};
+
+export const ensureIndexDescriptions = <Indexes extends readonly IndexDescription[]>(
+  indexes: Indexes,
+  collectionName: string,
+): Indexes => {
   if (!Array.isArray(indexes))
     throw new ConfigurationError(
-      `defineCollection("${collectionName}") requires "indexes" to be an array of index ` +
+      `defineCollection("${collectionName}") requires "indexes" to return an array of index ` +
         `definitions. Received ${describeType(indexes)}.`,
     );
-  const invalidPosition = indexes.findIndex((entry) => !validateIndexDefinition(entry));
+  const invalidPosition = indexes.findIndex((entry) => !validateIndexDescription(entry));
   if (invalidPosition !== -1)
     throw new ConfigurationError(
       `defineCollection("${collectionName}") received an invalid index definition at ` +
-        `position ${String(invalidPosition)}. Build it with index(spec, options), or pass an ` +
-        `object with a "spec" property.`,
+        `position ${String(invalidPosition)}. Build it with index(f.field, options), or pass an ` +
+        `object with a "key" property.`,
     );
   return indexes;
 };

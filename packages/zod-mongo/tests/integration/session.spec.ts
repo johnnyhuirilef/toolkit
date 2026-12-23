@@ -13,10 +13,9 @@ describe('session() — withTransaction (replica set)', () => {
   let container: StartedMongoDBContainer;
   let client: MongoClient;
 
-  const TxCollection = defineCollection({
-    name: 'tx-test',
+  const TxCollection = defineCollection('tx-test', {
     schema: z.object({ label: z.string() }),
-    idStrategy: 'uuid' as const,
+    id: 'uuid' as const,
   });
 
   beforeAll(async () => {
@@ -93,15 +92,13 @@ describe('session() — withTransaction (replica set)', () => {
 
   it('session() on multiple repos in the same transaction is atomic', async () => {
     // Arrange
-    const ACollection = defineCollection({
-      name: 'tx-a',
+    const ACollection = defineCollection('tx-a', {
       schema: z.object({ val: z.number() }),
-      idStrategy: 'uuid' as const,
+      id: 'uuid' as const,
     });
-    const BCollection = defineCollection({
-      name: 'tx-b',
+    const BCollection = defineCollection('tx-b', {
       schema: z.object({ val: z.number() }),
-      idStrategy: 'uuid' as const,
+      id: 'uuid' as const,
     });
     const database = client.db('test-tx-multi');
     const repoA = createRepository(ACollection, database);

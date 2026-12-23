@@ -24,10 +24,9 @@ const makeUnconnectedClient = (): MongoClient => {
   return client;
 };
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
 const createFakeConnectionOptions = (connectionName: string): MongoConnectionOptions => ({

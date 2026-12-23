@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { defineCollection, index } from '@wenu/mongo';
+import { defineCollection, uniqueIndex } from '@wenu/mongo';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as z from 'zod';
@@ -9,18 +9,16 @@ import { MongoModule } from '../../src/zod-mongo.module';
 import { establishConnection, createRepositoryProviders } from '../../src/zod-mongo.providers';
 import { DEFAULT_CONNECTION_NAME, getConnectionToken } from '../../src/zod-mongo.tokens';
 
-const UserCollection = defineCollection({
-  name: 'users_idx',
+const UserCollection = defineCollection('users_idx', {
   schema: z.object({ email: z.string() }),
-  idStrategy: 'objectid',
-  indexes: [index({ email: 1 }, { unique: true })],
+  id: 'objectid',
+  indexes: (f) => [uniqueIndex(f.email)],
 });
 
-const NoSyncCollection = defineCollection({
-  name: 'users_idx_skip',
+const NoSyncCollection = defineCollection('users_idx_skip', {
   schema: z.object({ email: z.string() }),
-  idStrategy: 'objectid',
-  indexes: [index({ email: 1 }, { unique: true })],
+  id: 'objectid',
+  indexes: (f) => [uniqueIndex(f.email)],
 });
 
 let database: Db;

@@ -2,13 +2,12 @@ import { MongoClient } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
+import { defineCollection } from '../../src/collection.js';
 import { ConfigurationError } from '../../src/errors.js';
-import { index } from '../../src/indexes.js';
 import {
   ensureCollectionDefinition,
   ensureCollectionName,
   ensureDatabaseLike,
-  ensureIndexDefs,
   ensureZodCompatSchema,
   validateIdStrategy,
   validateZodCompat,
@@ -19,7 +18,6 @@ const schema = z.object({ name: z.string() });
 const setup = () => ({
   ensureCollectionName,
   ensureZodCompatSchema,
-  ensureIndexDefs,
   ensureCollectionDefinition,
   ensureDatabaseLike,
   validateZodCompat,
@@ -35,9 +33,6 @@ const callEnsureZodCompatSchemaAsUntypedCaller = (
   schemaArgument: unknown,
   name: unknown,
 ): unknown => Reflect.apply(ensureZodCompatSchema, undefined, [schemaArgument, name]);
-
-const callEnsureIndexDefsAsUntypedCaller = (indexes: unknown, name: unknown): unknown =>
-  Reflect.apply(ensureIndexDefs, undefined, [indexes, name]);
 
 const callEnsureCollectionDefinitionAsUntypedCaller = (collection: unknown): unknown =>
   Reflect.apply(ensureCollectionDefinition, undefined, [collection]);
@@ -141,42 +136,8 @@ describe('ensureZodCompatSchema', () => {
   });
 });
 
-describe('ensureIndexDefs', () => {
-  it('returns undefined unchanged when indexes are not provided', () => {
-    const { ensureIndexDefs: sut } = setup();
-
-    expect(sut(undefined, 'users')).toBeUndefined();
-  });
-
-  it('returns the array unchanged when every entry is a valid index definition', () => {
-    const { ensureIndexDefs: sut } = setup();
-    const indexes = [index({ email: 1 })];
-
-    expect(sut(indexes, 'users')).toBe(indexes);
-  });
-
-  it('accepts an index entry whose spec is a Map, matching the driver-accepted IndexSpec union', () => {
-    const { ensureIndexDefs: sut } = setup();
-    const indexes = [{ spec: new Map([['email', 1 as const]]) }];
-
-    expect(sut(indexes, 'users')).toBe(indexes);
-  });
-
-  it('rejects a non-array value from an untyped caller, naming "indexes"', () => {
-    expect(() => callEnsureIndexDefsAsUntypedCaller('not-an-array', 'users')).toThrow(
-      ConfigurationError,
-    );
-    expect(() => callEnsureIndexDefsAsUntypedCaller('not-an-array', 'users')).toThrow(/"indexes"/);
-  });
-
-  it('rejects an array entry missing "spec", naming its position', () => {
-    expect(() => callEnsureIndexDefsAsUntypedCaller([{}], 'users')).toThrow(ConfigurationError);
-    expect(() => callEnsureIndexDefsAsUntypedCaller([{}], 'users')).toThrow(/position 0/);
-  });
-});
-
 describe('ensureCollectionDefinition', () => {
-  const collection = { name: 'users', schema, id: 'objectid' as const, indexes: [] };
+  const collection = defineCollection('users', { schema });
 
   it('returns the collection definition unchanged when it is valid', () => {
     const { ensureCollectionDefinition: sut } = setup();

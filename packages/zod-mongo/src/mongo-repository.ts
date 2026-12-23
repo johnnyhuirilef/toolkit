@@ -15,7 +15,8 @@ import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
-import { createQueryBuilder } from './query-builder.js';
+import { ensureFindOneQuery, ensureFindQuery, toFindOptions } from './query.js';
+import type { Where } from './query.js';
 import type { Repository } from './repository.js';
 import { err, ok } from './result.js';
 import type { Result } from './result.js';
@@ -28,7 +29,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
   collection: CollectionDef<Schema, Id>,
   database: DatabaseLike,
   internal: RepositoryInternal = {},
-): Repository<Schema, Id> => {
+): Repository<CollectionDef<Schema, Id>> => {
   ensureCollectionDefinition(collection);
   ensureDatabaseLike(database);
   type TDoc = Doc<Schema, Id>;
@@ -36,6 +37,10 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
   const schema = collection.schema;
   const idStrategy = collection.id;
   const sessionOptions = shake({ session: internal.session });
+
+  // Where is the driver's Filter minus its index signature; TypeScript cannot relate the two
+  // while Schema is still generic.
+  const toFilter = (where?: Where<TDoc>) => (where ?? {}) as Filter<TDoc>;
 
   const parseSchema = (data: unknown): Result<Infer<Schema>> => {
     const [error, value] = tryit(() => schema.parse(data))();
@@ -108,28 +113,31 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
           .then((found) => (isNullish(found) ? null : found) as TDoc | null),
       ),
 
-    findOne: (filter, options?) =>
-      runSafe(() =>
-        coll
-          .findOne(filter, { ...sessionOptions, ...options })
-          .then((found) => (isNullish(found) ? null : found) as TDoc | null),
-      ),
-
-    find: (filter?, options?) =>
-      runSafe(() => {
-        // ponytail: Collection.find() is not Array.find() — unicorn cannot distinguish them.
-        // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument
-        const cursor = coll.find(filter ?? {}, { ...sessionOptions, ...options });
-        return cursor.toArray().then((records) => records as TDoc[]);
+    findOne: (query) =>
+      runSafe(async () => {
+        const { where, ...rest } = ensureFindOneQuery(query);
+        const found = await coll.findOne(toFilter(where), {
+          ...sessionOptions,
+          ...toFindOptions(rest),
+        });
+        return found as TDoc | null;
       }),
 
-    query: () => createQueryBuilder<Schema, Id>(coll, undefined, internal),
+    find: (query = {}) =>
+      runSafe(async () => {
+        const { where, ...rest } = ensureFindQuery(query);
+        const cursor = coll.find(toFilter(where), {
+          ...sessionOptions,
+          ...toFindOptions(rest),
+        });
+        return (await cursor.toArray()) as TDoc[];
+      }),
 
-    count: (filter) => runSafe(() => coll.countDocuments(filter ?? {}, sessionOptions)),
+    count: (filter) => runSafe(() => coll.countDocuments(toFilter(filter), sessionOptions)),
 
     exists: async (filter) => {
       const result = await runSafe(() =>
-        coll.countDocuments(filter, { ...sessionOptions, limit: 1 }),
+        coll.countDocuments(toFilter(filter), { ...sessionOptions, limit: 1 }),
       );
       return result.ok ? { ok: true, value: result.value > 0 } : result;
     },
@@ -181,7 +189,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     upsertOne: async (filter, data) => {
       const parsed = parseSchema(data);
       if (!parsed.ok) return parsed as Result<TDoc>;
-      const existing = await runSafe(() => coll.findOne(filter, sessionOptions));
+      const existing = await runSafe(() => coll.findOne(toFilter(filter), sessionOptions));
       if (!existing.ok) return existing as Result<TDoc>;
       // ponytail: preserve existing _id on replace-path; generate per strategy only on insert-path
       const replacement = isNullish(existing.value)
@@ -189,7 +197,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
         : ok({ ...(parsed.value as object), _id: existing.value._id } as WithoutId<TDoc>);
       if (!replacement.ok) return replacement as Result<TDoc>;
       return runSafe(async () => {
-        const found = await findOneAndModify(coll, filter, {
+        const found = await findOneAndModify(coll, toFilter(filter), {
           kind: 'upsert',
           replacement: replacement.value,
           options: sessionOptions,
@@ -215,7 +223,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       const parsed = parsePartialSchema(patch);
       if (!parsed.ok) return parsed as Result<TDoc | null>;
       return runSafe(() =>
-        findOneAndModify(coll, filter, {
+        findOneAndModify(coll, toFilter(filter), {
           kind: 'update',
           update: { $set: shake(parsed.value) } as UpdateFilter<TDoc>,
           options: { ...sessionOptions, ...options },
@@ -228,7 +236,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       if (!parsed.ok) return parsed as Result<{ modifiedCount: number }>;
       return runSafe(() =>
         coll
-          .updateMany(filter, { $set: shake(parsed.value) } as UpdateFilter<TDoc>, {
+          .updateMany(toFilter(filter), { $set: shake(parsed.value) } as UpdateFilter<TDoc>, {
             ...sessionOptions,
             ...options,
           })
@@ -239,7 +247,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     updateRaw: (filter, update, options?) =>
       runSafe(() =>
         coll
-          .updateMany(filter, update, { ...sessionOptions, ...options })
+          .updateMany(toFilter(filter), update, { ...sessionOptions, ...options })
           .then((result) => ({ modifiedCount: result.modifiedCount })),
       ),
 
@@ -253,7 +261,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     deleteOne: (filter) =>
       runSafe(() =>
-        findOneAndModify(coll, filter, { kind: 'delete', options: sessionOptions }).then(
+        findOneAndModify(coll, toFilter(filter), { kind: 'delete', options: sessionOptions }).then(
           (found) => (isNullish(found) ? null : found) as TDoc | null,
         ),
       ),
@@ -261,7 +269,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     deleteMany: (filter) =>
       runSafe(() =>
         coll
-          .deleteMany(filter, sessionOptions)
+          .deleteMany(toFilter(filter), sessionOptions)
           .then((result) => ({ deletedCount: result.deletedCount })),
       ),
 

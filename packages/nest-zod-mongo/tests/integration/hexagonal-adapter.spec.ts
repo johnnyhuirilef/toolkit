@@ -22,16 +22,15 @@ type ProductRepository = {
   findById(id: string): Promise<Result<Product | null, ProductRepositoryError>>;
 };
 
-const ProductCollection = defineCollection({
-  name: 'products_hexagonal',
+const ProductCollection = defineCollection('products_hexagonal', {
   schema: z.object({ _id: z.string(), name: z.string(), price: z.number().positive() }),
-  idStrategy: 'string',
+  id: 'string',
 });
 
 // Adapter — zero @nestjs/* imports anywhere in this class. Portable to any runtime
 // that can hand it a DatabaseLike.
 class ProductMongoRepository implements ProductRepository {
-  private readonly repo: Repository<typeof ProductCollection.schema, 'string'>;
+  private readonly repo: Repository<typeof ProductCollection>;
 
   constructor(database: DatabaseLike) {
     this.repo = createRepository(ProductCollection, database);
@@ -90,14 +89,13 @@ type OrderRepository = {
   findById(id: string): Promise<Result<Order | null, OrderRepositoryError>>;
 };
 
-const OrderCollection = defineCollection({
-  name: 'orders_hexagonal',
+const OrderCollection = defineCollection('orders_hexagonal', {
   schema: z.object({ _id: z.string(), productId: z.string(), quantity: z.number().positive() }),
-  idStrategy: 'string',
+  id: 'string',
 });
 
 class OrderMongoRepository implements OrderRepository {
-  private readonly repo: Repository<typeof OrderCollection.schema, 'string'>;
+  private readonly repo: Repository<typeof OrderCollection>;
 
   constructor(database: DatabaseLike) {
     this.repo = createRepository(OrderCollection, database);

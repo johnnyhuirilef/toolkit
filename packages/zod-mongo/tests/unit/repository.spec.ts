@@ -20,7 +20,7 @@ import { createRepository } from '../../src/mongo-repository.js';
 
 const schema = z.object({ name: z.string() });
 
-const TestCollection = defineCollection({ name: 'test', schema, idStrategy: 'uuid' as const });
+const TestCollection = defineCollection('test', { schema, id: 'uuid' as const });
 
 type TestDoc = { _id: string; name: string };
 
@@ -33,10 +33,9 @@ const throwingIdStrategy: ZodCompat<string> = {
   },
 };
 
-const ThrowingIdCollection = defineCollection({
-  name: 'throwing-id',
+const ThrowingIdCollection = defineCollection('throwing-id', {
   schema: throwingIdSchema,
-  idStrategy: throwingIdStrategy,
+  id: throwingIdStrategy,
 });
 
 type ThrowingIdDoc = { _id: string; name: string };
@@ -47,11 +46,7 @@ const setupThrowingId = (overrides: Partial<CollectionLike<ThrowingIdDoc>> = {})
   return { coll, repo };
 };
 
-const ObjectIdCollection = defineCollection({
-  name: 'objectid-test',
-  schema,
-  idStrategy: 'objectid' as const,
-});
+const ObjectIdCollection = defineCollection('objectid-test', { schema, id: 'objectid' as const });
 
 type ObjectIdDoc = { _id: ObjectId; name: string };
 
@@ -61,10 +56,9 @@ const setupObjectId = (overrides: Partial<CollectionLike<ObjectIdDoc>> = {}) => 
   return { coll, repo };
 };
 
-const StringIdCollection = defineCollection({
-  name: 'string-id-test',
+const StringIdCollection = defineCollection('string-id-test', {
   schema: z.object({ _id: z.string(), name: z.string() }),
-  idStrategy: 'string' as const,
+  id: 'string' as const,
 });
 
 type StringIdDoc = { _id: string; name: string };
@@ -77,10 +71,9 @@ const setupStringId = (overrides: Partial<CollectionLike<StringIdDoc>> = {}) => 
 
 // Bug repro: schema names its identity field `id`, not `_id` — the 'string'
 // strategy contract requires `_id` itself, which this schema never declares.
-const MisnamedStringIdCollection = defineCollection({
-  name: 'misnamed-string-id-test',
+const MisnamedStringIdCollection = defineCollection('misnamed-string-id-test', {
   schema: z.object({ id: z.string(), name: z.string() }),
-  idStrategy: 'string' as const,
+  id: 'string' as const,
 });
 
 type MisnamedStringIdDoc = { _id: string; id: string; name: string };
@@ -98,10 +91,9 @@ const customIdStrategy: ZodCompat<string> = {
   parse: (data) => `custom-${data as string}`,
 };
 
-const CustomIdCollection = defineCollection({
-  name: 'custom-id-test',
+const CustomIdCollection = defineCollection('custom-id-test', {
   schema: customIdSchema,
-  idStrategy: customIdStrategy,
+  id: customIdStrategy,
 });
 
 type CustomIdDoc = { _id: string; name: string };
@@ -181,7 +173,7 @@ describe('findById', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
     const { coll, repo } = setup({ findOne: vi.fn().mockResolvedValue(document_) });
-    const options: FindOptions<TestDoc> = { projection: { name: 1 } };
+    const options: FindOptions = { projection: { name: 1 } };
 
     // Act
     const result = await repo.findById('uuid-1', options);
@@ -208,10 +200,10 @@ describe('findOne', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-2', name: 'Bob' };
     const { coll, repo } = setup({ findOne: vi.fn().mockResolvedValue(document_) });
-    const options: FindOptions<TestDoc> = { sort: { name: 1 } };
+    const options: FindOptions = { sort: { name: 1 } };
 
     // Act
-    const result = await repo.findOne({ name: 'Bob' }, options);
+    const result = await repo.findOne({ where: { name: 'Bob' }, options });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -223,7 +215,7 @@ describe('findOne', () => {
     const { coll, repo } = setup();
 
     // Act
-    await repo.findOne({ name: 'Bob' });
+    await repo.findOne({ where: { name: 'Bob' } });
 
     // Assert
     expect(coll.findOne).toHaveBeenCalledWith({ name: 'Bob' }, {});
@@ -236,10 +228,10 @@ describe('find', () => {
     const toArray = vi.fn().mockResolvedValue([]);
     const cursor = { toArray };
     const { coll, repo } = setup({ find: vi.fn().mockReturnValue(cursor) });
-    const options: FindOptions<TestDoc> = { limit: 10, skip: 0, sort: { name: -1 } };
+    const options: FindOptions = { limit: 10, skip: 0, sort: { name: -1 } };
 
     // Act
-    await repo.find({ name: 'Carol' }, options);
+    await repo.find({ where: { name: 'Carol' }, options });
 
     // Assert
     expect(coll.find).toHaveBeenCalledWith({ name: 'Carol' }, options);
@@ -1005,7 +997,6 @@ describe('session()', () => {
       'findById',
       'findOne',
       'find',
-      'query',
       'count',
       'exists',
       'insert',
@@ -1062,7 +1053,7 @@ describe('session()', () => {
     const { coll, repo } = setup();
 
     // Act
-    await repo.session(session).findOne({ name: 'Alice' });
+    await repo.session(session).findOne({ where: { name: 'Alice' } });
 
     // Assert
     expect(coll.findOne).toHaveBeenCalledWith(
@@ -1113,7 +1104,7 @@ describe('session()', () => {
   it('repo.session(s).findById merges session with caller options (defensive merge)', async () => {
     // Arrange
     const { coll, repo } = setup();
-    const options: FindOptions<TestDoc> = { projection: { name: 1 } };
+    const options: FindOptions = { projection: { name: 1 } };
 
     // Act
     await repo.session(session).findById('uuid-1', options);
@@ -1323,30 +1314,6 @@ describe('session()', () => {
     expect(coll.aggregate).toHaveBeenCalledWith([], expect.objectContaining({ session }));
   });
 
-  it('repo.session(s).query().exec() threads session', async () => {
-    // Arrange
-    const toArray = vi.fn().mockResolvedValue([]);
-    const { coll, repo } = setup({ find: vi.fn().mockReturnValue({ toArray }) });
-
-    // Act
-    await repo.session(session).query().exec();
-
-    // Assert
-    expect(coll.find).toHaveBeenCalledWith({}, expect.objectContaining({ session }));
-  });
-
-  it('repo.session(s).query() session survives chaining', async () => {
-    // Arrange
-    const toArray = vi.fn().mockResolvedValue([]);
-    const { coll, repo } = setup({ find: vi.fn().mockReturnValue({ toArray }) });
-
-    // Act
-    await repo.session(session).query().filter({ name: 'x' }).sort({ name: 1 }).exec();
-
-    // Assert
-    expect(coll.find).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ session }));
-  });
-
   it('session(s2) on a session-bound repo replaces s1 with s2', async () => {
     const s1 = { id: 'session-1' } as unknown as ClientSession;
     const s2 = { id: 'session-2' } as unknown as ClientSession;
@@ -1415,10 +1382,9 @@ describe('upsertOne — driver failure on the pre-write lookup', () => {
 
 // radashi's shake() drops only undefined keys, so an explicit null in a patch reaches $set and
 // clears the stored field. These tests pin that contract for every method that builds a $set.
-const NullableCollection = defineCollection({
-  name: 'nullable',
+const NullableCollection = defineCollection('nullable', {
   schema: z.object({ name: z.string(), deletedAt: z.string().nullable() }),
-  idStrategy: 'uuid' as const,
+  id: 'uuid' as const,
 });
 
 type NullableDoc = { _id: string; name: string; deletedAt: string | null };
@@ -1483,10 +1449,9 @@ describe.each([
 
   const setupDefaults = () => {
     const coll = makeCollection<DefaultsDoc>();
-    const collection = defineCollection({
-      name: 'defaults-test',
+    const collection = defineCollection('defaults-test', {
       schema: schemaWithDefaults as ZodCompat<{ name: string; role: string }>,
-      idStrategy: 'uuid' as const,
+      id: 'uuid' as const,
     });
     return { coll, repo: createRepository(collection, makeDb(coll)) };
   };
@@ -1561,10 +1526,9 @@ const setupThrowingPartial = () => {
       throw new Error('.partial() cannot be used on object schemas containing refinements');
     },
   };
-  const collection = defineCollection({
-    name: 'throwing-partial-test',
+  const collection = defineCollection('throwing-partial-test', {
     schema: schemaWithThrowingPartial,
-    idStrategy: 'uuid' as const,
+    id: 'uuid' as const,
   });
   return { coll, repo: createRepository(collection, makeDb(coll)) };
 };

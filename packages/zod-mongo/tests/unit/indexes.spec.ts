@@ -3,7 +3,14 @@ import * as z from 'zod';
 
 import type { DatabaseLike } from '../../src/collection-like.js';
 import { defineCollection } from '../../src/collection.js';
-import { generateIndexMigration, index, syncIndexes } from '../../src/indexes.js';
+import { ConfigurationError } from '../../src/errors.js';
+import {
+  desc,
+  generateIndexMigration,
+  index,
+  syncIndexes,
+  uniqueIndex,
+} from '../../src/indexes.js';
 
 const schema = z.object({ email: z.string(), name: z.string() });
 
@@ -16,10 +23,9 @@ const makeDb = () => {
 
 describe('generateIndexMigration()', () => {
   describe('with indexes', () => {
-    const col = defineCollection({
-      name: 'users',
+    const col = defineCollection('users', {
       schema,
-      indexes: [index({ email: 1 }, { unique: true }), index({ name: 1 })],
+      indexes: (f) => [uniqueIndex(f.email), index(f.name)],
     });
 
     it('output contains module.exports', () => {
@@ -72,7 +78,7 @@ describe('generateIndexMigration()', () => {
   });
 
   describe('with empty indexes', () => {
-    const emptyCol = defineCollection({ name: 'logs', schema });
+    const emptyCol = defineCollection('logs', { schema });
 
     it('output still contains module.exports', () => {
       const output = generateIndexMigration(emptyCol);
@@ -102,42 +108,119 @@ describe('generateIndexMigration()', () => {
   });
 });
 
-const setupMapSpec = () => ({
-  output: generateIndexMigration(
-    defineCollection({
-      name: 'users',
+const setupIndexes = () => {
+  const accountSchema = z.object({
+    email: z.string(),
+    createdAt: z.date(),
+    address: z.object({ city: z.string() }).optional(),
+    tags: z.array(z.object({ label: z.string() })),
+  });
+  const indexesOf = (
+    indexes: Parameters<typeof defineCollection<typeof accountSchema>>[1]['indexes'],
+  ) => defineCollection('accounts', { schema: accountSchema, indexes }).indexes;
+  return { accountSchema, indexesOf };
+};
+
+describe('index()', () => {
+  it('should build a compound key in field order when given several fields', () => {
+    const { indexesOf } = setupIndexes();
+
+    const [compound] = indexesOf((f) => [index([f.email, desc(f.createdAt)])]);
+
+    expect(Object.entries(compound?.key ?? {})).toStrictEqual([
+      ['email', 1],
+      ['createdAt', -1],
+    ]);
+  });
+
+  it('should use dotted paths for nested objects and array elements', () => {
+    const { indexesOf } = setupIndexes();
+
+    const indexes = indexesOf((f) => [index(f.address.city), index(f.tags.label)]);
+
+    expect(indexes).toStrictEqual([{ key: { 'address.city': 1 } }, { key: { 'tags.label': 1 } }]);
+  });
+
+  it('should keep driver options', () => {
+    const { indexesOf } = setupIndexes();
+
+    const indexes = indexesOf((f) => [
+      index(f.createdAt, { expireAfterSeconds: 60 }),
+      uniqueIndex(f.email, { name: 'by_email' }),
+    ]);
+
+    expect(indexes).toStrictEqual([
+      { key: { createdAt: 1 }, expireAfterSeconds: 60 },
+      { key: { email: 1 }, name: 'by_email', unique: true },
+    ]);
+  });
+
+  it('should accept special index directions', () => {
+    const { indexesOf } = setupIndexes();
+
+    const indexes = indexesOf((f) => [index({ field: f.address, direction: '2dsphere' })]);
+
+    expect(indexes).toStrictEqual([{ key: { address: '2dsphere' } }]);
+  });
+
+  it('should accept raw driver index descriptions', () => {
+    const { indexesOf } = setupIndexes();
+
+    expect(indexesOf(() => [{ key: { '$**': 1 } }])).toStrictEqual([{ key: { '$**': 1 } }]);
+  });
+
+  it.each([
+    { scenario: 'a string', keys: 'email' },
+    { scenario: 'undefined', keys: undefined },
+    { scenario: 'no fields', keys: [] },
+    { scenario: 'the 0.4 object spec', keys: { email: 1 } },
+  ])('should throw ConfigurationError when an untyped caller passes $scenario', ({ keys }) => {
+    expect(() => {
+      Reflect.apply(index, undefined, [keys]);
+    }).toThrow(ConfigurationError);
+  });
+});
+
+const setupMigration = () => ({
+  mapOutput: generateIndexMigration(
+    defineCollection('users', {
       schema,
-      indexes: [
-        index(
-          new Map([
+      indexes: () => [
+        {
+          key: new Map([
             ['email', 1],
             ['name', -1],
           ]),
-        ),
+        },
       ],
     }),
   ),
+  quotedOutput: generateIndexMigration(
+    defineCollection("user's", { schema, indexes: (f) => [index(f.email)] }),
+  ),
 });
 
-describe('generateIndexMigration() with a Map spec', () => {
-  it('should keep the index keys in up() when the spec is a Map', () => {
-    const { output } = setupMapSpec();
-    expect(output.replaceAll(/\s/g, '')).toContain('"key":{"email":1,"name":-1}');
+describe('generateIndexMigration() edge cases', () => {
+  it('should keep the index keys in up() when the key is a Map', () => {
+    const { mapOutput } = setupMigration();
+    expect(mapOutput.replaceAll(/\s/g, '')).toContain('"key":{"email":1,"name":-1}');
   });
 
-  it('should drop the index by its MongoDB name in down() when the spec is a Map', () => {
-    const { output } = setupMapSpec();
-    expect(output).toContain('dropIndexes(["email_1_name_-1"])');
+  it('should drop the index by its MongoDB name in down() when the key is a Map', () => {
+    const { mapOutput } = setupMigration();
+    expect(mapOutput).toContain('dropIndexes(["email_1_name_-1"])');
+  });
+
+  it('should generate parsable JavaScript when the collection name contains a quote', () => {
+    const { quotedOutput } = setupMigration();
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    expect(() => new Function(quotedOutput)).not.toThrow();
   });
 });
 
 describe('syncIndexes()', () => {
   describe('with indexes defined', () => {
-    const col = defineCollection({
-      name: 'users',
-      schema,
-      indexes: [index({ email: 1 }, { unique: true })],
-    });
+    const col = defineCollection('users', { schema, indexes: (f) => [uniqueIndex(f.email)] });
 
     it('returns ok result', async () => {
       const { mockDb } = makeDb();
@@ -165,7 +248,7 @@ describe('syncIndexes()', () => {
   });
 
   describe('with no indexes', () => {
-    const emptyCol = defineCollection({ name: 'logs', schema });
+    const emptyCol = defineCollection('logs', { schema });
 
     it('returns ok result', async () => {
       const { mockDb } = makeDb();
@@ -191,7 +274,7 @@ describe('syncIndexes()', () => {
       const mockCreateIndexes = vi.fn().mockRejectedValue(new Error('network error'));
       const mockCollection = vi.fn().mockReturnValue({ createIndexes: mockCreateIndexes });
       const mockDb: DatabaseLike = { collection: mockCollection };
-      const col = defineCollection({ name: 'users', schema, indexes: [index({ email: 1 })] });
+      const col = defineCollection('users', { schema, indexes: (f) => [index(f.email)] });
 
       const result = await syncIndexes(col, mockDb);
       expect(result.ok).toBe(false);

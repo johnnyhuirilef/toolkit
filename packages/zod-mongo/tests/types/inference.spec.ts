@@ -2,19 +2,15 @@ import type { ClientSession, Collection, Db, ObjectId } from 'mongodb';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as z from 'zod';
 
-import type {
-  CollectionLike,
-  DatabaseLike,
-  QueryableCollection,
-} from '../../src/collection-like.js';
+import type { CollectionLike, DatabaseLike } from '../../src/collection-like.js';
 import type { CollectionDef, Doc } from '../../src/collection.js';
 import { defineCollection } from '../../src/collection.js';
 import type { Infer } from '../../src/compat/zod.js';
 import type { InferIdType } from '../../src/id.js';
-import type { createRepository } from '../../src/mongo-repository.js';
-import type { QueryBuilder } from '../../src/query-builder.js';
+import { desc, index, uniqueIndex } from '../../src/indexes.js';
+import type { IndexFields } from '../../src/indexes.js';
+import { createRepository } from '../../src/mongo-repository.js';
 import type { Repository } from '../../src/repository.js';
-import type { Result } from '../../src/result.js';
 
 describe('InferIdType — type-level assertions', () => {
   it('InferIdType objectid → ObjectId', () => {
@@ -66,11 +62,7 @@ describe('Infer type — type-level assertions', () => {
 describe('defineCollection — type-level assertions', () => {
   it('infers CollectionDef with correct TId from explicit id option', () => {
     const nameSchema = z.object({ name: z.string() });
-    const col = defineCollection({
-      name: 'users',
-      schema: nameSchema,
-      idStrategy: 'uuid' as const,
-    });
+    const col = defineCollection('users', { schema: nameSchema, id: 'uuid' as const });
     expectTypeOf(col.id).toEqualTypeOf<'uuid'>();
     // use col.schema to avoid unused-value lint; parse confirms schema is a live ZodCompat instance
     expect(typeof col.schema.parse).toBe('function');
@@ -78,7 +70,7 @@ describe('defineCollection — type-level assertions', () => {
 
   it('infers CollectionDef with objectid default when id not provided', () => {
     const nameSchema = z.object({ name: z.string() });
-    const col = defineCollection({ name: 'users', schema: nameSchema });
+    const col = defineCollection('users', { schema: nameSchema });
     expectTypeOf(col.id).toEqualTypeOf<'objectid'>();
     expect(typeof col.schema.parse).toBe('function');
   });
@@ -90,62 +82,103 @@ describe('defineCollection — type-level assertions', () => {
   });
 });
 
-describe('QueryBuilder — type-level assertions', () => {
-  const Schema = z.object({ name: z.string(), score: z.number() });
-  type Schema = typeof Schema;
-  type Id = 'uuid';
+const setupTypedCollection = () => {
+  const Users = defineCollection('users', {
+    schema: z.object({
+      email: z.string(),
+      role: z.enum(['admin', 'user']).default('user'),
+      joinedAt: z.string().transform((value) => new Date(value)),
+      address: z.object({ city: z.string() }).optional(),
+    }),
+    id: 'uuid',
+    indexes: (f) => [uniqueIndex(f.email), index([f.address.city, desc(f.joinedAt)])],
+  });
+  const Events = defineCollection('events', {
+    schema: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('click'), x: z.number() }),
+      z.object({ type: z.literal('key'), code: z.string() }),
+    ]),
+  });
+  return { Users, Events };
+};
 
-  it('repo.query() returns QueryBuilder<Schema, Id>', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    type QB = ReturnType<Repo['query']>;
-    expectTypeOf<QB>().toEqualTypeOf<QueryBuilder<Schema, Id>>();
+type Users = ReturnType<typeof setupTypedCollection>['Users'];
+type Events = ReturnType<typeof setupTypedCollection>['Events'];
+type User = Users['$inferSelect'];
+type NewUser = Users['$inferInsert'];
+
+describe('collection types', () => {
+  it('should infer the stored document with its _id', () => {
+    expectTypeOf<User['_id']>().toEqualTypeOf<string>();
+    expectTypeOf<User['role']>().toEqualTypeOf<'admin' | 'user'>();
+    expectTypeOf<User['joinedAt']>().toEqualTypeOf<Date>();
   });
 
-  it('query().filter({}) returns QueryBuilder<Schema, Id>', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    type QB = ReturnType<Repo['query']>;
-    expectTypeOf<ReturnType<QB['filter']>>().toEqualTypeOf<QueryBuilder<Schema, Id>>();
+  it('should infer the insert type from the schema input', () => {
+    expectTypeOf<{ email: string; joinedAt: string }>().toExtend<NewUser>();
+    expectTypeOf<NewUser['joinedAt']>().toEqualTypeOf<string>();
+    expectTypeOf<NewUser['role']>().toEqualTypeOf<'admin' | 'user' | undefined>();
   });
 
-  it('query().sort({ name: 1 }) returns QueryBuilder<Schema, Id>', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    type QB = ReturnType<Repo['query']>;
-    expectTypeOf<ReturnType<QB['sort']>>().toEqualTypeOf<QueryBuilder<Schema, Id>>();
+  it('should make createRepository return Repository<typeof Collection>', () => {
+    const { Users } = setupTypedCollection();
+    const create = (database: Db) => createRepository(Users, database);
+    expectTypeOf(create).returns.toEqualTypeOf<Repository<typeof Users>>();
+    expectTypeOf<ReturnType<Repository<typeof Users>['session']>>().toEqualTypeOf<
+      Repository<typeof Users>
+    >();
+    expectTypeOf<
+      Parameters<Repository<typeof Users>['session']>[0]
+    >().toEqualTypeOf<ClientSession>();
   });
 
-  it('query().limit(1) returns QueryBuilder<Schema, Id>', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    type QB = ReturnType<Repo['query']>;
-    expectTypeOf<ReturnType<QB['limit']>>().toEqualTypeOf<QueryBuilder<Schema, Id>>();
-  });
-
-  it('query().skip(1) returns QueryBuilder<Schema, Id>', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    type QB = ReturnType<Repo['query']>;
-    expectTypeOf<ReturnType<QB['skip']>>().toEqualTypeOf<QueryBuilder<Schema, Id>>();
-  });
-
-  it('query().exec() returns Promise<Result<Doc<Schema, Id>[]>>', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    type QB = ReturnType<Repo['query']>;
-    expectTypeOf<ReturnType<QB['exec']>>().toEqualTypeOf<Promise<Result<Doc<Schema, Id>[]>>>();
+  it('should reject unknown fields in indexes', () => {
+    type Fields = IndexFields<User>;
+    expectTypeOf<Fields>().toHaveProperty('email');
+    expectTypeOf<Fields>().not.toHaveProperty('emial');
+    expectTypeOf<Fields['address']>().toHaveProperty('city');
+    expectTypeOf<Fields['address']>().not.toHaveProperty('town');
   });
 });
 
-// TASK-06: session() type-level assertions
-describe('session() — type-level assertions', () => {
-  const Schema = z.object({ name: z.string() });
-  type Schema = typeof Schema;
-  type Id = 'uuid';
+describe('query types', () => {
+  type Find = Parameters<Repository<Users>['find']>[0];
+  const accept = (query: Find) => query;
 
-  it('repo.session(s) return type is Repository<Schema, Id>', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    expectTypeOf<ReturnType<Repo['session']>>().toEqualTypeOf<Repository<Schema, Id>>();
+  it('should accept known fields, operators, dotted paths and logical operators', () => {
+    accept({ where: { role: 'admin', email: /@wenu/ }, sort: { joinedAt: -1 } });
+    accept({ where: { 'joinedAt': { $gte: new Date(0) }, 'address.city': 'Santiago' } });
+    accept({ where: { $or: [{ role: 'admin' }, { email: { $in: ['a', 'b'] } }] } });
+    accept({ sort: { 'address.city': 1, '_id': 1 }, options: { projection: { email: 1 } } });
+    expectTypeOf(accept).parameter(0).not.toBeAny();
   });
 
-  it('session() parameter type is ClientSession', () => {
-    type Repo = ReturnType<typeof createRepository<Schema, Id>>;
-    expectTypeOf<Parameters<Repo['session']>[0]>().toEqualTypeOf<ClientSession>();
+  it('should reject unknown fields, wrong values and bare filters', () => {
+    // @ts-expect-error -- "rol" is not a field
+    accept({ where: { rol: 'admin' } });
+    // @ts-expect-error -- "rol" is not a field, nested in $or
+    accept({ where: { $or: [{ rol: 'admin' }] } });
+    // @ts-expect-error -- "addres" is not a field
+    accept({ where: { 'addres.city': 'Santiago' } });
+    // @ts-expect-error -- "root" is not a role
+    accept({ where: { role: 'root' } });
+    // @ts-expect-error -- "emial" is not a field
+    accept({ sort: { emial: 1 } });
+    // @ts-expect-error -- filters go inside "where"
+    accept({ role: 'admin' });
+    expectTypeOf(accept).parameter(0).not.toBeAny();
+  });
+
+  it('should require where in findOne', () => {
+    expectTypeOf<{ sort: { email: 1 } }>().not.toExtend<
+      Parameters<Repository<Users>['findOne']>[0]
+    >();
+  });
+
+  it('should accept the fields of any variant when the document is a union', () => {
+    type Query = Parameters<Repository<Events>['find']>[0];
+    expectTypeOf<{ where: { x: number }; sort: { code: 1 } }>().toExtend<Query>();
+    expectTypeOf<{ where: { $or: [{ x: number }, { code: string }] } }>().toExtend<Query>();
   });
 });
 
@@ -156,11 +189,6 @@ describe('structural driver types — type-level assertions', () => {
   it('a real Collection<T> is assignable to CollectionLike<T>', () => {
     type TestDoc = { _id: string; name: string };
     expectTypeOf<Collection<TestDoc>>().toExtend<CollectionLike<TestDoc>>();
-  });
-
-  it('a real Collection<T> is assignable to QueryableCollection<T>', () => {
-    type TestDoc = { _id: string; name: string };
-    expectTypeOf<Collection<TestDoc>>().toExtend<QueryableCollection<TestDoc>>();
   });
 
   it('a real Db is assignable to DatabaseLike', () => {

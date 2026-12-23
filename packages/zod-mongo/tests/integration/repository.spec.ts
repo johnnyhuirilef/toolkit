@@ -6,41 +6,36 @@ import { MongoClient, ObjectId } from 'mongodb';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
-import { createRepository, defineCollection, index, syncIndexes } from '../../src/index.js';
+import { createRepository, defineCollection, syncIndexes, uniqueIndex } from '../../src/index.js';
 
 const schema = z.object({ name: z.string(), email: z.string().email() });
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema,
-  idStrategy: 'uuid' as const,
-  indexes: [index({ email: 1 }, { unique: true })],
+  id: 'uuid' as const,
+  indexes: (f) => [uniqueIndex(f.email)],
 });
 
-const ObjectIdCollection = defineCollection({
-  name: 'items',
+const ObjectIdCollection = defineCollection('items', {
   schema: z.object({ label: z.string() }),
-  idStrategy: 'objectid' as const,
+  id: 'objectid' as const,
 });
 
-const StringIdCollection = defineCollection({
-  name: 'slugs',
+const StringIdCollection = defineCollection('slugs', {
   schema: z.object({ _id: z.string(), title: z.string() }),
-  idStrategy: 'string' as const,
+  id: 'string' as const,
 });
 
 // Regression fixture for the silent-corruption bug: schema names its identity
 // field `id`, not `_id` — the 'string' strategy contract requires `_id` itself.
-const MisnamedStringIdCollection = defineCollection({
-  name: 'misnamed-slugs',
+const MisnamedStringIdCollection = defineCollection('misnamed-slugs', {
   schema: z.object({ id: z.string(), title: z.string() }),
-  idStrategy: 'string' as const,
+  id: 'string' as const,
 });
 
-const NumericIdCollection = defineCollection({
-  name: 'numeric',
+const NumericIdCollection = defineCollection('numeric', {
   schema: z.object({ _id: z.number(), value: z.string() }),
-  idStrategy: z.number(),
+  id: z.number(),
 });
 
 describe('repository integration', () => {
@@ -84,7 +79,7 @@ describe('repository integration', () => {
     expect(result.error.kind).toBe('validation');
 
     // verify nothing was inserted
-    const found = await repo.find({ name: 'Bob' } as Parameters<typeof repo.find>[0]);
+    const found = await repo.find({ where: { name: 'Bob' } });
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value).toHaveLength(0);
@@ -145,7 +140,7 @@ describe('repository integration', () => {
     await repo.insert({ name: 'Limit2', email: 'limit2@test.com' });
     await repo.insert({ name: 'Limit3', email: 'limit3@test.com' });
 
-    const result = await repo.find({}, { limit: 2 });
+    const result = await repo.find({ limit: 2 });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -158,7 +153,7 @@ describe('repository integration', () => {
     await repo.insert({ name: 'Zebra', email: 'z@test.com' });
     await repo.insert({ name: 'Alpha', email: 'a@test.com' });
 
-    const result = await repo.find({}, { sort: { name: 1 } });
+    const result = await repo.find({ sort: { name: 1 } });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -172,7 +167,7 @@ describe('repository integration', () => {
     await repo.insert({ name: 'Charlie', email: 'charlie@test.com' });
     await repo.insert({ name: 'Alice', email: 'alice2@test.com' });
 
-    const result = await repo.findOne({}, { sort: { name: 1 } });
+    const result = await repo.findOne({ where: {}, sort: { name: 1 } });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -205,7 +200,7 @@ describe('repository integration', () => {
     if (!result.ok) return;
     expect(result.value.modifiedCount).toBe(2);
 
-    const found = await repo.find({ name: 'Patched' });
+    const found = await repo.find({ where: { name: 'Patched' } });
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value).toHaveLength(2);
@@ -248,10 +243,9 @@ describe('repository integration', () => {
   // replica set; the single-node test container does NOT have one configured, so transaction
   // commits would fail. Smoke-level: verify the driver accepts the session without error.
   describe('session() — non-transactional smoke', () => {
-    const SessionCollection = defineCollection({
-      name: 'session-smoke',
+    const SessionCollection = defineCollection('session-smoke', {
       schema: z.object({ label: z.string() }),
-      idStrategy: 'uuid' as const,
+      id: 'uuid' as const,
     });
 
     let session: ClientSession;
@@ -413,7 +407,7 @@ describe('string strategy', () => {
     if (insertManyResult.ok) return;
     expect(insertManyResult.error.kind).toBe('validation');
 
-    const found = await repo.find({} as Parameters<typeof repo.find>[0]);
+    const found = await repo.find();
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value).toHaveLength(0);
@@ -493,13 +487,12 @@ describe('compound _id strategy (ZodCompat object)', () => {
   let client: MongoClient;
   let database: Db;
 
-  const MembershipCollection = defineCollection({
-    name: 'memberships',
+  const MembershipCollection = defineCollection('memberships', {
     schema: z.object({
       _id: z.object({ tenantId: z.string(), userId: z.string() }),
       role: z.string(),
     }),
-    idStrategy: z.object({ tenantId: z.string(), userId: z.string() }),
+    id: z.object({ tenantId: z.string(), userId: z.string() }),
   });
 
   beforeAll(async () => {
@@ -571,10 +564,9 @@ describe('count and exists', () => {
   let container: StartedMongoDBContainer;
   let client: MongoClient;
 
-  const CountCollection = defineCollection({
-    name: 'counters',
+  const CountCollection = defineCollection('counters', {
     schema: z.object({ tag: z.string() }),
-    idStrategy: 'uuid' as const,
+    id: 'uuid' as const,
   });
 
   beforeAll(async () => {
@@ -642,10 +634,9 @@ describe('upsertById and upsertOne', () => {
   let container: StartedMongoDBContainer;
   let client: MongoClient;
 
-  const UpsertCollection = defineCollection({
-    name: 'upserts',
+  const UpsertCollection = defineCollection('upserts', {
     schema: z.object({ slug: z.string(), title: z.string() }),
-    idStrategy: 'uuid' as const,
+    id: 'uuid' as const,
   });
 
   beforeAll(async () => {
@@ -737,10 +728,9 @@ describe('composite _id via custom ZodCompat schema', () => {
 
   const CompositeId = z.object({ tenantId: z.string(), slug: z.string() });
 
-  const ArticleCollection = defineCollection({
-    name: 'articles',
+  const ArticleCollection = defineCollection('articles', {
     schema: z.object({ _id: CompositeId, title: z.string() }),
-    idStrategy: CompositeId,
+    id: CompositeId,
   });
 
   beforeAll(async () => {
@@ -845,10 +835,9 @@ describe('updateRaw', () => {
   let container: StartedMongoDBContainer;
   let client: MongoClient;
 
-  const RawCollection = defineCollection({
-    name: 'raw',
+  const RawCollection = defineCollection('raw', {
     schema: z.object({ tag: z.string(), count: z.number() }),
-    idStrategy: 'uuid' as const,
+    id: 'uuid' as const,
   });
 
   beforeAll(async () => {
@@ -880,7 +869,7 @@ describe('updateRaw', () => {
     if (!result.ok) return;
     expect(result.value.modifiedCount).toBe(2);
 
-    const found = await repo.find({ tag: 'a' });
+    const found = await repo.find({ where: { tag: 'a' } });
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value.every((document_) => document_.count === 11)).toBe(true);
@@ -899,7 +888,7 @@ describe('updateRaw', () => {
     if (!result.ok) return;
     expect(result.value.modifiedCount).toBe(1);
 
-    const found = await repo.findOne({ tag: 'b' });
+    const found = await repo.findOne({ where: { tag: 'b' } });
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value?.count).toBe(99);

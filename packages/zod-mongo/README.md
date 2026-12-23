@@ -16,7 +16,7 @@ ESM/CJS. MongoDB 5/6/7 compatible. Zod 3 and 4 compatible.
   - [Creating a Repository](#creating-a-repository)
   - [Result Type](#result-type)
 - [CRUD Operations](#crud-operations)
-  - [query() builder](#query)
+  - [Find](#find)
   - [Transactions — session()](#transactions--session)
 - [Error Handling](#error-handling)
 - [ID Strategies](#id-strategies)
@@ -24,6 +24,7 @@ ESM/CJS. MongoDB 5/6/7 compatible. Zod 3 and 4 compatible.
 - [Aggregation](#aggregation)
 - [Security](#security)
 - [Compatibility](#compatibility)
+- [Migration to 0.5.0](#migration-to-050)
 - [API Reference](#api-reference)
 
 ---
@@ -43,8 +44,9 @@ ESM/CJS. MongoDB 5/6/7 compatible. Zod 3 and 4 compatible.
 - **Index management** — declare indexes alongside the schema, sync or generate migrate-mongo
   scripts
 - **Typed aggregation** — `aggregate()` accepts an output schema and returns `Result<Infer<Out>[]>`
-- **Driver options passthrough** — `find`, `findOne`, `findById` accept `FindOptions`; `updateById`,
-  `updateOne` accept `FindOneAndUpdateOptions`; `updateMany` accepts `UpdateOptions`
+- **Driver options passthrough** — `find` and `findOne` take `options`, `findById` accepts
+  `FindOptions`; `updateById`, `updateOne` accept `FindOneAndUpdateOptions`; `updateMany` accepts
+  `UpdateOptions`
 - **Atomic operations escape hatch** — `updateRaw` passes any `UpdateFilter` directly to the driver
   for `$inc`, `$push`, `$pull`, `$unset`, and other operators not expressible as a validated patch
 - **Transaction support** — `repo.session(clientSession)` returns an immutable repository view that
@@ -88,8 +90,7 @@ import { MongoClient } from 'mongodb';
 import { defineCollection, createRepository } from '@wenu/mongo';
 
 // 1. Define the schema and collection
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({
     name: z.string().min(1),
     email: z.string().email(),
@@ -111,7 +112,7 @@ const result = await users.insert({
 });
 
 if (result.ok) {
-  console.log(result.value._id); // ObjectId (inferred from idStrategy: 'objectid')
+  console.log(result.value._id); // ObjectId (the default id strategy)
 } else {
   console.error(result.error.kind, result.error.message);
 }
@@ -129,29 +130,35 @@ utilities.
 
 ```typescript
 import * as z from 'zod';
-import { defineCollection, index } from '@wenu/mongo';
+import { defineCollection, index, uniqueIndex } from '@wenu/mongo';
+import type { Repository } from '@wenu/mongo';
 
-const ProductCollection = defineCollection({
-  name: 'products',
+const ProductCollection = defineCollection('products', {
   schema: z.object({
     sku: z.string(),
     name: z.string(),
     price: z.number().positive(),
     tags: z.array(z.string()).default([]),
   }),
-  idStrategy: 'uuid', // optional — defaults to 'objectid'
-  indexes: [index({ sku: 1 }, { unique: true }), index({ tags: 1 })],
+  id: 'uuid', // optional — defaults to 'objectid'
+  indexes: (f) => [uniqueIndex(f.sku), index(f.tags)],
 });
 ```
 
-The `Doc<Schema, Id>` type resolves to the schema output merged with the inferred `_id` type:
+Every type comes from the collection, so there is nothing to repeat by hand:
 
 ```typescript
-import type { Doc } from '@wenu/mongo';
-
-type Product = Doc<(typeof ProductCollection)['schema'], (typeof ProductCollection)['id']>;
+type Product = typeof ProductCollection.$inferSelect;
 // { _id: string; sku: string; name: string; price: number; tags: string[] }
+
+type NewProduct = typeof ProductCollection.$inferInsert;
+// { sku: string; name: string; price: number; tags?: string[] } — defaults are optional
+
+type ProductRepository = Repository<typeof ProductCollection>;
 ```
+
+`$inferSelect` and `$inferInsert` exist only as types. Read them with `typeof`; they have no runtime
+value.
 
 ### Creating a Repository
 
@@ -164,7 +171,7 @@ import { createRepository } from '@wenu/mongo';
 const products = createRepository(ProductCollection, db);
 ```
 
-All 12 methods return `Promise<Result<T, DbError>>`.
+Every data method returns `Promise<Result<T, DbError>>`.
 
 > Building a hexagonal/clean-architecture adapter around this repository? See
 > [`@wenu/nest-mongo` — Using this in a hexagonal / clean architecture setup](../nest-zod-mongo/README.md#using-this-in-a-hexagonal--clean-architecture-setup).
@@ -188,7 +195,7 @@ const result = await users.findById(id);
 
 // Discriminant
 if (result.ok) {
-  // result.value is Doc<...> | null
+  // result.value is the document or null
 }
 
 // Type guards
@@ -212,61 +219,31 @@ All examples use the `users` repository from the Quick Start.
 // By ID
 const byId = await users.findById(someObjectId);
 
-// By filter — returns first match or null
-const byEmail = await users.findOne({ email: 'alice@example.com' });
+// First match, or null
+const byEmail = await users.findOne({ where: { email: 'alice@example.com' } });
 
-// All matching documents
-const all = await users.find({ name: /alice/i });
-
-// All documents (no filter)
+// Everything
 const everyone = await users.find();
+
+// Filter, sort and paginate
+const page = await users.find({
+  where: { status: 'active', createdAt: { $gte: since } },
+  sort: { createdAt: -1 },
+  limit: 10,
+  skip: 20,
+});
+
+// Any other driver option goes in `options`
+const names = await users.find({ options: { projection: { name: 1 } } });
 ```
 
-### query()
+Field names in `where` and `sort` are checked against the document, including inside `$and`, `$or`
+and `$nor`. Dotted paths such as `'address.city'` are checked up to the first segment.
 
-`query()` returns a chainable, immutable `QueryBuilder` that accumulates filter and options before
-executing a single `find` call. It is the ergonomic alternative to `find(filter, options)` for
-complex read scenarios.
+`findOne` requires `where`. A query with an unknown key, such as a filter passed without `where`,
+returns a `validation` error instead of matching every document.
 
-```typescript
-// Simple filter
-const active = await users.query().filter({ status: 'active' }).exec();
-
-// Sort descending
-const recent = await users.query().sort({ createdAt: -1 }).exec();
-
-// Limit and skip (pagination)
-const page2 = await users.query().sort({ createdAt: -1 }).limit(10).skip(10).exec();
-
-// Full chain — filter + sort + pagination
-const result = await users
-  .query()
-  .filter({ status: 'active' })
-  .sort({ createdAt: -1 })
-  .limit(10)
-  .skip(20)
-  .exec();
-
-if (result.ok) {
-  for (const user of result.value) {
-    console.log(user.name);
-  }
-}
-```
-
-**Immutability** — each chainable call returns a new builder; the original is never mutated:
-
-```typescript
-const base = users.query().filter({ status: 'active' });
-const page1 = base.limit(10).skip(0);
-const page2 = base.limit(10).skip(10); // independent from page1
-```
-
-**Parity with `find(filter, options)`** — `repo.query().exec()` is equivalent to `repo.find({})`.
-`filter` sets the filter, `sort`/`limit`/`skip` set the corresponding `FindOptions` fields.
-
-> `select()` (projection) is not available in v1. Use `find(filter, { projection: ... })` for
-> projection queries.
+> `projection` does not narrow the returned type: the result is still typed as the full document.
 
 ### Count and Exists
 
@@ -433,16 +410,21 @@ const orders = createRepository(OrderCollection, db);
 const session = client.startSession();
 try {
   await session.withTransaction(async () => {
-    const user = await users.session(session).findById(userId);
-    if (!user.ok || !user.value) throw new Error('user not found');
+    const order = await orders.session(session).insert({ userId, total: 99 });
+    if (!order.ok) throw order.error.cause;
 
-    await orders.session(session).insert({ userId, total: 99 });
-    await users.session(session).updateById(userId, { lastOrderAt: new Date() });
+    const user = await users.session(session).updateById(userId, { lastOrderAt: new Date() });
+    if (!user.ok) throw user.error.cause;
+    if (!user.value) throw new Error('user not found');
   });
 } finally {
   await session.endSession();
 }
 ```
+
+> **Check every result.** Repository methods never throw, and the driver only rolls back when the
+> callback throws. Throwing `error.cause` hands the driver its own error back, so it can also retry
+> transient failures. In NestJS, `MongoTransactionService` does this for you.
 
 `session()` is immutable — it always returns a new repository view, never mutates the original.
 Calling `repo.session(s1).session(s2)` binds `s2`, discarding `s1`.
@@ -511,9 +493,7 @@ try {
 
 ## ID Strategies
 
-Set `idStrategy` in `defineCollection()`. The `_id` type on every document is inferred
-automatically. `id` is still accepted as a deprecated alias for `idStrategy` — do not pass both in
-the same call.
+Set `id` in `defineCollection()`. The `_id` type on every document is inferred automatically.
 
 ### `objectid` (default)
 
@@ -523,10 +503,9 @@ Generated by the library using `new ObjectId()`. No `_id` in input data.
 import * as z from 'zod';
 import { defineCollection, createRepository } from '@wenu/mongo';
 
-const PostCollection = defineCollection({
-  name: 'posts',
+const PostCollection = defineCollection('posts', {
   schema: z.object({ title: z.string(), body: z.string() }),
-  // idStrategy: 'objectid' is the default — can be omitted
+  // id: 'objectid' is the default — can be omitted
 });
 
 const posts = createRepository(PostCollection, db);
@@ -542,10 +521,9 @@ if (result.ok) {
 Generated using `crypto.randomUUID()`. No `_id` in input data. `_id` is always a UUID v4 string.
 
 ```typescript
-const SessionCollection = defineCollection({
-  name: 'sessions',
+const SessionCollection = defineCollection('sessions', {
   schema: z.object({ userId: z.string(), expiresAt: z.date() }),
-  idStrategy: 'uuid',
+  id: 'uuid',
 });
 
 const sessions = createRepository(SessionCollection, db);
@@ -570,15 +548,14 @@ if (upserted.ok) {
 Caller-supplied string `_id`. Include `_id` in both the schema and the input data — the library does
 not generate one.
 
-> `idStrategy: 'string'` means "declare `_id` directly in your schema" — it does NOT mean "declare a
-> field named `id`". A schema may also have an unrelated `id` domain field; the library never reads
-> or infers anything from it.
+> `id: 'string'` means "declare `_id` directly in your schema" — it does NOT mean "declare a field
+> named `id`". A schema may also have an unrelated `id` domain field; the library never reads or
+> infers anything from it.
 
 ```typescript
-const CountryCollection = defineCollection({
-  name: 'countries',
+const CountryCollection = defineCollection('countries', {
   schema: z.object({ _id: z.string(), name: z.string(), population: z.number() }),
-  idStrategy: 'string',
+  id: 'string',
 });
 
 const countries = createRepository(CountryCollection, db);
@@ -595,18 +572,17 @@ await countries.upsertOne({ _id: 'AR' }, { _id: 'AR', name: 'Argentina', populat
 
 ### Custom Zod schema — branded type
 
-Pass any Zod schema as the `idStrategy` value. The `_id` type is inferred from the schema output.
-Include `_id` in the data — the library validates it through the schema.
+Pass any Zod schema as the `id` value. The `_id` type is inferred from the schema output. Include
+`_id` in the data — the library validates it through the schema.
 
 ```typescript
 import * as z from 'zod';
 
 const OrderId = z.string().brand<'OrderId'>();
 
-const OrderCollection = defineCollection({
-  name: 'orders',
+const OrderCollection = defineCollection('orders', {
   schema: z.object({ _id: OrderId, total: z.number(), status: z.string() }),
-  idStrategy: OrderId,
+  id: OrderId,
 });
 
 const orders = createRepository(OrderCollection, db);
@@ -620,18 +596,17 @@ if (result.ok) {
 
 ### Custom Zod schema — composite (multi-field) `_id`
 
-Use a Zod object schema as `idStrategy` to get a composite `_id`. MongoDB treats the whole object as
-the document identifier — uniqueness is enforced across the combination of all fields.
+Use a Zod object schema as `id` to get a composite `_id`. MongoDB treats the whole object as the
+document identifier — uniqueness is enforced across the combination of all fields.
 
 ```typescript
 import * as z from 'zod';
 
 const TenantSlugId = z.object({ tenantId: z.string(), slug: z.string() });
 
-const ArticleCollection = defineCollection({
-  name: 'articles',
+const ArticleCollection = defineCollection('articles', {
   schema: z.object({ _id: TenantSlugId, title: z.string() }),
-  idStrategy: TenantSlugId,
+  id: TenantSlugId,
 });
 
 const articles = createRepository(ArticleCollection, db);
@@ -663,28 +638,35 @@ if (!bad.ok) {
 
 ## Index Management
 
-Declare indexes inside `defineCollection()` using the `index()` helper, then either sync them at
-startup or generate a migrate-mongo migration file.
+Declare indexes inside `defineCollection()` with `index()` and `uniqueIndex()`, then either sync
+them at startup or generate a migrate-mongo migration file.
 
 ### Declaring indexes
 
 ```typescript
-import { defineCollection, index } from '@wenu/mongo';
+import * as z from 'zod';
+import { defineCollection, desc, index, uniqueIndex } from '@wenu/mongo';
 
-const ArticleCollection = defineCollection({
-  name: 'articles',
+const ArticleCollection = defineCollection('articles', {
   schema: z.object({
     slug: z.string(),
     authorId: z.string(),
     publishedAt: z.date().optional(),
     tags: z.array(z.string()).default([]),
   }),
-  indexes: [
-    index({ slug: 1 }, { unique: true }),
-    index({ authorId: 1, publishedAt: -1 }),
-    index({ tags: 1 }),
-  ],
+  indexes: (f) => [uniqueIndex(f.slug), index([f.authorId, desc(f.publishedAt)]), index(f.tags)],
 });
+```
+
+The callback receives a typed reference to every field, nested ones included (`f.address.city`), so
+a misspelled field does not compile. The second argument takes any driver index option:
+
+```typescript
+indexes: (f) => [
+  index(f.expiresAt, { expireAfterSeconds: 0 }),
+  index({ field: f.location, direction: '2dsphere' }),
+  { key: { '$**': 1 } }, // raw driver descriptions are accepted too
+],
 ```
 
 ### Syncing at startup
@@ -757,24 +739,24 @@ if (result.ok) {
 ## Security
 
 `@wenu/mongo` validates **documents** with Zod on every `insert` and `update`. It does **not**
-validate the shape of **filters** or `updateRaw` operators — `Filter<Doc>` and `UpdateFilter<Doc>`
-arguments are forwarded to the MongoDB driver as-is. Building a filter or update from untrusted
-input is a classic NoSQL operator-injection vector: an attacker-controlled body can inject operators
-like `$ne`, `$gt`, or `$where` to bypass the query you intended.
+validate the shape of **filters** or `updateRaw` operators at runtime: both arguments are forwarded
+to the MongoDB driver as-is. Building a filter or update from untrusted input is a classic NoSQL
+operator-injection vector: an attacker-controlled body can inject operators like `$ne`, `$gt`, or
+`$where` to bypass the query you intended.
 
 Never spread request bodies or query params into a filter or update object — allow-list the keys you
 expect:
 
 ```typescript
 // ❌ attacker can send { email: { $ne: null } } and match every document
-const user = await users.findOne(req.query);
+const user = await users.findOne({ where: req.query });
 
 // ❌ attacker can send { $set: { role: 'admin' } } via req.body.update
 await users.updateRaw({ _id: userId }, req.body.update);
 
 // ✅ allow-list keys, build the filter/update as code
 const email = String(req.query.email ?? '');
-const user = await users.findOne({ email });
+const user = await users.findOne({ where: { email } });
 
 const patch = { name: req.body.name };
 await users.updateOne({ _id: userId }, patch);
@@ -808,79 +790,95 @@ See [SECURITY.md](../../SECURITY.md) at the repo root for the vulnerability repo
 
 ---
 
+## Migration to 0.5.0
+
+0.5.0 is a breaking release with no compatibility layer. TypeScript reports every call that must
+change, and an old `defineCollection` or `find` call from plain JavaScript fails with an error that
+names the fix.
+
+| Before                                                | After                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------- |
+| `defineCollection({ name: 'users', schema })`         | `defineCollection('users', { schema })`               |
+| `idStrategy: 'uuid'`                                  | `id: 'uuid'`                                          |
+| `indexes: [index({ email: 1 }, { unique: true })]`    | `indexes: (f) => [uniqueIndex(f.email)]`              |
+| `index({ a: 1, b: -1 })`                              | `index([f.a, desc(f.b)])`                             |
+| `Doc<(typeof Users)['schema'], (typeof Users)['id']>` | `typeof Users.$inferSelect`                           |
+| `Repository<typeof Users.schema, 'objectid'>`         | `Repository<typeof Users>`                            |
+| `find(filter, { sort, limit })`                       | `find({ where: filter, sort, limit })`                |
+| `findOne(filter, { projection })`                     | `findOne({ where: filter, options: { projection } })` |
+| `query().filter(f).sort(s).limit(n).exec()`           | `find({ where: f, sort: s, limit: n })`               |
+
+Behaviour changes to check:
+
+- Writes take the schema **input** type. Fields with `.default()` are now optional, and fields with
+  `.transform()` take the value before the transform.
+- Unknown fields in filters and `sort` no longer compile.
+- An unknown id strategy throws in `defineCollection()`, no longer in `createRepository()`.
+- `CollectionDef.indexes` holds driver index descriptions (`{ key, ...options }`), no longer
+  `{ spec, options }`.
+- `Doc`, `IndexDef` and `QueryBuilder` are no longer exported.
+
+---
+
 ## API Reference
 
-### `defineCollection(config)`
+### `defineCollection(name, config)`
 
 Creates an immutable `CollectionDef` descriptor.
 
-| Parameter           | Type         | Default      | Description                                                       |
-| ------------------- | ------------ | ------------ | ----------------------------------------------------------------- |
-| `config.name`       | `string`     | —            | MongoDB collection name                                           |
-| `config.schema`     | `ZodCompat`  | —            | Zod schema for the document body                                  |
-| `config.idStrategy` | `IdStrategy` | `'objectid'` | ID generation or inference strategy                               |
-| `config.id`         | `IdStrategy` | `'objectid'` | **Deprecated** alias for `idStrategy`. Providing both is an error |
-| `config.indexes`    | `IndexDef[]` | `[]`         | Index definitions                                                 |
+| Parameter        | Type                             | Default      | Description                        |
+| ---------------- | -------------------------------- | ------------ | ---------------------------------- |
+| `name`           | `string`                         | —            | MongoDB collection name            |
+| `config.schema`  | `ZodCompat`                      | —            | Zod schema for the document body   |
+| `config.id`      | `IdStrategy`                     | `'objectid'` | How `_id` is generated or inferred |
+| `config.indexes` | `(fields) => IndexDescription[]` | `() => []`   | Index definitions                  |
 
 ### `createRepository(collection, db)`
 
-Returns a `Repository<Schema, Id>` bound to the collection definition and database. The `Repository`
-contract is defined in `repository.ts`; the MongoDB implementation lives in `mongo-repository.ts`.
+Returns a `Repository<typeof Collection>` bound to the collection definition and database. The
+`Repository` contract is defined in `repository.ts`; the MongoDB implementation lives in
+`mongo-repository.ts`.
 
-### `Repository<Schema, Id>` methods
+### `Repository<typeof Collection>` methods
 
-| Method                                | Returns                                      |
-| ------------------------------------- | -------------------------------------------- |
-| `findById(id, options?)`              | `Promise<Result<Doc \| null>>`               |
-| `findOne(filter, options?)`           | `Promise<Result<Doc \| null>>`               |
-| `find(filter?, options?)`             | `Promise<Result<Doc[]>>`                     |
-| `query()`                             | `QueryBuilder<Schema, Id>`                   |
-| `count(filter?)`                      | `Promise<Result<number>>`                    |
-| `exists(filter)`                      | `Promise<Result<boolean>>`                   |
-| `insert(data)`                        | `Promise<Result<Doc>>`                       |
-| `insertMany(data)`                    | `Promise<Result<Doc[]>>`                     |
-| `upsertById(id, data)`                | `Promise<Result<Doc>>`                       |
-| `upsertOne(filter, data)`             | `Promise<Result<Doc>>`                       |
-| `updateById(id, patch, options?)`     | `Promise<Result<Doc \| null>>`               |
-| `updateOne(filter, patch, options?)`  | `Promise<Result<Doc \| null>>`               |
-| `updateMany(filter, patch, options?)` | `Promise<Result<{ modifiedCount: number }>>` |
-| `updateRaw(filter, update, options?)` | `Promise<Result<{ modifiedCount: number }>>` |
-| `deleteById(id)`                      | `Promise<Result<Doc \| null>>`               |
-| `deleteOne(filter)`                   | `Promise<Result<Doc \| null>>`               |
-| `deleteMany(filter?)`                 | `Promise<Result<{ deletedCount: number }>>`  |
-| `aggregate(pipeline, outputSchema)`   | `Promise<Result<Infer<Out>[]>>`              |
-| `session(clientSession)`              | `Repository<Schema, Id>`                     |
+| Method                                              | Returns                                      |
+| --------------------------------------------------- | -------------------------------------------- |
+| `findById(id, options?)`                            | `Promise<Result<Doc \| null>>`               |
+| `findOne({ where, sort?, skip?, options? })`        | `Promise<Result<Doc \| null>>`               |
+| `find({ where?, sort?, limit?, skip?, options? }?)` | `Promise<Result<Doc[]>>`                     |
+| `count(filter?)`                                    | `Promise<Result<number>>`                    |
+| `exists(filter)`                                    | `Promise<Result<boolean>>`                   |
+| `insert(data)`                                      | `Promise<Result<Doc>>`                       |
+| `insertMany(data)`                                  | `Promise<Result<Doc[]>>`                     |
+| `upsertById(id, data)`                              | `Promise<Result<Doc>>`                       |
+| `upsertOne(filter, data)`                           | `Promise<Result<Doc>>`                       |
+| `updateById(id, patch, options?)`                   | `Promise<Result<Doc \| null>>`               |
+| `updateOne(filter, patch, options?)`                | `Promise<Result<Doc \| null>>`               |
+| `updateMany(filter, patch, options?)`               | `Promise<Result<{ modifiedCount: number }>>` |
+| `updateRaw(filter, update, options?)`               | `Promise<Result<{ modifiedCount: number }>>` |
+| `deleteById(id)`                                    | `Promise<Result<Doc \| null>>`               |
+| `deleteOne(filter)`                                 | `Promise<Result<Doc \| null>>`               |
+| `deleteMany(filter?)`                               | `Promise<Result<{ deletedCount: number }>>`  |
+| `aggregate(pipeline, outputSchema)`                 | `Promise<Result<Infer<Out>[]>>`              |
+| `session(clientSession)`                            | `Repository<typeof Collection>`              |
 
-### `QueryBuilder<Schema, Id>`
-
-Returned by `repo.query()`. Each method returns a new, independent builder — never mutates the
-receiver.
-
-| Method           | Parameter                 | Returns                    |
-| ---------------- | ------------------------- | -------------------------- |
-| `filter(filter)` | `Filter<Doc<Schema, Id>>` | `QueryBuilder<Schema, Id>` |
-| `sort(sort)`     | `Sort` (from `mongodb`)   | `QueryBuilder<Schema, Id>` |
-| `limit(n)`       | `number`                  | `QueryBuilder<Schema, Id>` |
-| `skip(n)`        | `number`                  | `QueryBuilder<Schema, Id>` |
-| `exec()`         | —                         | `Promise<Result<Doc[]>>`   |
-
-`QueryBuilder` is exported as a type-only export from `@wenu/mongo`. `createQueryBuilder` (the
-internal factory) is not exported.
+`Doc` is the collection's `$inferSelect`; `data` is its `$inferInsert`, and `patch` a partial of it.
 
 **`options` types by method:**
 
 | Method group                  | `options` type            |
 | ----------------------------- | ------------------------- |
-| `findById`, `findOne`, `find` | `FindOptions<Doc>`        |
+| `findById`, `findOne`, `find` | `FindOptions`             |
 | `updateById`, `updateOne`     | `FindOneAndUpdateOptions` |
 | `updateMany`, `updateRaw`     | `UpdateOptions`           |
 
 All types are imported from `mongodb` — no custom wrappers.
 
-### `index(spec, options?)`
+### `index(fields, options?)` and `uniqueIndex(fields, options?)`
 
-Creates an `IndexDef`. `spec` follows the MongoDB index key format (`{ field: 1 }`, `{ field: -1 }`,
-etc.).
+Create an index description for the `indexes` callback. `fields` is one field or an array for a
+compound index. Wrap a field with `desc(f.field)` for descending order, or pass
+`{ field, direction }` for special indexes (`'text'`, `'2dsphere'`, `'hashed'`).
 
 ### `syncIndexes(collection, db)`
 

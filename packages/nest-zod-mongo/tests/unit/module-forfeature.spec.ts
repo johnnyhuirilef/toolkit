@@ -11,20 +11,18 @@ import { MongoModule } from '../../src/zod-mongo.module';
 import { createRepositoryProviders } from '../../src/zod-mongo.providers';
 import { getConnectionToken, getRepositoryToken } from '../../src/zod-mongo.tokens';
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
-const OrderCollection = defineCollection({
-  name: 'orders',
+const OrderCollection = defineCollection('orders', {
   schema: z.object({ total: z.number() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
-type UserRepo = Repository<typeof UserCollection.schema, 'objectid'>;
-type OrderRepo = Repository<typeof OrderCollection.schema, 'objectid'>;
+type UserRepo = Repository<typeof UserCollection>;
+type OrderRepo = Repository<typeof OrderCollection>;
 
 // A real but unconnected MongoClient exercises real Nest DI offline (`client.db()` needs no live
 // server), mirroring tests/unit/mongo-core.module.spec.ts — proving the wiring through the actual

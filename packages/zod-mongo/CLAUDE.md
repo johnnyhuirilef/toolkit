@@ -8,27 +8,29 @@ Declarative, immutable, type-safe MongoDB repository layer. Zero throws, dual ES
 pluggable ID strategies.
 
 Public surface: `defineCollection` + `createRepository` + `Result` + `DbError` +
-`index`/`syncIndexes`/`generateIndexMigration` + `QueryBuilder` (type-only) + `Repository.session()`
+`index`/`uniqueIndex`/`desc`/`syncIndexes`/`generateIndexMigration` + `Repository.session()`
 (ClientSession threading).
 
-Peer dependencies: `mongodb ^5 || ^6 || ^7`, `zod >=3 <5`. Runtime dependency: `radashi ^12`.
+Peer dependencies: `mongodb ^5 || ^6 || ^7`, `zod >=3 <5`. Runtime dependency: `radashi ^12.8.1`
+(first version tested that has every helper used here).
 
 ## Source map
 
 ```
 src/
   index.ts          — re-exports only; no logic here
-  collection.ts     — defineCollection(), CollectionDef<Schema, Id>, Doc<Schema, Id>
-  repository.ts     — createRepository(), Repository<Schema, Id> interface
+  collection.ts     — defineCollection(), CollectionDef<Schema, Id>, internal Doc<Schema, Id>
+  repository.ts     — Repository<Definition> interface
+  mongo-repository.ts — createRepository()
   result.ts         — Result<T, E>, Ok, Err, ok(), err(), isOk(), isErr()
   errors.ts         — DbError, DbErrorKind, toDbError(), ConfigurationError
   id.ts             — IdStrategy, InferIdType<T>, generateId()
-  indexes.ts        — IndexDef, index(), syncIndexes(), generateIndexMigration()
+  indexes.ts        — index(), uniqueIndex(), desc(), IndexFields<T>, syncIndexes(), generateIndexMigration()
   validation.ts     — ensure*/validate* boundary guards for defineCollection() and createRepository()
-  run-safe.ts       — runSafe() internal utility; wraps driver promises as Result<T>; moved out of mongo-repository.ts
-  query-builder.ts  — QueryBuilder<Schema, Id> type + createQueryBuilder() factory; internal factory not re-exported
+  run-safe.ts       — runSafe() internal utility; wraps driver promises as Result<T>
+  query.ts          — Where, Sort, FindQuery types and the find()/findOne() query guards
   compat/
-    zod.ts          — ZodCompat structural type, Infer<T>
+    zod.ts          — ZodCompat structural type, Infer<T>, InferInput<T>
     driver.ts       — findOneAndModify() shim for MongoDB v5/v6/v7 API differences
 tests/
   unit/             — Vitest unit tests, no Docker
@@ -57,14 +59,17 @@ cd packages/zod-mongo && pnpm vitest run tests/unit/collection.spec.ts
 ### defineCollection
 
 `defineCollection()` returns an `Object.freeze()`-d `CollectionDef`. Both the object and the
-`indexes` array are frozen. Do not mutate. The `__doc` phantom field on `CollectionDef` carries the
-`Doc<Schema, Id>` type for inference — it is never set at runtime.
+`indexes` array are frozen. Do not mutate. `$inferSelect` and `$inferInsert` are type-only fields
+that `Repository<Definition>` reads its types from — they are never set at runtime.
+
+`indexes` is a callback. Its argument is a Proxy that records the field path; only a private symbol
+reads that path back, so document fields may have any name.
 
 ### Boundary validation
 
 `defineCollection()` and `createRepository()` run `ensure*` guards from `validation.ts` first,
 before using any argument. They throw `ConfigurationError` (a synchronous throw, not a `Result`) for
-a malformed `name`, `schema`, `indexes` entry, collection definition, or database — naming the
+a malformed `name`, `schema`, `id`, `indexes` entry, collection definition, or database — naming the
 argument and the fix, instead of a deep `TypeError` from inside a closure or silent acceptance of a
 wrong shape. `validateZodCompat` checks only `.parse` — never `_output` (see Gotchas).
 
@@ -74,8 +79,15 @@ Returns a plain object literal — not a class, not an instance. Every method is
 MongoDB collection handle. Do not add `this` references.
 
 Accepts an internal third param `{ session?: ClientSession }` (defaults to `{}`). This param is NOT
-in the public `Repository<Schema, Id>` type and is never re-exported. Use `repo.session(s)` to get a
+in the public `Repository<Definition>` type and is never re-exported. Use `repo.session(s)` to get a
 new repository view that threads `s` into every driver call — the base repo is unaffected.
+
+### Queries
+
+`find` and `findOne` accept only the keys `where`, `sort`, `limit`, `skip` and `options`. An unknown
+key returns a `validation` error: a bare filter from an untyped caller would otherwise read as a
+query without `where` and match every document. `Where<T>` is the driver's `Filter<T>` without its
+catch-all index signature, so misspelled fields do not compile.
 
 ### Result type
 
@@ -83,8 +95,8 @@ All repository operations return `Promise<Result<T>>` where
 `Result<T, E = DbError> = Ok<T> | Err<E>`. They never throw. Use `ok()` / `err()` constructors.
 Discriminate with `.ok` boolean or `isOk()` / `isErr()` helpers.
 
-The internal `toResult()` helper in `repository.ts` wraps driver promises via radashi `tryit`. This
-is intentionally private — do not export it.
+The internal `runSafe()` helper in `run-safe.ts` wraps driver promises via radashi `tryit`. This is
+intentionally private — do not export it.
 
 ### toDbError
 
@@ -128,7 +140,7 @@ returns), not which internal branch executed. Do not attempt to inject `MONGO_MA
 nominal. Works with Zod 3 and Zod 4 without importing from either. `Infer<T extends ZodCompat>`
 extracts `T['_output']`.
 
-`ZodCompat` does not expose `.partial()`. The `safePartialValidate` function in `repository.ts`
+`ZodCompat` does not expose `.partial()`. The `parsePartialSchema` function in `mongo-repository.ts`
 defensively probes for it at runtime. When adding schema-level features, check against `ZodCompat`,
 not a concrete `ZodObject`.
 
@@ -184,7 +196,7 @@ collaborators. For unit tests this is typically:
 
 ```ts
 const setup = () => {
-  const collection = defineCollection({ name: 'users', schema });
+  const collection = defineCollection('users', { schema });
   return { collection };
 };
 ```

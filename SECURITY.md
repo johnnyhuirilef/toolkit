@@ -6,8 +6,8 @@ Only the latest minor release of each package receives security fixes.
 
 | Package            | Supported version |
 | ------------------ | ----------------- |
-| `@wenu/mongo`      | 0.4.x             |
-| `@wenu/nest-mongo` | 0.5.x             |
+| `@wenu/mongo`      | 0.5.x             |
+| `@wenu/nest-mongo` | 0.6.x             |
 
 Older minor versions are not patched — upgrade to the latest minor to receive fixes.
 

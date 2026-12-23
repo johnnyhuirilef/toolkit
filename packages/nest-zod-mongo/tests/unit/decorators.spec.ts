@@ -15,16 +15,14 @@ import {
   getRepositoryToken,
 } from '../../src/zod-mongo.tokens';
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
-const OrderCollection = defineCollection({
-  name: 'orders',
+const OrderCollection = defineCollection('orders', {
   schema: z.object({ total: z.number() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
 // Parameter decorators can't be compared by reference — @Inject(token) builds a

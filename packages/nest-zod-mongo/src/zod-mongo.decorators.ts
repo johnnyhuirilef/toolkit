@@ -1,11 +1,11 @@
 import { Inject } from '@nestjs/common';
-import type { CollectionDef, ZodCompat, IdStrategy } from '@wenu/mongo';
+import type { CollectionDef } from '@wenu/mongo';
 import { isString } from 'radashi';
 
 import { getRepositoryToken, getConnectionToken, getClientWrapperToken } from './zod-mongo.tokens';
 
 export const InjectRepository = (
-  collection: string | CollectionDef<ZodCompat, IdStrategy>,
+  collection: string | CollectionDef,
   connectionName?: string,
 ): ParameterDecorator =>
   Inject(getRepositoryToken(isString(collection) ? collection : collection.name, connectionName));

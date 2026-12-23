@@ -10,10 +10,9 @@ import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { MongoModule } from '../../src/zod-mongo.module';
 import { getConnectionToken, getRepositoryToken } from '../../src/zod-mongo.tokens';
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
-  idStrategy: 'objectid',
+  id: 'objectid',
 });
 
 const setup = () => {
@@ -89,7 +88,7 @@ describe('Multi-connection isolation (integration)', () => {
       ],
     }).compile();
 
-    const repositoryB = moduleReference.get<Repository<typeof UserCollection.schema, 'objectid'>>(
+    const repositoryB = moduleReference.get<Repository<typeof UserCollection>>(
       getRepositoryToken('users', 'b'),
     );
     const inserted = await repositoryB.insert({ name: 'connection-b-only' });
