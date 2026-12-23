@@ -48,53 +48,6 @@ export function createMockTsValidMongoDatabase(): TsValidMongoDb {
 }
 
 /**
- * Creates a mock Model with common CRUD operations
- */
-export function createMockModel() {
-  return {
-    insert: vi.fn().mockResolvedValue({
-      _id: 'mock-id',
-      name: 'Test',
-      email: 'test@example.com',
-    }),
-    find: vi.fn().mockResolvedValue([
-      { _id: 'id1', name: 'User 1' },
-      { _id: 'id2', name: 'User 2' },
-    ]),
-    findOneBy: vi.fn().mockResolvedValue({
-      _id: 'mock-id',
-      name: 'Test',
-    }),
-    findById: vi.fn().mockResolvedValue({
-      _id: 'mock-id',
-      name: 'Test',
-    }),
-    updateById: vi.fn().mockResolvedValue({
-      _id: 'mock-id',
-      name: 'Updated',
-    }),
-    updateOneBy: vi.fn().mockResolvedValue({
-      _id: 'mock-id',
-      name: 'Updated',
-    }),
-    updateMany: vi.fn().mockResolvedValue({
-      matchedCount: 2,
-      modifiedCount: 2,
-    }),
-    delete: vi.fn().mockResolvedValue(2),
-    deleteOneBy: vi.fn().mockResolvedValue({
-      _id: 'mock-id',
-      name: 'Deleted',
-    }),
-    deleteById: vi.fn().mockResolvedValue({
-      _id: 'mock-id',
-      name: 'Deleted',
-    }),
-    count: vi.fn().mockResolvedValue(10),
-  };
-}
-
-/**
  * Waits for all pending promises to resolve
  * Useful for testing async operations
  */
