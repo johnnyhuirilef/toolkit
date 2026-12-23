@@ -71,6 +71,18 @@ describe('MongoTransactionService', () => {
     expect(result).toMatchObject({ ok: false, error: { kind: 'unknown', message: 'boom' } });
   });
 
+  it('should return err(DbError) when the commit fails after the callback returned ok', async () => {
+    const { withTransaction, sut } = setup();
+    withTransaction.mockImplementation(async (work) => {
+      await work({} as ClientSession);
+      throw new Error('commit failed');
+    });
+
+    const result = await sut.run(() => Promise.resolve(ok(42)));
+
+    expect(result).toMatchObject({ ok: false, error: { message: 'commit failed' } });
+  });
+
   it('S4: resolves to err when withSession rejects — does not throw', async () => {
     const failingWrapper = {
       client: {

@@ -82,14 +82,17 @@ describe('MongoTransactionService.run()', () => {
     await moduleReference.close();
   });
 
-  it('should retry when the callback returns a transient driver error', async () => {
-    const { moduleReference, accounts, transactions } = await setup('tx_transient');
+  it.each([
+    { scenario: 'wrapped in a DbError', name: 'tx_transient', toError: toDbError },
+    { scenario: 'returned as is', name: 'tx_transient_raw', toError: (error: unknown) => error },
+  ])('should retry when the transient driver error is $scenario', async ({ name, toError }) => {
+    const { moduleReference, accounts, transactions } = await setup(name);
     const attempts: string[] = [];
 
     const result = await transactions.run(async (session) => {
       attempts.push('attempt');
       const inserted = await accounts.session(session).insert({ owner: 'Alice' });
-      return attempts.length === 1 ? err(toDbError(transientError())) : ok(inserted.ok);
+      return attempts.length === 1 ? err(toError(transientError())) : ok(inserted.ok);
     });
 
     expect(result).toStrictEqual({ ok: true, value: true });

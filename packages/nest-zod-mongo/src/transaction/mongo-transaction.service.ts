@@ -8,10 +8,11 @@ import type { MongoClientWrapper } from '../zod-mongo.interfaces.js';
 
 // The driver aborts only when its callback throws, and retries only when it receives its own
 // labelled error back, so a returned err must be rethrown with the original cause.
-const toRollbackError = (error: unknown): Error =>
-  isObject(error) && 'cause' in error && isError(error.cause)
-    ? error.cause
-    : new Error('Transaction rolled back: the callback returned err');
+const toRollbackError = (error: unknown): Error => {
+  if (isError(error)) return error;
+  if (isObject(error) && 'cause' in error && isError(error.cause)) return error.cause;
+  return new Error('Transaction rolled back: the callback returned err');
+};
 
 @Injectable()
 export class MongoTransactionService {

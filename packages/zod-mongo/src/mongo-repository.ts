@@ -136,7 +136,9 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       }),
 
     count: (filter) =>
-      runSafe(() => coll.countDocuments(filter ? toFilter(filter) : {}, sessionOptions)),
+      runSafe(() =>
+        coll.countDocuments(filter === undefined ? {} : toFilter(filter), sessionOptions),
+      ),
 
     exists: async (filter) => {
       const result = await runSafe(() =>

@@ -42,6 +42,7 @@
     "dist/*.d.mts",
     "dist/*.map",
     "README.md",
+    "MIGRATION.md",
     "LICENSE",
     "CHANGELOG.md"
   ],

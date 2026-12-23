@@ -47,6 +47,24 @@ describe('operations called without a filter by untyped callers', () => {
     },
   );
 
+  it('should return a validation error when count receives null', async () => {
+    const { reached, users } = setup();
+
+    const result: unknown = await Reflect.apply(users.count, undefined, [null]);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
+    expect(reached).toStrictEqual([]);
+  });
+
+  it('should accept a filter without a prototype', async () => {
+    const { users } = setup();
+    const filter = Object.assign(Object.create(null) as object, { name: 'Alice' });
+
+    const result = await users.deleteMany(filter);
+
+    expect(result).toStrictEqual({ ok: true, value: { deletedCount: 1 } });
+  });
+
   it('should still accept an explicit empty filter', async () => {
     const { reached, users } = setup();
 

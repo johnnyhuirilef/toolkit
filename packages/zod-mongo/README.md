@@ -794,33 +794,9 @@ See [SECURITY.md](../../SECURITY.md) at the repo root for the vulnerability repo
 
 ## Migration to 0.5.0
 
-0.5.0 is a breaking release with no compatibility layer. TypeScript reports every call that must
-change, and an old `defineCollection` or `find` call from plain JavaScript fails with an error that
-names the fix.
-
-| Before                                                | After                                                 |
-| ----------------------------------------------------- | ----------------------------------------------------- |
-| `defineCollection({ name: 'users', schema })`         | `defineCollection('users', { schema })`               |
-| `idStrategy: 'uuid'`                                  | `id: 'uuid'`                                          |
-| `indexes: [index({ email: 1 }, { unique: true })]`    | `indexes: (f) => [uniqueIndex(f.email)]`              |
-| `index({ a: 1, b: -1 })`                              | `index([f.a, desc(f.b)])`                             |
-| `Doc<(typeof Users)['schema'], (typeof Users)['id']>` | `typeof Users.$inferSelect`                           |
-| `Repository<typeof Users.schema, 'objectid'>`         | `Repository<typeof Users>`                            |
-| `find(filter, { sort, limit })`                       | `find({ where: filter, sort, limit })`                |
-| `findOne(filter, { projection })`                     | `findOne({ where: filter, options: { projection } })` |
-| `query().filter(f).sort(s).limit(n).exec()`           | `find({ where: f, sort: s, limit: n })`               |
-
-Behaviour changes to check:
-
-- Writes take the schema **input** type. Fields with `.default()` are now optional, and fields with
-  `.transform()` take the value before the transform.
-- Unknown fields in filters and `sort` no longer compile.
-- A missing filter returns a `validation` error in every method that needs one. `deleteMany()` and
-  `exists()` called without a filter from JavaScript used to match every document.
-- An unknown id strategy throws in `defineCollection()`, no longer in `createRepository()`.
-- `CollectionDef.indexes` holds driver index descriptions (`{ key, ...options }`), no longer
-  `{ spec, options }`.
-- `Doc`, `IndexDef` and `QueryBuilder` are no longer exported.
+0.5.0 changes how collections are defined and queried, with no compatibility layer. Stored documents
+and existing indexes do not change. Follow the
+[migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md).
 
 ---
 

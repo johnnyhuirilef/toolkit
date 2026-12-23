@@ -46,7 +46,7 @@ const QUERY_KEYS: ReadonlySet<string> = new Set(['where', 'sort', 'limit', 'skip
 
 // The guards below protect untyped callers: a missing filter, a bare filter or the 0.4 signature
 // would otherwise match every document.
-export const ensureFilter = <Filter>(filter: Filter): Filter => {
+export const ensureFilter = <Value>(filter: Value): Value => {
   if (!isObject(filter))
     throw new InvalidQueryError('A filter object is required. Pass {} to match every document.');
   return filter;
