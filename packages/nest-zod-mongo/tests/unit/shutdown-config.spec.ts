@@ -49,6 +49,15 @@ describe('resolveShutdownConfig', () => {
     expect(config.retryAttempts).toBe(3);
   });
 
+  it('should still attempt one close when shutdownRetryAttempts is 0', () => {
+    const config = resolveShutdownConfig({
+      uri: 'x',
+      databaseName: 'db',
+      shutdownRetryAttempts: 0,
+    });
+    expect(config.retryAttempts).toBe(1);
+  });
+
   it('overrides forceClose', () => {
     const config = resolveShutdownConfig({ uri: 'x', databaseName: 'db', forceShutdown: true });
     expect(config.forceClose).toBe(true);

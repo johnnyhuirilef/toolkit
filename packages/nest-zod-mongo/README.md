@@ -181,7 +181,7 @@ MongoModule.forRoot({
 | `autoCloseConnection`   | `boolean`            | `true`      | `false` skips closing the client on shutdown — the caller keeps ownership           |
 | `clientOptions`         | `MongoClientOptions` | —           | Passed to `new MongoClient()` (only with `uri`)                                     |
 | `shutdownTimeoutMs`     | `number`             | `10_000`    | Max ms to wait for `MongoClient.close()`                                            |
-| `shutdownRetryAttempts` | `number`             | `2`         | Retry attempts on close failure                                                     |
+| `shutdownRetryAttempts` | `number`             | `2`         | Total close attempts; values below 1 still attempt once                             |
 | `forceShutdown`         | `boolean`            | `false`     | Pass `force: true` to `MongoClient.close()`                                         |
 
 Each `forRoot`/`forRootAsync` registration owns and closes its own MongoDB connection independently

@@ -19,6 +19,7 @@ export const resolveShutdownConfig = (options?: MongoConnectionOptions): Shutdow
   timeoutMs: isValidTimeout(options?.shutdownTimeoutMs)
     ? options.shutdownTimeoutMs
     : DEFAULTS.timeoutMs,
-  retryAttempts: options?.shutdownRetryAttempts ?? DEFAULTS.retryAttempts,
+  // Counts total attempts, so 0 would skip close() entirely and leak the connection.
+  retryAttempts: Math.max(1, options?.shutdownRetryAttempts ?? DEFAULTS.retryAttempts),
   forceClose: options?.forceShutdown ?? DEFAULTS.forceClose,
 });
