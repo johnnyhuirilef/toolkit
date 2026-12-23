@@ -1,26 +1,40 @@
 import { Injectable } from '@nestjs/common';
-import { err, ok, toDbError } from '@wenu/mongo';
-import type { Result } from '@wenu/mongo';
+import { err, toDbError } from '@wenu/mongo';
+import type { DbError, Err, Result } from '@wenu/mongo';
 import type { ClientSession } from 'mongodb';
-import { isNullish, tryit } from 'radashi';
+import { isError, isObject, tryit } from 'radashi';
 
 import type { MongoClientWrapper } from '../zod-mongo.interfaces.js';
+
+// The driver aborts only when its callback throws, and retries only when it receives its own
+// labelled error back, so a returned err must be rethrown with the original cause.
+const toRollbackError = (error: unknown): Error =>
+  isObject(error) && 'cause' in error && isError(error.cause)
+    ? error.cause
+    : new Error('Transaction rolled back: the callback returned err');
 
 @Injectable()
 export class MongoTransactionService {
   constructor(private readonly wrapper: MongoClientWrapper) {}
 
-  async run<T>(function_: (session: ClientSession) => Promise<T>): Promise<Result<T>> {
-    const [error, value] = await tryit(async () => {
-      let captured!: T;
-      await this.wrapper.client.withSession(async (session) => {
-        await session.withTransaction(async (txSession) => {
-          captured = await function_(txSession);
-        });
-      });
-      return captured;
-    })();
-
-    return isNullish(error) ? ok(value as T) : err(toDbError(error));
+  /**
+   * Commits when `work` returns `ok`. Rolls back when it returns `err` or throws. The driver may
+   * call `work` again after a transient error, so keep other side effects out of it.
+   */
+  async run<Outcome extends Result<unknown, unknown>>(
+    work: (session: ClientSession) => Promise<Outcome>,
+  ): Promise<Outcome | Err<DbError>> {
+    let outcome: Outcome | undefined;
+    const [error] = await tryit(() =>
+      this.wrapper.client.withSession((session) =>
+        session.withTransaction(async (transactionSession) => {
+          outcome = undefined;
+          outcome = await work(transactionSession);
+          if (!outcome.ok) throw toRollbackError(outcome.error);
+        }),
+      ),
+    )();
+    if (outcome?.ok === false) return outcome;
+    return outcome && !error ? outcome : err(toDbError(error));
   }
 }
