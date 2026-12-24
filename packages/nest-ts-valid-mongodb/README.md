@@ -1,5 +1,11 @@
 # @ioni/nest-ts-valid-mongodb
 
+> [!WARNING]
+>
+> **This package is no longer developed and receives no security fixes.** Use
+> [`@code-lovers/nest-mongo`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-zod-mongo#readme)
+> instead. Its API is different, so plan the change as a migration.
+
 [![NPM Version](https://img.shields.io/npm/v/@ioni/nest-ts-valid-mongodb)](https://www.npmjs.com/package/@ioni/nest-ts-valid-mongodb)
 [![License](https://img.shields.io/npm/l/@ioni/nest-ts-valid-mongodb)](LICENSE)
 [![Node.js Version](https://img.shields.io/node/v/@ioni/nest-ts-valid-mongodb)](https://nodejs.org)
