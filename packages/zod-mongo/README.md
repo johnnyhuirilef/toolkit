@@ -251,8 +251,9 @@ await users.upsertById(id, alice);
 await users.upsertOne({ email: alice.email }, alice);
 ```
 
-`upsertOne` keeps the `_id` of the document it replaces. It reads before it writes, so two
-simultaneous calls can both insert. Add a unique index on the fields you filter by.
+`upsertOne` keeps the `_id` of the document it replaces. It is a single write, so simultaneous calls
+do not reject each other. Add a unique index on the fields you filter by: without one, MongoDB can
+still insert a document per call. It needs a MongoDB server 4.2 or later.
 
 ### Delete
 

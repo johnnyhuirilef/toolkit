@@ -113,6 +113,9 @@ still take the filter as their first argument.
 - Unknown fields in filters and `sort` no longer compile.
 - A missing filter returns a `validation` error in every method that needs one. `deleteMany()` and
   `exists()` called without a filter from JavaScript used to match every document.
+- `upsertOne` is now a single write, so simultaneous calls no longer fail with an `unknown` error.
+  It needs a MongoDB server 4.2 or later. When the filter is an `_id` that does not exist, the new
+  document takes that `_id`, even if the data carries another one.
 - An unknown id strategy throws in `defineCollection()`, no longer in `createRepository()`.
 - `CollectionDef.indexes` holds driver index descriptions (`{ key, ...options }`), no longer
   `{ spec, options }`.

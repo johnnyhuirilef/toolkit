@@ -25,6 +25,20 @@ import { ensureCollectionDefinition, ensureDatabaseLike } from './validation.js'
 
 type RepositoryInternal = { session?: ClientSession };
 
+// The server picks the `_id` during the write. Reading it first would let a concurrent insert slip
+// in between, and MongoDB rejects a replacement that changes `_id`. `$literal` keeps stored text
+// such as '$name' from being evaluated as an expression.
+const replaceKeepingId = (replacement: Readonly<object>, newId: unknown): readonly Document[] => [
+  {
+    $replaceWith: {
+      $mergeObjects: [
+        { $literal: replacement },
+        { _id: { $ifNull: ['$_id', { $literal: newId }] } },
+      ],
+    },
+  },
+];
+
 export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy>(
   collection: CollectionDef<Schema, Id>,
   database: DatabaseLike,
@@ -60,25 +74,20 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     return error ? err(toDbError(error)) : ok(value as Partial<Infer<Schema>>);
   };
 
-  const resolveId = (
-    validated: Infer<Schema>,
-  ): Result<{ inject: false } | { inject: true; id: InferIdType<Id> }> => {
+  const resolveId = (validated: Infer<Schema>): Result<InferIdType<Id>> => {
     if (idStrategy === 'objectid' || idStrategy === 'uuid')
-      return ok({ inject: true, id: generateId(idStrategy) as InferIdType<Id> });
+      return ok(generateId(idStrategy) as InferIdType<Id>);
+    const suppliedId = (validated as Record<string, unknown>)['_id'];
     if (typeof idStrategy === 'object') {
-      const [error, id] = tryit(() =>
-        idStrategy.parse((validated as Record<string, unknown>)['_id']),
-      )();
-      return isNullish(error)
-        ? ok({ inject: true, id: id as InferIdType<Id> })
-        : err(toDbError(error));
+      const [error, id] = tryit(() => idStrategy.parse(suppliedId))();
+      return isNullish(error) ? ok(id as InferIdType<Id>) : err(toDbError(error));
     }
     // idStrategy === 'string': the caller's schema owns `_id` directly, so no
     // value needs generating — but it must actually be present, or the write
     // would silently hand the driver a document with no `_id` at all. Any other
     // field the schema declares (e.g. `id`) is the caller's own domain data —
     // unrelated to `_id` and never inspected here.
-    if (!isNullish((validated as Record<string, unknown>)['_id'])) return ok({ inject: false });
+    if (!isNullish(suppliedId)) return ok(suppliedId as InferIdType<Id>);
     return err(
       toDbError(
         new MissingIdError(
@@ -90,19 +99,8 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
   };
 
   const buildDoc = (validated: Infer<Schema>): Result<TDoc> => {
-    const resolved = resolveId(validated);
-    if (!resolved.ok) return resolved;
-    const base = validated as object;
-    return ok((resolved.value.inject ? { ...base, _id: resolved.value.id } : { ...base }) as TDoc);
-  };
-
-  const buildReplacement = (validated: Infer<Schema>): Result<WithoutId<TDoc>> => {
-    const resolved = resolveId(validated);
-    if (!resolved.ok) return resolved;
-    const base = validated as object;
-    return ok(
-      (resolved.value.inject ? { ...base, _id: resolved.value.id } : base) as WithoutId<TDoc>,
-    );
+    const id = resolveId(validated);
+    return id.ok ? ok({ ...(validated as object), _id: id.value } as TDoc) : id;
   };
 
   return {
@@ -194,22 +192,19 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     upsertOne: async (filter, data) => {
       const parsed = parseSchema(data);
       if (!parsed.ok) return parsed as Result<TDoc>;
-      const existing = await runSafe(() => coll.findOne(toFilter(filter), sessionOptions));
-      if (!existing.ok) return existing as Result<TDoc>;
-      // ponytail: preserve existing _id on replace-path; generate per strategy only on insert-path
-      const replacement = isNullish(existing.value)
-        ? buildReplacement(parsed.value)
-        : ok({ ...(parsed.value as object), _id: existing.value._id } as WithoutId<TDoc>);
-      if (!replacement.ok) return replacement as Result<TDoc>;
-      return runSafe(async () => {
-        const found = await findOneAndModify(coll, toFilter(filter), {
-          kind: 'upsert',
-          replacement: replacement.value,
-          options: sessionOptions,
-        });
-        if (isNullish(found)) throw new NotFoundError('upsert returned null after write');
-        return found as TDoc;
-      });
+      const newId = resolveId(parsed.value);
+      const replaced = await runSafe(() =>
+        findOneAndModify(coll, toFilter(filter), {
+          kind: 'update',
+          update: replaceKeepingId(parsed.value as object, newId.ok ? newId.value : null),
+          options: { ...sessionOptions, upsert: newId.ok },
+        }),
+      );
+      if (!replaced.ok) return replaced;
+      if (!isNullish(replaced.value)) return ok(replaced.value as TDoc);
+      return newId.ok
+        ? err(toDbError(new NotFoundError('upsert returned null after write')))
+        : newId;
     },
 
     updateById: async (id, patch, options?) => {
