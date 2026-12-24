@@ -22,6 +22,7 @@ export type CollectionDef<
 > = {
   readonly name: string;
   readonly schema: Schema;
+  /** The configured `idStrategy`, not a document id. */
   readonly id: Id;
   readonly indexes: readonly IndexDescription[];
   /** Stored document type. Type-only: read it with `typeof`, it has no runtime value. */

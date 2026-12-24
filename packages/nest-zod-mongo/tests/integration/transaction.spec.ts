@@ -85,6 +85,21 @@ describe('MongoTransactionService.run()', () => {
   it.each([
     { scenario: 'wrapped in a DbError', name: 'tx_transient', toError: toDbError },
     { scenario: 'returned as is', name: 'tx_transient_raw', toError: (error: unknown) => error },
+    {
+      scenario: 'the cause of a domain error',
+      name: 'tx_transient_domain',
+      toError: (error: unknown) => new Error('order failed', { cause: error }),
+    },
+    {
+      scenario: 'in a DbError that a domain error wraps',
+      name: 'tx_transient_nested',
+      toError: (error: unknown) => new Error('order failed', { cause: toDbError(error) }),
+    },
+    {
+      scenario: 'returned with its own cause',
+      name: 'tx_transient_cause',
+      toError: (error: unknown) => Object.assign(error as Error, { cause: new Error('socket') }),
+    },
   ])('should retry when the transient driver error is $scenario', async ({ name, toError }) => {
     const { moduleReference, accounts, transactions } = await setup(name);
     const attempts: string[] = [];

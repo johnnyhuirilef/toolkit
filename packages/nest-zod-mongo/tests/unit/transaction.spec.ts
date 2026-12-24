@@ -1,13 +1,10 @@
 import { err, ok } from '@code-lovers/mongo';
 import type { DbError, Err, Ok } from '@code-lovers/mongo';
-import type { FactoryProvider } from '@nestjs/common';
 import type { ClientSession } from 'mongodb';
 import { describe, it, expect, expectTypeOf, vi } from 'vitest';
 
-import { MongoTransactionModule } from '../../src/transaction/mongo-transaction.module.js';
 import { MongoTransactionService } from '../../src/transaction/mongo-transaction.service.js';
 import type { MongoClientWrapper } from '../../src/zod-mongo.interfaces';
-import { getClientWrapperToken } from '../../src/zod-mongo.tokens';
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
 
@@ -96,33 +93,5 @@ describe('MongoTransactionService', () => {
     if (!result.ok) {
       expect(result.error).toMatchObject({ kind: 'unknown' });
     }
-  });
-});
-
-// ─── MongoTransactionModule ───────────────────────────────────────────────────
-
-describe('MongoTransactionModule.forFeature', () => {
-  it('S6: default connection — provides MongoTransactionService via factory', () => {
-    const module = MongoTransactionModule.forFeature();
-    const providers = (module.providers ?? []) as FactoryProvider[];
-    const provider = providers.find((p) => p.provide === MongoTransactionService);
-
-    expect(provider).toBeDefined();
-    expect(provider?.inject).toEqual([getClientWrapperToken(undefined)]);
-    expect(module.exports).toContain(MongoTransactionService);
-
-    const fakeWrapper = {
-      client: { withSession: vi.fn() },
-      close: vi.fn(),
-    } as unknown as MongoClientWrapper;
-    const instance = provider?.useFactory(fakeWrapper);
-    expect(instance).toBeInstanceOf(MongoTransactionService);
-  });
-
-  it('S7: named connection — inject uses getClientWrapperToken("secondary")', () => {
-    const module = MongoTransactionModule.forFeature({ connectionName: 'secondary' });
-    const providers = (module.providers ?? []) as FactoryProvider[];
-    const provider = providers.find((p) => p.provide === MongoTransactionService);
-    expect(provider?.inject).toEqual([getClientWrapperToken('secondary')]);
   });
 });

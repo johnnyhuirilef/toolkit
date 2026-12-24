@@ -21,7 +21,11 @@ const MONGO_MAJOR = (() => {
 })();
 
 type FindOneAndModifyOp<T> =
-  | { kind: 'update'; update: UpdateFilter<T>; options?: FindOneAndUpdateOptions }
+  | {
+      kind: 'update';
+      update: UpdateFilter<T> | readonly Document[];
+      options?: FindOneAndUpdateOptions;
+    }
   | { kind: 'delete'; options?: FindOneAndDeleteOptions }
   | { kind: 'upsert'; replacement: WithoutId<T>; options?: FindOneAndReplaceOptions };
 
@@ -53,7 +57,9 @@ export const findOneAndModify = async <T extends Document>(
     });
     return extractResult<T>(raw, isV5);
   }
-  const raw = await collection.findOneAndUpdate(filter, op.update, {
+  // Every supported driver accepts a pipeline here, but version 5 does not declare it.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- needed to compile with version 5
+  const raw = await collection.findOneAndUpdate(filter, op.update as UpdateFilter<T>, {
     returnDocument: 'after',
     ...op.options,
   });

@@ -8,11 +8,13 @@ import {
   InjectRepository,
   InjectConnection,
   InjectClientWrapper,
+  InjectTransactionService,
 } from '../../src/zod-mongo.decorators';
 import {
   getConnectionToken,
   getClientWrapperToken,
   getRepositoryToken,
+  getTransactionServiceToken,
 } from '../../src/zod-mongo.tokens';
 
 const UserCollection = defineCollection('users', {
@@ -74,4 +76,16 @@ describe('InjectClientWrapper', () => {
   it('returns Inject(getClientWrapperToken("reporting")) for named connection', () => {
     expectSameInjectMetadata(InjectClientWrapper('reporting'), getClientWrapperToken('reporting'));
   });
+});
+
+describe('InjectTransactionService', () => {
+  it.each([{ connectionName: undefined }, { connectionName: 'reporting' }])(
+    'should inject the transaction service token when the connection is $connectionName',
+    ({ connectionName }) => {
+      expectSameInjectMetadata(
+        InjectTransactionService(connectionName),
+        getTransactionServiceToken(connectionName),
+      );
+    },
+  );
 });

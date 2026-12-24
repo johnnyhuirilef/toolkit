@@ -11,8 +11,7 @@ import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { MongoModule } from '../../src/zod-mongo.module';
 import { getConnectionToken } from '../../src/zod-mongo.tokens';
 
-// Same generic domain example documented in the README's
-// "Using this in a hexagonal / clean architecture setup" section.
+// Same generic domain example documented in docs/hexagonal-architecture.md.
 
 type Product = { readonly id: string; readonly name: string; readonly price: number };
 type ProductRepositoryError = { readonly kind: 'unknown'; readonly message: string };

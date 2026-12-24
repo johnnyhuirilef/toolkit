@@ -87,4 +87,20 @@ describe('MongoCoreModule#onApplicationShutdown', () => {
 
     expect(mongoClient.close).toHaveBeenCalledTimes(1);
   });
+
+  it.each([{ forceShutdown: true }, { forceShutdown: false }])(
+    'should close the client with force $forceShutdown when that is the option',
+    async ({ forceShutdown }) => {
+      const mongoClient = makeUnconnectedClient();
+      const { moduleReference } = await setup({
+        mongoClient,
+        databaseName: 'core_test_force',
+        forceShutdown,
+      });
+
+      await moduleReference.close();
+
+      expect(mongoClient.close).toHaveBeenCalledWith(forceShutdown);
+    },
+  );
 });

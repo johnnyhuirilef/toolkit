@@ -2,13 +2,19 @@
 export { MongoModule } from './zod-mongo.module';
 
 // Decorators
-export { InjectRepository, InjectConnection, InjectClientWrapper } from './zod-mongo.decorators';
+export {
+  InjectRepository,
+  InjectConnection,
+  InjectClientWrapper,
+  InjectTransactionService,
+} from './zod-mongo.decorators';
 
 // Token helpers
 export {
   getRepositoryToken,
   getConnectionToken,
   getClientWrapperToken,
+  getTransactionServiceToken,
   DEFAULT_CONNECTION_NAME,
 } from './zod-mongo.tokens';
 

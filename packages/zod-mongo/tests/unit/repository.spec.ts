@@ -615,36 +615,13 @@ describe('upsertOne', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.kind).toBe('validation');
-    expect(coll.findOneAndReplace).not.toHaveBeenCalled();
-  });
-
-  it('should replace the matched document with upsert:true and returnDocument:after', async () => {
-    // Arrange
-    const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
-    const { coll, repo } = setup({
-      findOne: vi.fn().mockResolvedValue(document_),
-      findOneAndReplace: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice Updated' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toEqual(document_);
-    expect(coll.findOneAndReplace).toHaveBeenCalledWith(
-      { name: 'Alice' },
-      expect.objectContaining({ name: 'Alice Updated', _id: 'uuid-1' }),
-      expect.objectContaining({ upsert: true, returnDocument: 'after' }),
-    );
+    expect(coll.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('should return a not-found-derived error when the driver resolves null after write', async () => {
     // Arrange
     const { repo } = setup({
-      findOne: vi.fn().mockResolvedValue(null),
-      findOneAndReplace: vi.fn().mockResolvedValue(null),
+      findOneAndUpdate: vi.fn().mockResolvedValue(null),
     });
 
     // Act
@@ -657,23 +634,20 @@ describe('upsertOne', () => {
     expect(result.error.message).toContain('upsert returned null after write');
   });
 
-  it("should return a validation error and never call the driver on the insert-path for the 'string' strategy when _id is absent from the schema", async () => {
+  it('should return the driver error when the write fails', async () => {
     // Arrange
-    const { coll, repo } = setupMisnamedStringId({
-      findOne: vi.fn().mockResolvedValue(null),
+    const { repo } = setup({
+      findOneAndUpdate: vi.fn().mockRejectedValue(new Error('connection dropped')),
     });
 
     // Act
-    const result = await repo.upsertOne(
-      { id: 'my-app-id-123' },
-      { id: 'my-app-id-123', name: 'Alice' },
-    );
+    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
 
     // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.findOneAndReplace).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'unknown', message: 'connection dropped' },
+    });
   });
 });
 
@@ -1236,22 +1210,17 @@ describe('session()', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
     const { coll, repo } = setup({
-      findOne: vi.fn().mockResolvedValue(null),
-      findOneAndReplace: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
+      findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
     });
 
     // Act
     await repo.session(session).upsertOne({ name: 'Alice' }, { name: 'Alice' });
 
     // Assert
-    expect(coll.findOneAndReplace).toHaveBeenCalledWith(
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
       expect.objectContaining({ session, upsert: true, returnDocument: 'after' }),
-    );
-    expect(coll.findOne).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ session }),
     );
   });
 
@@ -1334,52 +1303,6 @@ describe('session()', () => {
       expect.anything(),
       expect.objectContaining({ session: s1 }),
     );
-  });
-});
-
-// Bug #57: buildReplacement must propagate resolveId failures instead of
-// silently falling through to a base object without _id.
-describe('upsertOne — insert path with failing custom id strategy', () => {
-  it('returns a validation error when resolveId fails on the insert path', async () => {
-    // Arrange
-    const { repo } = setupThrowingId();
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-  });
-
-  it('never calls the driver write when resolveId fails on the insert path', async () => {
-    // Arrange
-    const { coll, repo } = setupThrowingId();
-
-    // Act
-    await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
-
-    // Assert
-    expect(coll.findOneAndReplace).not.toHaveBeenCalled();
-  });
-});
-
-describe('upsertOne — driver failure on the pre-write lookup', () => {
-  it('returns an err result instead of throwing when findOne rejects', async () => {
-    // Arrange
-    const { repo } = setup({
-      findOne: vi.fn().mockRejectedValue(new Error('connection dropped')),
-    });
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('unknown');
-    expect(result.error.message).toContain('connection dropped');
   });
 });
 
