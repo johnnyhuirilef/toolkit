@@ -1,50 +1,74 @@
 # Ioni's Toolkit
 
-Personal monorepo of TypeScript libraries for production-grade MongoDB applications.
+[![CI](https://github.com/johnnyhuirilef/toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/johnnyhuirilef/toolkit/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/johnnyhuirilef/toolkit)](LICENSE)
 
-Built with **Nx**, **pnpm**, and a strict no-throw, full-type-inference philosophy.
+TypeScript libraries for working with MongoDB: describe a collection once with Zod, and get typed
+repositories that return errors instead of throwing them.
 
-See [SECURITY.md](SECURITY.md) for the vulnerability reporting policy.
+```typescript
+const Users = defineCollection('users', {
+  schema: z.object({ name: z.string(), email: z.string().email() }),
+  indexes: (f) => [uniqueIndex(f.email)],
+});
 
-## 📦 Packages
+const users = createRepository(Users, db);
+const result = await users.insert({ name: 'Alice', email: 'alice@example.com' });
 
-| Package                                                         | Description                                                                                  | Version                                                                                                                       |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`@wenu/mongo`](packages/zod-mongo)                             | Declarative, immutable, type-safe MongoDB repository layer with Zod validation. Zero throws. | [![npm](https://img.shields.io/npm/v/@wenu/mongo)](https://www.npmjs.com/package/@wenu/mongo)                                 |
-| [`@wenu/nest-mongo`](packages/nest-zod-mongo)                   | NestJS dynamic module for `@wenu/mongo` — typed repository injection with graceful shutdown. | [![npm](https://img.shields.io/npm/v/@wenu/nest-mongo)](https://www.npmjs.com/package/@wenu/nest-mongo)                       |
-| [`@ioni/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb) | Legacy NestJS MongoDB wrapper with Zod validation (superseded by `@wenu/nest-mongo`).        | [![npm](https://img.shields.io/npm/v/@ioni/nest-ts-valid-mongodb)](https://www.npmjs.com/package/@ioni/nest-ts-valid-mongodb) |
-
-> [!NOTE] `@ioni/nest-ts-valid-mongodb` is the original package and is no longer actively developed.
-> New projects should use `@wenu/mongo` and `@wenu/nest-mongo`.
-
-## 🛠️ Development
-
-**Prerequisites:** Node.js `>=22.0.0`, pnpm `>=9`
-
-```bash
-# Install dependencies
-pnpm install
-
-# Run all tests
-pnpm test:all
-
-# Build all packages
-pnpm build:all
-
-# Lint all code
-pnpm lint:all
+if (!result.ok) console.error(result.error.kind); // 'duplicate-key', 'validation'...
 ```
 
-This repository uses [Nx](https://nx.dev) for build orchestration. Prefer
-`pnpm nx <target> <project>` for per-package work:
+## Which package do I need?
+
+| You are using          | Install                                              |                                                                                                                       |
+| ---------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Node.js, any framework | [`@code-lovers/mongo`](packages/zod-mongo)           | [![npm](https://img.shields.io/npm/v/@code-lovers/mongo)](https://www.npmjs.com/package/@code-lovers/mongo)           |
+| NestJS                 | [`@code-lovers/nest-mongo`](packages/nest-zod-mongo) | [![npm](https://img.shields.io/npm/v/@code-lovers/nest-mongo)](https://www.npmjs.com/package/@code-lovers/nest-mongo) |
+
+```bash
+npm install @code-lovers/mongo mongodb zod
+
+# With NestJS
+npm install @code-lovers/nest-mongo @code-lovers/mongo mongodb zod
+```
+
+Upgrading from an older package:
+
+| You have                                                        | Do this                                                                           |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `@wenu/mongo`                                                   | Follow the [migration guide to 0.5](packages/zod-mongo/MIGRATION.md)              |
+| `@wenu/nest-mongo`                                              | Follow the [migration guide to 0.6](packages/nest-zod-mongo/MIGRATION.md)         |
+| [`@ioni/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb) | Move to `@code-lovers/nest-mongo`. This package is no longer developed or patched |
+
+## Development
+
+You need Node.js 22 or later, pnpm 9 and a running Docker: the integration tests start MongoDB in a
+container.
+
+```bash
+pnpm install
+pnpm build:all
+pnpm lint:all
+pnpm test:all
+```
+
+[Nx](https://nx.dev) runs the tasks. To work on one package, use its project name:
 
 ```bash
 pnpm nx test zod-mongo
 pnpm nx build nest-zod-mongo
-pnpm nx lint zod-mongo
 ```
 
-## 🚀 Release
+| Project                 | npm package                   | Folder                           |
+| ----------------------- | ----------------------------- | -------------------------------- |
+| `zod-mongo`             | `@code-lovers/mongo`          | `packages/zod-mongo`             |
+| `nest-zod-mongo`        | `@code-lovers/nest-mongo`     | `packages/nest-zod-mongo`        |
+| `nest-ts-valid-mongodb` | `@ioni/nest-ts-valid-mongodb` | `packages/nest-ts-valid-mongodb` |
 
-Releases are managed with `nx release` and published to npm via GitHub Actions using OIDC Trusted
-Publishers — no long-lived tokens required.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), and a Git hook
+checks them. [release-please](https://github.com/googleapis/release-please) reads them to open one
+release pull request per package. Merging that pull request publishes the package to npm.
+
+## Security
+
+Report vulnerabilities privately, as the [security policy](SECURITY.md) explains.

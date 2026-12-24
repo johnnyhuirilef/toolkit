@@ -13,15 +13,13 @@ export default [
         {
           allowList: {
             Props: true,
-            // Public API type names — stable exports re-exported from @wenu/mongo
+            // Public API type names — stable exports re-exported from @code-lovers/mongo
             DbError: true,
             DbErrorKind: true,
             toDbError: true,
             isOk: true,
             isErr: true,
-            Doc: true,
             CollectionDef: true,
-            IndexDef: true,
             Err: true,
             err: true,
             ok: true,

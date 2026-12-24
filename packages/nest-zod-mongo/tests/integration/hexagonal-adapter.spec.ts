@@ -1,7 +1,7 @@
+import { createRepository, defineCollection } from '@code-lovers/mongo';
+import type { DatabaseLike, Repository, Result } from '@code-lovers/mongo';
 import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { createRepository, defineCollection } from '@wenu/mongo';
-import type { DatabaseLike, Repository, Result } from '@wenu/mongo';
 import { MongoClient } from 'mongodb';
 import type { Db } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -11,8 +11,7 @@ import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { MongoModule } from '../../src/zod-mongo.module';
 import { getConnectionToken } from '../../src/zod-mongo.tokens';
 
-// Same generic domain example documented in the README's
-// "Using this in a hexagonal / clean architecture setup" section.
+// Same generic domain example documented in docs/hexagonal-architecture.md.
 
 type Product = { readonly id: string; readonly name: string; readonly price: number };
 type ProductRepositoryError = { readonly kind: 'unknown'; readonly message: string };
@@ -22,8 +21,7 @@ type ProductRepository = {
   findById(id: string): Promise<Result<Product | null, ProductRepositoryError>>;
 };
 
-const ProductCollection = defineCollection({
-  name: 'products_hexagonal',
+const ProductCollection = defineCollection('products_hexagonal', {
   schema: z.object({ _id: z.string(), name: z.string(), price: z.number().positive() }),
   idStrategy: 'string',
 });
@@ -31,7 +29,7 @@ const ProductCollection = defineCollection({
 // Adapter — zero @nestjs/* imports anywhere in this class. Portable to any runtime
 // that can hand it a DatabaseLike.
 class ProductMongoRepository implements ProductRepository {
-  private readonly repo: Repository<typeof ProductCollection.schema, 'string'>;
+  private readonly repo: Repository<typeof ProductCollection>;
 
   constructor(database: DatabaseLike) {
     this.repo = createRepository(ProductCollection, database);
@@ -90,14 +88,13 @@ type OrderRepository = {
   findById(id: string): Promise<Result<Order | null, OrderRepositoryError>>;
 };
 
-const OrderCollection = defineCollection({
-  name: 'orders_hexagonal',
+const OrderCollection = defineCollection('orders_hexagonal', {
   schema: z.object({ _id: z.string(), productId: z.string(), quantity: z.number().positive() }),
   idStrategy: 'string',
 });
 
 class OrderMongoRepository implements OrderRepository {
-  private readonly repo: Repository<typeof OrderCollection.schema, 'string'>;
+  private readonly repo: Repository<typeof OrderCollection>;
 
   constructor(database: DatabaseLike) {
     this.repo = createRepository(OrderCollection, database);
@@ -168,7 +165,7 @@ describe('hexagonal adapter pattern', () => {
   });
 
   describe('adapter alone — zero Nest involved', () => {
-    it('saves a product and finds it by id via a plain @wenu/mongo adapter', async () => {
+    it('saves a product and finds it by id via a plain @code-lovers/mongo adapter', async () => {
       const { client, repo } = await setup();
 
       const saveResult = await repo.save({ id: 'sku-1', name: 'Widget', price: 9.99 });

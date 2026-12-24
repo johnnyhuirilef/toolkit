@@ -8,13 +8,12 @@ import { createRepository, defineCollection } from '../../src/index.js';
 
 const schema = z.object({ name: z.string(), score: z.number() });
 
-const QbCollection = defineCollection({
-  name: 'qb-integration',
+const ScoreCollection = defineCollection('find-query-integration', {
   schema,
   idStrategy: 'uuid' as const,
 });
 
-describe('QueryBuilder — integration', () => {
+describe('find() query — integration', () => {
   let container: StartedMongoDBContainer;
   let client: MongoClient;
   let database: Db;
@@ -23,7 +22,7 @@ describe('QueryBuilder — integration', () => {
     container = await new MongoDBContainer('mongo:7').start();
     client = new MongoClient(container.getConnectionString(), { directConnection: true });
     await client.connect();
-    database = client.db('test-qb');
+    database = client.db('test-find-query');
   }, 90_000);
 
   afterAll(async () => {
@@ -32,12 +31,12 @@ describe('QueryBuilder — integration', () => {
   });
 
   beforeEach(async () => {
-    await database.collection('qb-integration').deleteMany({});
+    await database.collection('find-query-integration').deleteMany({});
   });
 
-  const setup = () => ({ repo: createRepository(QbCollection, database) });
+  const setup = () => ({ repo: createRepository(ScoreCollection, database) });
 
-  it('.filter({ name }) returns only matching documents', async () => {
+  it('where returns only matching documents', async () => {
     // Arrange
     const { repo } = setup();
     await repo.insertMany([
@@ -46,7 +45,7 @@ describe('QueryBuilder — integration', () => {
     ]);
 
     // Act
-    const result = await repo.query().filter({ name: 'Bob' }).exec();
+    const result = await repo.find({ where: { name: 'Bob' } });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -55,7 +54,7 @@ describe('QueryBuilder — integration', () => {
     expect(result.value[0]?.name).toBe('Bob');
   });
 
-  it('.sort({ score: -1 }) returns documents in descending order', async () => {
+  it('sort returns documents in descending order', async () => {
     // Arrange
     const { repo } = setup();
     await repo.insertMany([
@@ -65,7 +64,7 @@ describe('QueryBuilder — integration', () => {
     ]);
 
     // Act
-    const result = await repo.query().sort({ score: -1 }).exec();
+    const result = await repo.find({ sort: { score: -1 } });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -74,7 +73,7 @@ describe('QueryBuilder — integration', () => {
     expect(scores).toEqual([3, 2, 1]);
   });
 
-  it('.limit(2) caps the result to 2 documents', async () => {
+  it('limit caps the result to 2 documents', async () => {
     // Arrange
     const { repo } = setup();
     await repo.insertMany([
@@ -84,7 +83,7 @@ describe('QueryBuilder — integration', () => {
     ]);
 
     // Act
-    const result = await repo.query().limit(2).exec();
+    const result = await repo.find({ limit: 2 });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -92,7 +91,7 @@ describe('QueryBuilder — integration', () => {
     expect(result.value).toHaveLength(2);
   });
 
-  it('.skip(1).limit(1) returns the second document by insertion order', async () => {
+  it('skip with limit returns the second document by insertion order', async () => {
     // Arrange
     const { repo } = setup();
     await repo.insertMany([
@@ -102,7 +101,7 @@ describe('QueryBuilder — integration', () => {
     ]);
 
     // Act
-    const result = await repo.query().sort({ score: 1 }).skip(1).limit(1).exec();
+    const result = await repo.find({ sort: { score: 1 }, skip: 1, limit: 1 });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -111,7 +110,7 @@ describe('QueryBuilder — integration', () => {
     expect(result.value[0]?.name).toBe('Second');
   });
 
-  it('full chain filters, sorts, skips, and limits correctly', async () => {
+  it('a full query filters, sorts, skips, and limits correctly', async () => {
     // Arrange
     const { repo } = setup();
     await repo.insertMany([
@@ -122,13 +121,12 @@ describe('QueryBuilder — integration', () => {
     ]);
 
     // Act — Alice docs sorted descending, skip first (score 5), take 1 → score 3
-    const result = await repo
-      .query()
-      .filter({ name: 'Alice' })
-      .sort({ score: -1 })
-      .skip(1)
-      .limit(1)
-      .exec();
+    const result = await repo.find({
+      where: { name: 'Alice' },
+      sort: { score: -1 },
+      skip: 1,
+      limit: 1,
+    });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -137,13 +135,13 @@ describe('QueryBuilder — integration', () => {
     expect(result.value[0]?.score).toBe(3);
   });
 
-  it('.filter({ name: "Nobody" }).exec() returns empty array, not an error', async () => {
+  it('where without matches returns empty array, not an error', async () => {
     // Arrange
     const { repo } = setup();
     await repo.insert({ name: 'Someone', score: 1 });
 
     // Act
-    const result = await repo.query().filter({ name: 'Nobody' }).exec();
+    const result = await repo.find({ where: { name: 'Nobody' } });
 
     // Assert
     expect(result.ok).toBe(true);

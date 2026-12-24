@@ -1,5 +1,5 @@
+import type { Result } from '@code-lovers/mongo';
 import type { FactoryProvider, ModuleMetadata, Type } from '@nestjs/common';
-import type { Result } from '@wenu/mongo';
 import type { Db, MongoClient, MongoClientOptions } from 'mongodb';
 
 type MongoConnectionOptionsBase = {

@@ -1,917 +1,480 @@
-# @wenu/mongo
+# @code-lovers/mongo
 
-[![npm](https://img.shields.io/npm/v/@wenu/mongo)](https://www.npmjs.com/package/@wenu/mongo)
-[![node](https://img.shields.io/node/v/@wenu/mongo)](https://www.npmjs.com/package/@wenu/mongo)
+[![npm](https://img.shields.io/npm/v/@code-lovers/mongo)](https://www.npmjs.com/package/@code-lovers/mongo)
+[![node](https://img.shields.io/node/v/@code-lovers/mongo)](https://www.npmjs.com/package/@code-lovers/mongo)
+[![license](https://img.shields.io/github/license/johnnyhuirilef/toolkit)](https://github.com/johnnyhuirilef/toolkit/blob/main/LICENSE)
 
-Declarative, immutable, type-safe MongoDB repository layer with Zod validation. Zero throws. Dual
-ESM/CJS. MongoDB 5/6/7 compatible. Zod 3 and 4 compatible.
+Typed MongoDB repositories from a Zod schema. Declare a collection once and get its types, validated
+writes, indexes and a repository whose methods return a `Result` instead of throwing.
 
-## Table of Contents
+```typescript
+const Users = defineCollection('users', {
+  schema: z.object({ name: z.string(), email: z.string().email() }),
+  indexes: (f) => [uniqueIndex(f.email)],
+});
 
-- [Features](#features)
+const users = createRepository(Users, db);
+const alice = await users.findOne({ where: { email: 'alice@example.com' } });
+```
+
+- **One definition.** Document types, `_id` type, filters and indexes all come from
+  `defineCollection()`.
+- **Errors as values.** Repository methods return `Result<T, DbError>`, so the compiler reminds you
+  to handle the failure.
+- **Validated writes.** Zod parses inserts, upserts and patches before they reach the database.
+- **Still MongoDB.** You write normal filters and pipelines, and `updateRaw` accepts any update
+  operator.
+
+It is not an ODM: there are no document classes, hooks or populated references.
+
+Using NestJS? Install
+[`@code-lovers/nest-mongo`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-zod-mongo#readme).
+Coming from `@wenu/mongo`? Read the
+[migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md).
+
+## Contents
+
 - [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Core Concepts](#core-concepts)
-  - [Defining a Collection](#defining-a-collection)
-  - [Creating a Repository](#creating-a-repository)
-  - [Result Type](#result-type)
-- [CRUD Operations](#crud-operations)
-  - [query() builder](#query)
-  - [Transactions — session()](#transactions--session)
-- [Error Handling](#error-handling)
-- [ID Strategies](#id-strategies)
-- [Index Management](#index-management)
+- [Quick start](#quick-start)
+- [Collections](#collections)
+- [Results and errors](#results-and-errors)
+- [Reading](#reading)
+- [Writing](#writing)
+- [Transactions](#transactions)
+- [ID strategies](#id-strategies)
+- [Indexes](#indexes)
 - [Aggregation](#aggregation)
 - [Security](#security)
-- [Compatibility](#compatibility)
-- [API Reference](#api-reference)
-
----
-
-## Features
-
-- **Zero throws** — every method returns `Result<T, DbError>`, never throws
-- **Full type inference** — document shape, `_id` type, and filter types flow from a single
-  `defineCollection()` call
-- **Pluggable ID strategies** — `objectid` (default), `uuid`, `string`, or any Zod schema for custom
-  types
-- **Zod validation on write** — inserts and updates are validated before touching the database
-- **Upsert with id strategy** — `upsertById` and `upsertOne` generate `_id` per strategy on
-  insert-path; preserve existing `_id` on replace-path
-- **Domain errors** — `NotFoundError`, `duplicate-key`, `validation` — no raw driver errors leaked
-- **Immutable collection definitions** — `defineCollection()` returns a frozen, reusable descriptor
-- **Index management** — declare indexes alongside the schema, sync or generate migrate-mongo
-  scripts
-- **Typed aggregation** — `aggregate()` accepts an output schema and returns `Result<Infer<Out>[]>`
-- **Driver options passthrough** — `find`, `findOne`, `findById` accept `FindOptions`; `updateById`,
-  `updateOne` accept `FindOneAndUpdateOptions`; `updateMany` accepts `UpdateOptions`
-- **Atomic operations escape hatch** — `updateRaw` passes any `UpdateFilter` directly to the driver
-  for `$inc`, `$push`, `$pull`, `$unset`, and other operators not expressible as a validated patch
-- **Transaction support** — `repo.session(clientSession)` returns an immutable repository view that
-  threads the `ClientSession` into every driver call, enabling multi-document transactions
-- **Dual ESM/CJS** — works in Node ESM projects and CommonJS consumers alike
-
----
+- [API reference](#api-reference)
 
 ## Installation
 
 ```bash
-# npm
-npm install @wenu/mongo
-
-# pnpm
-pnpm add @wenu/mongo
-
-# yarn
-yarn add @wenu/mongo
+npm install @code-lovers/mongo mongodb zod
 ```
 
-### Peer dependencies
+| Requirement | Supported versions           |
+| ----------- | ---------------------------- |
+| Node.js     | 22 or later                  |
+| `mongodb`   | 5, 6 and 7                   |
+| `zod`       | 3 and 4                      |
+| Modules     | ESM and CommonJS, both typed |
 
-```bash
-# MongoDB driver (choose one range)
-npm install mongodb@^5   # or ^6 or ^7
-
-# Zod (v3 or v4)
-npm install zod@^3
-```
-
-**Requirements:** Node `>=22.0.0`
-
----
-
-## Quick Start
+## Quick start
 
 ```typescript
-import * as z from 'zod';
+import { createRepository, defineCollection, uniqueIndex } from '@code-lovers/mongo';
 import { MongoClient } from 'mongodb';
-import { defineCollection, createRepository } from '@wenu/mongo';
+import * as z from 'zod';
 
-// 1. Define the schema and collection
-const UserCollection = defineCollection({
-  name: 'users',
+// 1. Describe the collection
+const Users = defineCollection('users', {
   schema: z.object({
     name: z.string().min(1),
     email: z.string().email(),
+    role: z.enum(['admin', 'member']).default('member'),
+    tags: z.array(z.string()).default([]),
+    loginCount: z.number().default(0),
     createdAt: z.date(),
   }),
+  indexes: (f) => [uniqueIndex(f.email)],
 });
 
-// 2. Connect and create the repository
+// 2. Bind it to a database
 const client = await MongoClient.connect('mongodb://localhost:27017');
-const db = client.db('myapp');
+const users = createRepository(Users, client.db('myapp'));
 
-const users = createRepository(UserCollection, db);
-
-// 3. Use it — no throws, ever
-const result = await users.insert({
+// 3. Use it
+const created = await users.insert({
   name: 'Alice',
   email: 'alice@example.com',
   createdAt: new Date(),
 });
 
-if (result.ok) {
-  console.log(result.value._id); // ObjectId (inferred from idStrategy: 'objectid')
+if (created.ok) {
+  console.log(created.value._id, created.value.role); // ObjectId(...) 'member'
 } else {
-  console.error(result.error.kind, result.error.message);
+  console.error(created.error.kind, created.error.message);
 }
 ```
 
----
+Declaring an index does not create it. See [Indexes](#indexes) for the two ways to do it.
 
-## Core Concepts
+The examples below reuse `Users` and `users`.
 
-### Defining a Collection
+## Collections
 
-`defineCollection()` is the single source of truth for a collection's shape, ID strategy, and
-indexes. It returns a frozen `CollectionDef` object you pass to `createRepository()` and index
-utilities.
+`defineCollection(name, config)` returns a frozen definition. Read the types from it instead of
+writing them by hand:
 
 ```typescript
-import * as z from 'zod';
-import { defineCollection, index } from '@wenu/mongo';
+import type { Repository } from '@code-lovers/mongo';
 
-const ProductCollection = defineCollection({
-  name: 'products',
-  schema: z.object({
-    sku: z.string(),
-    name: z.string(),
-    price: z.number().positive(),
-    tags: z.array(z.string()).default([]),
-  }),
-  idStrategy: 'uuid', // optional — defaults to 'objectid'
-  indexes: [index({ sku: 1 }, { unique: true }), index({ tags: 1 })],
-});
+type User = typeof Users.$inferSelect; // a stored document, with _id
+type NewUser = typeof Users.$inferInsert; // what insert() accepts; fields with defaults are optional
+type UserRepository = Repository<typeof Users>;
 ```
 
-The `Doc<Schema, Id>` type resolves to the schema output merged with the inferred `_id` type:
+`$inferSelect` and `$inferInsert` exist only as types. They have no runtime value.
+
+`defineCollection()` and `createRepository()` are the only functions that throw on purpose. They
+raise a `ConfigurationError` for a malformed argument, because that is a mistake in the code and not
+a runtime failure.
+
+## Results and errors
+
+Every repository method that talks to the database returns `Promise<Result<T>>`:
 
 ```typescript
-import type { Doc } from '@wenu/mongo';
-
-type Product = Doc<(typeof ProductCollection)['schema'], (typeof ProductCollection)['id']>;
-// { _id: string; sku: string; name: string; price: number; tags: string[] }
+type Result<T, E = DbError> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: E };
 ```
 
-### Creating a Repository
-
-Pass the collection definition and a `Db` instance. The repository is a plain object — no classes,
-no state beyond the driver handle.
+Check `ok`, or use the `isOk()` and `isErr()` type guards, before reading `value`. When it fails,
+branch on `error.kind`:
 
 ```typescript
-import { createRepository } from '@wenu/mongo';
+const result = await users.insert({ name: 'Bob', email: 'bob@example.com', createdAt: new Date() });
 
-const products = createRepository(ProductCollection, db);
-```
-
-All 12 methods return `Promise<Result<T, DbError>>`.
-
-> Building a hexagonal/clean-architecture adapter around this repository? See
-> [`@wenu/nest-mongo` — Using this in a hexagonal / clean architecture setup](../nest-zod-mongo/README.md#using-this-in-a-hexagonal--clean-architecture-setup).
-
-### Result Type
-
-The `Result` type is a discriminated union — it never throws and forces you to handle both paths:
-
-```typescript
-type Ok<T> = { readonly ok: true; readonly value: T };
-type Err<E> = { readonly ok: false; readonly error: E };
-type Result<T, E = DbError> = Ok<T> | Err<E>;
-```
-
-Use the `ok` discriminant or the `isOk` / `isErr` type guards:
-
-```typescript
-import { isOk, isErr } from '@wenu/mongo';
-
-const result = await users.findById(id);
-
-// Discriminant
-if (result.ok) {
-  // result.value is Doc<...> | null
-}
-
-// Type guards
-if (isOk(result)) {
-  console.log(result.value);
-}
-if (isErr(result)) {
-  console.error(result.error);
-}
-```
-
----
-
-## CRUD Operations
-
-All examples use the `users` repository from the Quick Start.
-
-### Find
-
-```typescript
-// By ID
-const byId = await users.findById(someObjectId);
-
-// By filter — returns first match or null
-const byEmail = await users.findOne({ email: 'alice@example.com' });
-
-// All matching documents
-const all = await users.find({ name: /alice/i });
-
-// All documents (no filter)
-const everyone = await users.find();
-```
-
-### query()
-
-`query()` returns a chainable, immutable `QueryBuilder` that accumulates filter and options before
-executing a single `find` call. It is the ergonomic alternative to `find(filter, options)` for
-complex read scenarios.
-
-```typescript
-// Simple filter
-const active = await users.query().filter({ status: 'active' }).exec();
-
-// Sort descending
-const recent = await users.query().sort({ createdAt: -1 }).exec();
-
-// Limit and skip (pagination)
-const page2 = await users.query().sort({ createdAt: -1 }).limit(10).skip(10).exec();
-
-// Full chain — filter + sort + pagination
-const result = await users
-  .query()
-  .filter({ status: 'active' })
-  .sort({ createdAt: -1 })
-  .limit(10)
-  .skip(20)
-  .exec();
-
-if (result.ok) {
-  for (const user of result.value) {
-    console.log(user.name);
+if (!result.ok) {
+  switch (result.error.kind) {
+    case 'duplicate-key':
+      console.error('That email is taken');
+      break;
+    case 'validation':
+      console.error('Invalid user:', result.error.message);
+      break;
+    default:
+      console.error('Database error:', result.error.message);
   }
 }
 ```
 
-**Immutability** — each chainable call returns a new builder; the original is never mutated:
+| `kind`          | Meaning                                                                         |
+| --------------- | ------------------------------------------------------------------------------- |
+| `validation`    | Zod rejected the data, a required `_id` is missing, or the query is malformed   |
+| `duplicate-key` | A unique index rejected the write (MongoDB code 11000)                          |
+| `connection`    | Network failure, or no server available                                         |
+| `not-found`     | An upsert returned no document. A read that matches nothing is **not** an error |
+| `unknown`       | Any other error                                                                 |
+
+A lookup that matches nothing succeeds with `null`, so check both:
 
 ```typescript
-const base = users.query().filter({ status: 'active' });
-const page1 = base.limit(10).skip(0);
-const page2 = base.limit(10).skip(10); // independent from page1
+const found = await users.findById(id);
+if (found.ok && found.value === null) console.log('No such user');
 ```
 
-**Parity with `find(filter, options)`** — `repo.query().exec()` is equivalent to `repo.find({})`.
-`filter` sets the filter, `sort`/`limit`/`skip` set the corresponding `FindOptions` fields.
+`error.cause` holds the original error. Log it, but do not send it to clients. To map an error from
+your own driver calls in the same way, use `toDbError(error)`.
 
-> `select()` (projection) is not available in v1. Use `find(filter, { projection: ... })` for
-> projection queries.
-
-### Count and Exists
+## Reading
 
 ```typescript
-// Count all documents
-const total = await users.count();
-if (total.ok) console.log(total.value); // number
+const byId = await users.findById(id);
+const byEmail = await users.findOne({ where: { email: 'alice@example.com' } });
 
-// Count matching a filter
+const page = await users.find({
+  where: { role: 'member', createdAt: { $gte: since } },
+  sort: { createdAt: -1 },
+  limit: 10,
+  skip: 20,
+  options: { projection: { name: 1 } }, // any other driver option
+});
+
+const everyone = await users.find();
 const admins = await users.count({ role: 'admin' });
-
-// Check existence — cheaper than count (uses limit: 1 internally)
 const hasAdmin = await users.exists({ role: 'admin' });
-if (hasAdmin.ok) console.log(hasAdmin.value); // boolean
 ```
+
+- `where` and `sort` only accept fields of the document. A dotted path such as `'address.city'` is
+  checked up to its first segment.
+- `find` and `findOne` reject unknown keys with a `validation` error. A filter passed without
+  `where` therefore fails instead of matching every document.
+- Reads are typed but **not** parsed by Zod. Documents written by other tools, or before a schema
+  change, may not match the type.
+- `projection` does not narrow the returned type.
+
+## Writing
 
 ### Insert
 
 ```typescript
-// Single document — validated before insert
-const inserted = await users.insert({
-  name: 'Bob',
-  email: 'bob@example.com',
+const one = await users.insert({
+  name: 'Carol',
+  email: 'carol@example.com',
   createdAt: new Date(),
 });
 
-// Multiple documents — validates all first; any failure returns an error before any DB write
 const many = await users.insertMany([
-  { name: 'Carol', email: 'carol@example.com', createdAt: new Date() },
   { name: 'Dave', email: 'dave@example.com', createdAt: new Date() },
+  { name: 'Erin', email: 'erin@example.com', createdAt: new Date() },
 ]);
 ```
 
-### Upsert
-
-`upsertById` always uses the caller-supplied `id` — on insert-path it becomes the document's `_id`.
-`upsertOne` matches by filter — on insert-path it generates a new `_id` per the collection's id
-strategy; on replace-path it preserves the existing `_id`.
-
-```typescript
-// Insert or replace by explicit ID (uuid strategy)
-const result = await products.upsertById('sku-123', {
-  sku: 'sku-123',
-  name: 'Widget',
-  price: 9.99,
-  tags: [],
-});
-if (result.ok) {
-  console.log(result.value._id); // 'sku-123'
-}
-
-// Insert or replace by filter — _id auto-generated on insert, preserved on replace
-const bySlug = await products.upsertOne(
-  { sku: 'sku-456' },
-  { sku: 'sku-456', name: 'Gadget', price: 19.99, tags: ['new'] },
-);
-if (!bySlug.ok && bySlug.error.kind === 'not-found') {
-  // driver returned null after write — extremely rare
-}
-```
+`insertMany` validates every document first. If one is invalid, nothing is written.
 
 ### Update
 
 ```typescript
-// By ID — returns updated document or null if not found
-const updated = await users.updateById(someObjectId, { name: 'Alice Smith' });
-
-// By filter — returns updated document or null
-const updatedOne = await users.updateOne({ email: 'alice@example.com' }, { name: 'Alice Smith' });
-
-// Bulk update — returns { modifiedCount }
-const bulk = await users.updateMany(
-  { createdAt: { $lt: new Date('2024-01-01') } },
-  { name: 'archived' },
-);
-if (bulk.ok) {
-  console.log(`Updated ${bulk.value.modifiedCount} documents`);
-}
+const updated = await users.updateById(id, { name: 'Alice Smith' }); // document or null
+const updatedOne = await users.updateOne({ email: 'bob@example.com' }, { role: 'admin' });
+const bulk = await users.updateMany({ role: 'admin' }, { tags: ['staff'] }); // { modifiedCount }
 ```
 
-All update methods accept an optional `options` parameter forwarded directly to the MongoDB driver:
+A patch writes only the fields you send. Schema defaults apply on insert and upsert, never on
+update.
+
+With Zod 4, an object schema that uses `.refine()` cannot be made partial, so these methods return
+an error for it. Use `updateRaw` there.
+
+### Update with operators
+
+`updateRaw` sends a MongoDB update as it is, for `$inc`, `$push`, `$unset` and the rest:
 
 ```typescript
-// FindOneAndUpdateOptions on updateById / updateOne
-await users.updateById(id, { name: 'Alice' }, { comment: 'profile-update' });
-
-// UpdateOptions on updateMany
-await users.updateMany({ role: 'guest' }, { role: 'user' }, { writeConcern: { w: 'majority' } });
+await users.updateRaw({ _id: id }, { $inc: { loginCount: 1 }, $push: { tags: 'premium' } });
 ```
 
-### Atomic operations — `updateRaw`
+It updates **every** match, like `updateMany`, and Zod does not validate the update. Read
+[Security](#security) before building one from user input.
 
-When you need MongoDB atomic operators that cannot be expressed as a validated `Partial<Schema>`,
-use `updateRaw`. It passes an `UpdateFilter` directly to the driver without `$set` wrapping or
-schema validation on the update itself:
+### Upsert
+
+Both methods insert the document, or replace it completely if it exists:
 
 ```typescript
-// Increment a counter
-await users.updateRaw({ tag: 'active' }, { $inc: { loginCount: 1 } });
+const alice = { name: 'Alice', email: 'alice@example.com', createdAt: new Date() };
 
-// Push to an array
-await users.updateRaw({ _id: id }, { $push: { tags: 'premium' } });
-
-// Pull from an array
-await users.updateRaw({ _id: id }, { $pull: { tags: 'trial' } });
-
-// Unset a field
-await users.updateRaw({ _id: id }, { $unset: { legacyField: '' } });
-
-// With options
-const result = await users.updateRaw(
-  { status: 'inactive' },
-  { $set: { archivedAt: new Date() } },
-  { writeConcern: { w: 'majority' } },
-);
-if (result.ok) {
-  console.log(`Archived ${result.value.modifiedCount} users`);
-}
+await users.upsertById(id, alice);
+await users.upsertOne({ email: alice.email }, alice);
 ```
 
-> `updateRaw` matches all documents — equivalent to `updateMany` in scope. Use it when atomic
-> operators are required. For validated partial updates, prefer `updateById`, `updateOne`, or
-> `updateMany`.
->
-> `updateRaw` does not validate the `update` argument — see [Security](#security) before passing it
-> anything derived from user input.
+`upsertOne` keeps the `_id` of the document it replaces. It is a single write, so simultaneous calls
+do not reject each other. Add a unique index on the fields you filter by: without one, MongoDB can
+still insert a document per call. It needs a MongoDB server 4.2 or later.
 
 ### Delete
 
 ```typescript
-// By ID — returns deleted document or null
-const deleted = await users.deleteById(someObjectId);
-
-// By filter — returns deleted document or null
-const deletedOne = await users.deleteOne({ email: 'bob@example.com' });
-
-// Bulk delete — returns { deletedCount }
-const bulk = await users.deleteMany({ createdAt: { $lt: cutoff } });
-if (bulk.ok) {
-  console.log(`Deleted ${bulk.value.deletedCount} documents`);
-}
+const removed = await users.deleteById(id); // deleted document or null
+const removedOne = await users.deleteOne({ email: 'bob@example.com' });
+const purge = await users.deleteMany({ createdAt: { $lt: since } }); // { deletedCount }
 ```
 
----
+Filters are mandatory in `updateMany`, `updateRaw` and `deleteMany`. Pass `{}` to match everything.
 
-### Transactions — `session()`
+## Transactions
 
-`repo.session(clientSession)` returns a new repository view that threads the given `ClientSession`
-into every MongoDB driver call. The base repository is unaffected.
+`session(clientSession)` returns a view of the repository that runs inside that session. The
+original repository does not change.
 
 ```typescript
-import { MongoClient } from 'mongodb';
-
-const client = new MongoClient(uri);
-const db = client.db('mydb');
-
-const users = createRepository(UserCollection, db);
-const orders = createRepository(OrderCollection, db);
-
 const session = client.startSession();
 try {
   await session.withTransaction(async () => {
-    const user = await users.session(session).findById(userId);
-    if (!user.ok || !user.value) throw new Error('user not found');
+    const order = await orders.session(session).insert({ userId: id, total: 99 });
+    if (!order.ok) throw order.error.cause;
 
-    await orders.session(session).insert({ userId, total: 99 });
-    await users.session(session).updateById(userId, { lastOrderAt: new Date() });
+    const user = await users.session(session).updateById(id, { role: 'member' });
+    if (!user.ok) throw user.error.cause;
+    if (!user.value) throw new Error('user not found');
   });
 } finally {
   await session.endSession();
 }
 ```
 
-`session()` is immutable — it always returns a new repository view, never mutates the original.
-Calling `repo.session(s1).session(s2)` binds `s2`, discarding `s1`.
+> [!WARNING]
+>
+> **Check every result and throw.** The driver rolls back only when the callback throws, and
+> repository methods never do. Throwing `error.cause` gives the driver its own error back, so it can
+> also retry transient failures. In NestJS, `MongoTransactionService` does this for you.
 
-> **Note**: multi-document transactions require a MongoDB replica set (or Atlas). A standalone
-> instance will reject `commitTransaction`.
+> [!NOTE]
+>
+> Transactions need a replica set or a sharded cluster. A standalone server rejects them.
 
----
+## ID strategies
 
-## Error Handling
+`idStrategy` decides who creates `_id` and what type it has:
 
-`DbError` carries a discriminated `kind` field so you can branch on error type without inspecting
-message strings:
-
-```typescript
-import type { DbError, DbErrorKind } from '@wenu/mongo';
-
-type DbErrorKind =
-  | 'validation' // Zod parse failed (insert/update input) — no DB call was made
-  | 'duplicate-key' // MongoDB error code 11000 (unique index violation)
-  | 'not-found' // upsert returned null after write (NotFoundError)
-  | 'connection' // reserved for future use
-  | 'unknown'; // any other driver error
-```
+| `idStrategy`           | Type of `_id`            | Who creates it                               |
+| ---------------------- | ------------------------ | -------------------------------------------- |
+| `'objectid'` (default) | `ObjectId`               | The library                                  |
+| `'uuid'`               | `string`                 | The library, with `crypto.randomUUID()`      |
+| `'string'`             | `string`                 | You: declare `_id` in the schema and send it |
+| A Zod schema           | The output of the schema | You: declare `_id` in the schema and send it |
 
 ```typescript
-const result = await products.insert({ sku: 'existing-sku', name: 'X', price: 10, tags: [] });
-
-if (!result.ok) {
-  switch (result.error.kind) {
-    case 'duplicate-key':
-      throw new ConflictError('SKU already exists');
-    case 'validation':
-      throw new BadRequestError(result.error.message);
-    default:
-      throw new InternalError(result.error.message);
-  }
-}
-```
-
-`defineCollection()` and `createRepository()` validate their arguments at call time and throw a
-`ConfigurationError` — synchronously, not as a `Result` — when an argument doesn't match what the
-function needs (a malformed schema, a non-string name, an invalid `indexes` entry, a collection
-definition that didn't come from `defineCollection()`, or a database missing `.collection()`). This
-is a setup/programmer mistake, not a runtime data error, so it never appears in `DbError`.
-
-You can also convert any caught value into a `DbError` using `toDbError`, or catch a specific domain
-error class directly:
-
-```typescript
-import { toDbError, NotFoundError } from '@wenu/mongo';
-
-const dbError = toDbError(caughtError);
-
-// Catch domain errors directly
-try {
-  // ...
-} catch (error) {
-  if (error instanceof NotFoundError) {
-    // kind: 'not-found'
-  }
-}
-```
-
----
-
-## ID Strategies
-
-Set `idStrategy` in `defineCollection()`. The `_id` type on every document is inferred
-automatically. `id` is still accepted as a deprecated alias for `idStrategy` — do not pass both in
-the same call.
-
-### `objectid` (default)
-
-Generated by the library using `new ObjectId()`. No `_id` in input data.
-
-```typescript
-import * as z from 'zod';
-import { defineCollection, createRepository } from '@wenu/mongo';
-
-const PostCollection = defineCollection({
-  name: 'posts',
-  schema: z.object({ title: z.string(), body: z.string() }),
-  // idStrategy: 'objectid' is the default — can be omitted
-});
-
-const posts = createRepository(PostCollection, db);
-
-const result = await posts.insert({ title: 'Hello', body: 'World' });
-if (result.ok) {
-  result.value._id; // ObjectId — auto-generated, never in input
-}
-```
-
-### `uuid`
-
-Generated using `crypto.randomUUID()`. No `_id` in input data. `_id` is always a UUID v4 string.
-
-```typescript
-const SessionCollection = defineCollection({
-  name: 'sessions',
-  schema: z.object({ userId: z.string(), expiresAt: z.date() }),
-  idStrategy: 'uuid',
-});
-
-const sessions = createRepository(SessionCollection, db);
-
-const result = await sessions.insert({ userId: 'u_123', expiresAt: new Date() });
-if (result.ok) {
-  result.value._id; // string — '3b4d5e6f-...' (UUID v4)
-}
-
-// upsertById uses the caller-supplied UUID as _id on insert-path
-const upserted = await sessions.upsertById('my-session-id', {
-  userId: 'u_123',
-  expiresAt: new Date(),
-});
-if (upserted.ok) {
-  upserted.value._id; // 'my-session-id'
-}
-```
-
-### `string`
-
-Caller-supplied string `_id`. Include `_id` in both the schema and the input data — the library does
-not generate one.
-
-> `idStrategy: 'string'` means "declare `_id` directly in your schema" — it does NOT mean "declare a
-> field named `id`". A schema may also have an unrelated `id` domain field; the library never reads
-> or infers anything from it.
-
-```typescript
-const CountryCollection = defineCollection({
-  name: 'countries',
-  schema: z.object({ _id: z.string(), name: z.string(), population: z.number() }),
+const Countries = defineCollection('countries', {
+  schema: z.object({ _id: z.string(), name: z.string() }),
   idStrategy: 'string',
 });
 
-const countries = createRepository(CountryCollection, db);
-
-// _id must be in the data — no auto-generation
-const result = await countries.insert({ _id: 'AR', name: 'Argentina', population: 46_000_000 });
-if (result.ok) {
-  result.value._id; // 'AR'
-}
-
-// upsertOne with string strategy — _id comes from data, not generated
-await countries.upsertOne({ _id: 'AR' }, { _id: 'AR', name: 'Argentina', population: 46_500_000 });
+const countries = createRepository(Countries, db);
+await countries.insert({ _id: 'AR', name: 'Argentina' });
 ```
 
-### Custom Zod schema — branded type
+The field must be called `_id`. A field named `id` is ordinary data, and the library ignores it.
 
-Pass any Zod schema as the `idStrategy` value. The `_id` type is inferred from the schema output.
-Include `_id` in the data — the library validates it through the schema.
+`upsertById` always uses the id you pass, whatever the strategy.
+
+### Branded and composite ids
+
+A Zod schema gives you ids that cannot be mixed up, or ids made of several fields:
 
 ```typescript
-import * as z from 'zod';
+const ArticleId = z.object({ tenantId: z.string(), slug: z.string() });
 
-const OrderId = z.string().brand<'OrderId'>();
-
-const OrderCollection = defineCollection({
-  name: 'orders',
-  schema: z.object({ _id: OrderId, total: z.number(), status: z.string() }),
-  idStrategy: OrderId,
+const Articles = defineCollection('articles', {
+  schema: z.object({ _id: ArticleId, title: z.string() }),
+  idStrategy: ArticleId,
 });
 
-const orders = createRepository(OrderCollection, db);
-
-const id = 'order_123' as z.infer<typeof OrderId>;
-const result = await orders.insert({ _id: id, total: 99.9, status: 'pending' });
-if (result.ok) {
-  result.value._id; // string & Brand<'OrderId'>
-}
+const articles = createRepository(Articles, db);
+await articles.insert({ _id: { tenantId: 'acme', slug: 'hello' }, title: 'Hello' });
+await articles.findById({ tenantId: 'acme', slug: 'hello' });
 ```
 
-### Custom Zod schema — composite (multi-field) `_id`
+Pass the whole composite id, with its fields in the same order as the schema: MongoDB compares it as
+one value. For a branded id, use `z.string().brand<'OrderId'>()` as both `_id` and `idStrategy`.
 
-Use a Zod object schema as `idStrategy` to get a composite `_id`. MongoDB treats the whole object as
-the document identifier — uniqueness is enforced across the combination of all fields.
+## Indexes
 
-```typescript
-import * as z from 'zod';
-
-const TenantSlugId = z.object({ tenantId: z.string(), slug: z.string() });
-
-const ArticleCollection = defineCollection({
-  name: 'articles',
-  schema: z.object({ _id: TenantSlugId, title: z.string() }),
-  idStrategy: TenantSlugId,
-});
-
-const articles = createRepository(ArticleCollection, db);
-
-// _id is validated and typed as { tenantId: string; slug: string }
-const result = await articles.insert({
-  _id: { tenantId: 'acme', slug: 'hello-world' },
-  title: 'Hello World',
-});
-if (result.ok) {
-  result.value._id; // { tenantId: string; slug: string }
-}
-
-// findById and upsertOne require the full _id object — dot notation ('_id.tenantId') does not match
-const found = await articles.findById({ tenantId: 'acme', slug: 'hello-world' });
-
-// annotate with z.infer so TypeScript resolves the filter type correctly
-const compositeId: z.infer<typeof TenantSlugId> = { tenantId: 'acme', slug: 'hello-world' };
-await articles.upsertOne({ _id: compositeId }, { _id: compositeId, title: 'Updated' });
-
-// Invalid _id shape → kind: 'validation', no DB call made
-const bad = await articles.insert({ _id: { tenantId: 'acme', slug: 123 as never }, title: 'Bad' });
-if (!bad.ok) {
-  bad.error.kind; // 'validation'
-}
-```
-
----
-
-## Index Management
-
-Declare indexes inside `defineCollection()` using the `index()` helper, then either sync them at
-startup or generate a migrate-mongo migration file.
-
-### Declaring indexes
+Declare them in the callback, which receives a typed reference to every field:
 
 ```typescript
-import { defineCollection, index } from '@wenu/mongo';
+import { defineCollection, desc, index, uniqueIndex } from '@code-lovers/mongo';
 
-const ArticleCollection = defineCollection({
-  name: 'articles',
+const Posts = defineCollection('posts', {
   schema: z.object({
     slug: z.string(),
-    authorId: z.string(),
-    publishedAt: z.date().optional(),
-    tags: z.array(z.string()).default([]),
+    author: z.object({ id: z.string() }),
+    publishedAt: z.date(),
+    expiresAt: z.date().optional(),
+    location: z.unknown(),
   }),
-  indexes: [
-    index({ slug: 1 }, { unique: true }),
-    index({ authorId: 1, publishedAt: -1 }),
-    index({ tags: 1 }),
+  indexes: (f) => [
+    uniqueIndex(f.slug),
+    index([f.author.id, desc(f.publishedAt)]), // compound
+    index(f.expiresAt, { expireAfterSeconds: 0 }), // any driver option
+    index({ field: f.location, direction: '2dsphere' }), // special types
+    { key: { '$**': 1 } }, // raw driver description
   ],
 });
 ```
 
-### Syncing at startup
-
-`syncIndexes()` calls `createIndexes()` on the underlying collection and returns `Result<void>`.
-Safe to call on every startup — MongoDB skips indexes that already exist.
+Then create them in one of two ways:
 
 ```typescript
-import { syncIndexes } from '@wenu/mongo';
+import { writeFileSync } from 'node:fs';
+import { generateIndexMigration, syncIndexes } from '@code-lovers/mongo';
 
-const result = await syncIndexes(ArticleCollection, db);
-if (!result.ok) {
-  console.error('Index sync failed:', result.error.message);
-}
+// At startup. Indexes that already exist are left alone
+const synced = await syncIndexes(Users, db);
+if (!synced.ok) console.error('Index sync failed:', synced.error.message);
+
+// Or as a migration file for migrate-mongo
+writeFileSync('migrations/20260101-users-indexes.js', generateIndexMigration(Users));
 ```
 
-### Generating a migrate-mongo script
-
-```typescript
-import { generateIndexMigration } from '@wenu/mongo';
-import fs from 'node:fs';
-
-const migration = generateIndexMigration(ArticleCollection);
-fs.writeFileSync('migrations/20240101-articles-indexes.js', migration);
-```
-
-The generated file exports `up(db)` / `down(db)` compatible with
-[migrate-mongo](https://github.com/seppevs/migrate-mongo).
-
----
+`syncIndexes` only adds indexes. It does not drop the ones you remove from the definition.
 
 ## Aggregation
 
-Pass the pipeline and an output schema. Results are parsed with the provided schema and returned as
-`Result<Infer<Out>[]>`.
+`aggregate` takes a pipeline and a schema for its output. Unlike the other reads, every result is
+parsed:
 
 ```typescript
-import * as z from 'zod';
+const UsersByRole = z.object({ role: z.string(), total: z.number() });
 
-const SummarySchema = z.object({
-  authorId: z.string(),
-  articleCount: z.number(),
-  latestPublishedAt: z.date().nullable(),
-});
-
-const result = await articles.aggregate(
+const report = await users.aggregate(
   [
-    { $match: { publishedAt: { $exists: true } } },
-    {
-      $group: {
-        _id: '$authorId',
-        articleCount: { $sum: 1 },
-        latestPublishedAt: { $max: '$publishedAt' },
-      },
-    },
-    { $project: { authorId: '$_id', articleCount: 1, latestPublishedAt: 1, _id: 0 } },
+    { $group: { _id: '$role', total: { $sum: 1 } } },
+    { $project: { _id: 0, role: '$_id', total: 1 } },
   ],
-  SummarySchema,
+  UsersByRole,
 );
 
-if (result.ok) {
-  for (const summary of result.value) {
-    console.log(summary.authorId, summary.articleCount);
-  }
+if (report.ok) {
+  for (const { role, total } of report.value) console.log(role, total);
 }
 ```
 
----
-
 ## Security
 
-`@wenu/mongo` validates **documents** with Zod on every `insert` and `update`. It does **not**
-validate the shape of **filters** or `updateRaw` operators — `Filter<Doc>` and `UpdateFilter<Doc>`
-arguments are forwarded to the MongoDB driver as-is. Building a filter or update from untrusted
-input is a classic NoSQL operator-injection vector: an attacker-controlled body can inject operators
-like `$ne`, `$gt`, or `$where` to bypass the query you intended.
-
-Never spread request bodies or query params into a filter or update object — allow-list the keys you
-expect:
+Zod validates **documents**. It does not validate **filters**, **pipelines** or `updateRaw`
+**updates**: they go to the driver as they are. If they come from a request, an attacker can send
+operators such as `$ne`, `$gt` or `$where`. Build them in code from the values you expect:
 
 ```typescript
-// ❌ attacker can send { email: { $ne: null } } and match every document
-const user = await users.findOne(req.query);
+// ❌ { "email": { "$ne": null } } matches any user
+await users.findOne({ where: req.query });
 
-// ❌ attacker can send { $set: { role: 'admin' } } via req.body.update
-await users.updateRaw({ _id: userId }, req.body.update);
+// ❌ { "$set": { "role": "admin" } } makes anyone an admin
+await users.updateRaw({ _id: id }, req.body.update);
 
-// ✅ allow-list keys, build the filter/update as code
-const email = String(req.query.email ?? '');
-const user = await users.findOne({ email });
-
-const patch = { name: req.body.name };
-await users.updateOne({ _id: userId }, patch);
+// ✅ pick the keys and convert the values yourself
+await users.findOne({ where: { email: String(req.query.email) } });
+await users.updateOne({ _id: id }, { name: String(req.body.name) });
 ```
 
-As defense-in-depth for services that must accept less-trusted input, consider disabling
-`$where`-class JavaScript execution on the server:
+As a second barrier, disable server-side JavaScript in `mongod.conf` with
+`security.javascriptEnabled: false`. That blocks `$where`.
 
-```yaml
-# mongod.conf
-security:
-  javascriptEnabled: false
-```
+To report a vulnerability, follow the
+[security policy](https://github.com/johnnyhuirilef/toolkit/blob/main/SECURITY.md).
 
-See [SECURITY.md](../../SECURITY.md) at the repo root for the vulnerability reporting policy.
+## API reference
 
----
+### Functions
 
-## Compatibility
+| Function                             | Returns                         | Purpose                                  |
+| ------------------------------------ | ------------------------------- | ---------------------------------------- |
+| `defineCollection(name, config)`     | `CollectionDef`                 | Describe a collection                    |
+| `createRepository(collection, db)`   | `Repository<typeof Collection>` | Bind a collection to a database          |
+| `index(fields, options?)`            | `IndexDescription`              | Declare an index on one field or several |
+| `uniqueIndex(fields, options?)`      | `IndexDescription`              | The same, with `unique: true`            |
+| `desc(field)`                        | `DirectedIndexField`            | Descending order inside an index         |
+| `syncIndexes(collection, db)`        | `Promise<Result<void>>`         | Create the declared indexes              |
+| `generateIndexMigration(collection)` | `string`                        | Source of a migrate-mongo file           |
+| `ok(value)`, `err(error)`            | `Ok<T>`, `Err<E>`               | Build a `Result`                         |
+| `isOk(result)`, `isErr(result)`      | `boolean`                       | Type guards for a `Result`               |
+| `toDbError(error)`                   | `DbError`                       | Map any thrown value to a `DbError`      |
 
-| Feature          | Supported                                   |
-| ---------------- | ------------------------------------------- |
-| Zod 3            | Yes                                         |
-| Zod 4            | Yes (same `ZodCompat` API surface)          |
-| MongoDB driver 5 | Yes (shim normalizes `ModifyResult.value`)  |
-| MongoDB driver 6 | Yes (direct return from `findOneAndUpdate`) |
-| MongoDB driver 7 | Yes                                         |
-| Node.js          | `>=22.0.0`                                  |
-| ESM              | Yes                                         |
-| CJS              | Yes                                         |
+`config` accepts `schema` (required), `idStrategy` and `indexes`. The exported error classes are
+`ConfigurationError` and `NotFoundError`.
 
----
+### Repository methods
 
-## API Reference
+`Doc` is `$inferSelect`, `data` is `$inferInsert`, and `patch` is a partial of it.
 
-### `defineCollection(config)`
+| Method                                              | Result value                | `options` type            |
+| --------------------------------------------------- | --------------------------- | ------------------------- |
+| `findById(id, options?)`                            | `Doc \| null`               | `FindOptions`             |
+| `findOne({ where, sort?, skip?, options? })`        | `Doc \| null`               | `FindOptions`             |
+| `find({ where?, sort?, limit?, skip?, options? }?)` | `Doc[]`                     | `FindOptions`             |
+| `count(filter?)`                                    | `number`                    |                           |
+| `exists(filter)`                                    | `boolean`                   |                           |
+| `insert(data)`                                      | `Doc`                       |                           |
+| `insertMany(data[])`                                | `Doc[]`                     |                           |
+| `upsertById(id, data)`                              | `Doc`                       |                           |
+| `upsertOne(filter, data)`                           | `Doc`                       |                           |
+| `updateById(id, patch, options?)`                   | `Doc \| null`               | `FindOneAndUpdateOptions` |
+| `updateOne(filter, patch, options?)`                | `Doc \| null`               | `FindOneAndUpdateOptions` |
+| `updateMany(filter, patch, options?)`               | `{ modifiedCount: number }` | `UpdateOptions`           |
+| `updateRaw(filter, update, options?)`               | `{ modifiedCount: number }` | `UpdateOptions`           |
+| `deleteById(id)`                                    | `Doc \| null`               |                           |
+| `deleteOne(filter)`                                 | `Doc \| null`               |                           |
+| `deleteMany(filter)`                                | `{ deletedCount: number }`  |                           |
+| `aggregate(pipeline, outputSchema)`                 | `Infer<Out>[]`              |                           |
 
-Creates an immutable `CollectionDef` descriptor.
-
-| Parameter           | Type         | Default      | Description                                                       |
-| ------------------- | ------------ | ------------ | ----------------------------------------------------------------- |
-| `config.name`       | `string`     | —            | MongoDB collection name                                           |
-| `config.schema`     | `ZodCompat`  | —            | Zod schema for the document body                                  |
-| `config.idStrategy` | `IdStrategy` | `'objectid'` | ID generation or inference strategy                               |
-| `config.id`         | `IdStrategy` | `'objectid'` | **Deprecated** alias for `idStrategy`. Providing both is an error |
-| `config.indexes`    | `IndexDef[]` | `[]`         | Index definitions                                                 |
-
-### `createRepository(collection, db)`
-
-Returns a `Repository<Schema, Id>` bound to the collection definition and database. The `Repository`
-contract is defined in `repository.ts`; the MongoDB implementation lives in `mongo-repository.ts`.
-
-### `Repository<Schema, Id>` methods
-
-| Method                                | Returns                                      |
-| ------------------------------------- | -------------------------------------------- |
-| `findById(id, options?)`              | `Promise<Result<Doc \| null>>`               |
-| `findOne(filter, options?)`           | `Promise<Result<Doc \| null>>`               |
-| `find(filter?, options?)`             | `Promise<Result<Doc[]>>`                     |
-| `query()`                             | `QueryBuilder<Schema, Id>`                   |
-| `count(filter?)`                      | `Promise<Result<number>>`                    |
-| `exists(filter)`                      | `Promise<Result<boolean>>`                   |
-| `insert(data)`                        | `Promise<Result<Doc>>`                       |
-| `insertMany(data)`                    | `Promise<Result<Doc[]>>`                     |
-| `upsertById(id, data)`                | `Promise<Result<Doc>>`                       |
-| `upsertOne(filter, data)`             | `Promise<Result<Doc>>`                       |
-| `updateById(id, patch, options?)`     | `Promise<Result<Doc \| null>>`               |
-| `updateOne(filter, patch, options?)`  | `Promise<Result<Doc \| null>>`               |
-| `updateMany(filter, patch, options?)` | `Promise<Result<{ modifiedCount: number }>>` |
-| `updateRaw(filter, update, options?)` | `Promise<Result<{ modifiedCount: number }>>` |
-| `deleteById(id)`                      | `Promise<Result<Doc \| null>>`               |
-| `deleteOne(filter)`                   | `Promise<Result<Doc \| null>>`               |
-| `deleteMany(filter?)`                 | `Promise<Result<{ deletedCount: number }>>`  |
-| `aggregate(pipeline, outputSchema)`   | `Promise<Result<Infer<Out>[]>>`              |
-| `session(clientSession)`              | `Repository<Schema, Id>`                     |
-
-### `QueryBuilder<Schema, Id>`
-
-Returned by `repo.query()`. Each method returns a new, independent builder — never mutates the
-receiver.
-
-| Method           | Parameter                 | Returns                    |
-| ---------------- | ------------------------- | -------------------------- |
-| `filter(filter)` | `Filter<Doc<Schema, Id>>` | `QueryBuilder<Schema, Id>` |
-| `sort(sort)`     | `Sort` (from `mongodb`)   | `QueryBuilder<Schema, Id>` |
-| `limit(n)`       | `number`                  | `QueryBuilder<Schema, Id>` |
-| `skip(n)`        | `number`                  | `QueryBuilder<Schema, Id>` |
-| `exec()`         | —                         | `Promise<Result<Doc[]>>`   |
-
-`QueryBuilder` is exported as a type-only export from `@wenu/mongo`. `createQueryBuilder` (the
-internal factory) is not exported.
-
-**`options` types by method:**
-
-| Method group                  | `options` type            |
-| ----------------------------- | ------------------------- |
-| `findById`, `findOne`, `find` | `FindOptions<Doc>`        |
-| `updateById`, `updateOne`     | `FindOneAndUpdateOptions` |
-| `updateMany`, `updateRaw`     | `UpdateOptions`           |
-
-All types are imported from `mongodb` — no custom wrappers.
-
-### `index(spec, options?)`
-
-Creates an `IndexDef`. `spec` follows the MongoDB index key format (`{ field: 1 }`, `{ field: -1 }`,
-etc.).
-
-### `syncIndexes(collection, db)`
-
-Syncs all declared indexes to MongoDB. Returns `Promise<Result<void>>`. Idempotent.
-
-### `generateIndexMigration(collection)`
-
-Returns a migrate-mongo compatible JS migration string (`up` / `down`) for the collection's indexes.
-
-### Result helpers
-
-| Export          | Signature                                | Description                        |
-| --------------- | ---------------------------------------- | ---------------------------------- |
-| `ok`            | `<T>(value: T) => Ok<T>`                 | Construct a success result         |
-| `err`           | `<E>(error: E) => Err<E>`                | Construct an error result          |
-| `isOk`          | `<T, E>(r: Result<T, E>) => r is Ok<T>`  | Type guard for success             |
-| `isErr`         | `<T, E>(r: Result<T, E>) => r is Err<E>` | Type guard for error               |
-| `toDbError`     | `(e: unknown) => DbError`                | Map any thrown value to `DbError`  |
-| `NotFoundError` | `class extends Error`                    | Domain error → `kind: 'not-found'` |
-
-### ID Strategies at a glance
-
-| Strategy               | `_id` type      | Auto-generated              |
-| ---------------------- | --------------- | --------------------------- |
-| `'objectid'` (default) | `ObjectId`      | Yes — `new ObjectId()`      |
-| `'uuid'`               | `string`        | Yes — `crypto.randomUUID()` |
-| `'string'`             | `string`        | No — embed `_id` in data    |
-| Any Zod schema         | `Infer<Schema>` | No — embed `_id` in data    |
-
----
+Every method above returns `Promise<Result<value>>`. `session(clientSession)` returns a `Repository`
+directly. The option types come from `mongodb`.
 
 ## Acknowledgements
 
-`@wenu/mongo` is a clean-room reimagination of
-[`ts-valid-mongodb`](https://www.npmjs.com/package/ts-valid-mongodb). The original library proved
-the concept — a lightweight, Zod-validated MongoDB wrapper without Mongoose. `@wenu/mongo` takes
-that foundation further: a no-throw `Result<T>` contract, pluggable ID strategies, Zod 3/4
-compatibility, and a MongoDB driver shim that works across v5, v6, and v7.
+Inspired by [`ts-valid-mongodb`](https://www.npmjs.com/package/ts-valid-mongodb), which showed that
+a small Zod-validated layer over the driver is enough.

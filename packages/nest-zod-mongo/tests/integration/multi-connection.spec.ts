@@ -1,6 +1,6 @@
+import { defineCollection } from '@code-lovers/mongo';
+import type { Repository } from '@code-lovers/mongo';
 import { Test } from '@nestjs/testing';
-import { defineCollection } from '@wenu/mongo';
-import type { Repository } from '@wenu/mongo';
 import { MongoClient } from 'mongodb';
 import type { Db } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -10,8 +10,7 @@ import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { MongoModule } from '../../src/zod-mongo.module';
 import { getConnectionToken, getRepositoryToken } from '../../src/zod-mongo.tokens';
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
   idStrategy: 'objectid',
 });
@@ -89,7 +88,7 @@ describe('Multi-connection isolation (integration)', () => {
       ],
     }).compile();
 
-    const repositoryB = moduleReference.get<Repository<typeof UserCollection.schema, 'objectid'>>(
+    const repositoryB = moduleReference.get<Repository<typeof UserCollection>>(
       getRepositoryToken('users', 'b'),
     );
     const inserted = await repositoryB.insert({ name: 'connection-b-only' });

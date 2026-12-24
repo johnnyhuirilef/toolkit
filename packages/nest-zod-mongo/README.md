@@ -1,757 +1,361 @@
-# @wenu/nest-mongo
+# @code-lovers/nest-mongo
 
-[![npm](https://img.shields.io/npm/v/@wenu/nest-mongo)](https://www.npmjs.com/package/@wenu/nest-mongo)
-[![node](https://img.shields.io/node/v/@wenu/nest-mongo)](https://www.npmjs.com/package/@wenu/nest-mongo)
+[![npm](https://img.shields.io/npm/v/@code-lovers/nest-mongo)](https://www.npmjs.com/package/@code-lovers/nest-mongo)
+[![node](https://img.shields.io/node/v/@code-lovers/nest-mongo)](https://www.npmjs.com/package/@code-lovers/nest-mongo)
+[![license](https://img.shields.io/github/license/johnnyhuirilef/toolkit)](https://github.com/johnnyhuirilef/toolkit/blob/main/LICENSE)
 
-NestJS dynamic module for `@wenu/mongo` — typed MongoDB repository injection with graceful shutdown.
-MongoDB 6/7 compatible. NestJS 10/11 compatible.
+NestJS module for
+[`@code-lovers/mongo`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#readme).
+Declare a collection with Zod and inject its typed repository anywhere.
 
-## Table of Contents
+```typescript
+@Injectable()
+export class UserService {
+  constructor(@InjectRepository(Users) private readonly users: Repository<typeof Users>) {}
 
-- [Features](#features)
+  findByEmail(email: string) {
+    return this.users.findOne({ where: { email } });
+  }
+}
+```
+
+- **Familiar setup.** `forRoot`, `forRootAsync` and `forFeature`, like other NestJS modules.
+- **Several databases.** Each named connection has its own client, options and shutdown.
+- **Transactions.** Return `err` to roll back. Transient failures are retried by the driver.
+- **Ready to operate.** Index creation at startup, graceful shutdown and a Terminus health check.
+
+This page covers the NestJS part. Queries, writes, id strategies and indexes are documented in
+[`@code-lovers/mongo`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#readme).
+
+Coming from `@wenu/nest-mongo`? Read the
+[migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/nest-zod-mongo/MIGRATION.md):
+transactions behave differently.
+
+## Contents
+
 - [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Module Setup](#module-setup)
-  - [forRoot — Static Configuration](#forroot--static-configuration)
-  - [forRootAsync — Factory Configuration](#forrootasync--factory-configuration)
-  - [forFeature — Repository Registration](#forfeature--repository-registration)
-- [Defining Collections](#defining-collections)
-  - [ID Strategies](#id-strategies)
-  - [Index Declarations](#index-declarations)
-- [Injecting Repositories and Connections](#injecting-repositories-and-connections)
-- [Working with Repositories](#working-with-repositories)
-  - [Result Type](#result-type)
-  - [Find](#find)
-  - [query() builder](#query-builder)
-  - [Count and Exists](#count-and-exists)
-  - [Insert](#insert)
-  - [Upsert](#upsert)
-  - [Update](#update)
-  - [Atomic operations — updateRaw](#atomic-operations--updateraw)
-  - [Delete](#delete)
-  - [Aggregation](#aggregation)
-  - [session()](#session)
-- [Named Connections](#named-connections)
-- [Index Synchronization](#index-synchronization)
-- [Graceful Shutdown](#graceful-shutdown)
-- [Health Checks](#health-checks)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Injection](#injection)
+- [Handling errors](#handling-errors)
 - [Transactions](#transactions)
-- [Error Handling](#error-handling)
-- [Migration to 0.6.0](#migration-to-060)
-- [Using this in a hexagonal / clean architecture setup](#using-this-in-a-hexagonal--clean-architecture-setup)
-  - [Testing](#testing)
+- [Several connections](#several-connections)
+- [Indexes at startup](#indexes-at-startup)
+- [Shutdown](#shutdown)
+- [Health checks](#health-checks)
+- [Testing](#testing)
+- [Hexagonal architecture](#hexagonal-architecture)
 - [Security](#security)
-- [API Reference](#api-reference)
-
----
-
-## Features
-
-- **Zero-boilerplate DI** — `@InjectRepository(UserCollection)` wires a fully-typed repository into
-  any NestJS service
-- **forRoot / forRootAsync / forFeature** — familiar NestJS dynamic module pattern
-- **Named connections** — multiple MongoDB connections in the same app, each isolated in its own
-  core module (own options, own shutdown, own `syncIndexes`)
-- **Graceful shutdown** — every registered connection closes on `app.close()`, independently, with
-  configurable timeout and retry
-- **Index sync** — optional `createIndexes()` on module init, driven by the `CollectionDef`
-  declaration
-- **Health checks** — opt-in `MongoHealthModule` for `@nestjs/terminus` integration
-- **Transactions** — opt-in `MongoTransactionModule` for multi-document atomic operations
-- **Zero throws** — every repository method returns `Result<T, DbError>`, never throws
-- **Full type inference** — document shape, `_id` type, and filter types flow from a single
-  `defineCollection()` call
-
----
+- [API reference](#api-reference)
 
 ## Installation
 
 ```bash
-# npm
-npm install @wenu/nest-mongo @wenu/mongo
-
-# pnpm
-pnpm add @wenu/nest-mongo @wenu/mongo
+npm install @code-lovers/nest-mongo @code-lovers/mongo mongodb zod
 ```
 
-### Peer dependencies
+| Requirement        | Supported versions                                    |
+| ------------------ | ----------------------------------------------------- |
+| Node.js            | 22 or later                                           |
+| NestJS             | 10 and 11                                             |
+| `mongodb`          | 6 and 7                                               |
+| `zod`              | 3 and 4                                               |
+| `@nestjs/terminus` | 10 or later, only for [health checks](#health-checks) |
 
-```bash
-npm install @nestjs/common@"^10 || ^11" @nestjs/core@"^10 || ^11" mongodb@">=6.0.0"
-```
+## Quick start
 
-**Requirements:** Node `>=22.0.0`
-
----
-
-## Quick Start
-
-```typescript
-// app.module.ts
-import { Module } from '@nestjs/common';
-import { MongoModule } from '@wenu/nest-mongo';
-import { UserModule } from './user/user.module';
-
-@Module({
-  imports: [
-    MongoModule.forRoot({
-      uri: 'mongodb://localhost:27017',
-      databaseName: 'myapp',
-    }),
-    UserModule,
-  ],
-})
-export class AppModule {}
-```
-
-```typescript
-// user/user.module.ts
-import { Module } from '@nestjs/common';
-import { MongoModule } from '@wenu/nest-mongo';
-import { UserCollection } from './user.collection';
-import { UserService } from './user.service';
-
-@Module({
-  imports: [MongoModule.forFeature([UserCollection])],
-  providers: [UserService],
-})
-export class UserModule {}
-```
+**1. Describe the collection**
 
 ```typescript
 // user/user.collection.ts
+import { defineCollection, uniqueIndex } from '@code-lovers/nest-mongo';
 import * as z from 'zod';
-import { defineCollection } from '@wenu/nest-mongo';
-import { index } from '@wenu/mongo';
 
-export const UserCollection = defineCollection({
-  name: 'users',
+export const Users = defineCollection('users', {
   schema: z.object({
     name: z.string().min(1),
     email: z.string().email(),
     createdAt: z.date(),
   }),
-  indexes: [index({ email: 1 }, { unique: true })],
+  indexes: (f) => [uniqueIndex(f.email)],
 });
 ```
+
+**2. Open the connection once, in the root module**
+
+```typescript
+// app.module.ts
+import { Module } from '@nestjs/common';
+import { MongoModule } from '@code-lovers/nest-mongo';
+import { UserModule } from './user/user.module';
+
+@Module({
+  imports: [
+    MongoModule.forRoot({ uri: 'mongodb://localhost:27017', databaseName: 'myapp' }),
+    UserModule,
+  ],
+})
+export class AppModule {}
+```
+
+**3. Register the collection where you use it**
+
+```typescript
+// user/user.module.ts
+import { Module } from '@nestjs/common';
+import { MongoModule } from '@code-lovers/nest-mongo';
+import { Users } from './user.collection';
+import { UserService } from './user.service';
+
+@Module({
+  imports: [MongoModule.forFeature([Users])],
+  providers: [UserService],
+})
+export class UserModule {}
+```
+
+**4. Inject the repository**
 
 ```typescript
 // user/user.service.ts
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@wenu/nest-mongo';
-import type { Repository } from '@wenu/nest-mongo';
-import { UserCollection } from './user.collection';
-
-type UserRepo = Repository<typeof UserCollection.schema, 'objectid'>;
+import { InjectRepository } from '@code-lovers/nest-mongo';
+import type { Repository } from '@code-lovers/nest-mongo';
+import { Users } from './user.collection';
 
 @Injectable()
 export class UserService {
-  constructor(@InjectRepository(UserCollection) private readonly users: UserRepo) {}
+  constructor(@InjectRepository(Users) private readonly users: Repository<typeof Users>) {}
 
-  async create(name: string, email: string) {
+  create(name: string, email: string) {
     return this.users.insert({ name, email, createdAt: new Date() });
   }
 }
 ```
 
----
+`create` returns a `Result`: check `result.ok` before you read `result.value`. The unique index is
+created when the app starts.
 
-## Module Setup
+## Configuration
 
-### forRoot — Static Configuration
+### Options
 
-Use when connection options are available at module load time.
+| Option                  | Default     | Description                                           |
+| ----------------------- | ----------- | ----------------------------------------------------- |
+| `databaseName`          | Required    | Database to use                                       |
+| `uri`                   |             | Connection string. Give either `uri` or `mongoClient` |
+| `mongoClient`           |             | A `MongoClient` you built yourself                    |
+| `clientOptions`         |             | `MongoClientOptions` for the client. Only with `uri`  |
+| `connectionName`        | `'default'` | Name of the connection. Not empty, and without `/`    |
+| `syncIndexes`           | `true`      | Create the declared indexes at startup                |
+| `autoCloseConnection`   | `true`      | Close the client on shutdown                          |
+| `shutdownTimeoutMs`     | `10_000`    | How long to wait for the client to close              |
+| `shutdownRetryAttempts` | `2`         | Total attempts to close it                            |
+| `forceShutdown`         | `false`     | Passed to `MongoClient.close()`                       |
 
-```typescript
-MongoModule.forRoot({
-  uri: 'mongodb://localhost:27017',
-  databaseName: 'myapp',
-});
-```
+### Asynchronous configuration
 
-#### Options
-
-| Option                  | Type                 | Default     | Description                                                                         |
-| ----------------------- | -------------------- | ----------- | ----------------------------------------------------------------------------------- |
-| `uri`                   | `string`             | —           | MongoDB connection URI (mutually exclusive with `mongoClient`)                      |
-| `mongoClient`           | `MongoClient`        | —           | Pre-built client (mutually exclusive with `uri`)                                    |
-| `databaseName`          | `string`             | —           | Database name                                                                       |
-| `connectionName`        | `string`             | `'default'` | Registration name for this connection (see [Named Connections](#named-connections)) |
-| `syncIndexes`           | `boolean`            | `true`      | Call `createIndexes()` on module init                                               |
-| `autoCloseConnection`   | `boolean`            | `true`      | `false` skips closing the client on shutdown — the caller keeps ownership           |
-| `clientOptions`         | `MongoClientOptions` | —           | Passed to `new MongoClient()` (only with `uri`)                                     |
-| `shutdownTimeoutMs`     | `number`             | `10_000`    | Max ms to wait for `MongoClient.close()`                                            |
-| `shutdownRetryAttempts` | `number`             | `2`         | Retry attempts on close failure                                                     |
-| `forceShutdown`         | `boolean`            | `false`     | Pass `force: true` to `MongoClient.close()`                                         |
-
-Each `forRoot`/`forRootAsync` registration owns and closes its own MongoDB connection independently
-— registering two connections never causes one to overwrite the other's options or shutdown
-bookkeeping. A `connectionName` must be a non-empty string that does not contain `/`; an invalid
-name throws `MongoConfigurationError`.
-
-### forRootAsync — Factory Configuration
-
-Use when options depend on a config service, environment variables, or other async sources.
-`forRootAsync` accepts exactly one of `useFactory`, `useClass`, or `useExisting` — providing none or
-more than one throws `MongoConfigurationError`. None of the three ever returns `connectionName`: the
-registration's own `connectionName` (passed alongside `useFactory` / `useClass` / `useExisting`) is
-always the source of truth for which connection is being configured.
-
-#### useFactory
+Use `forRootAsync` when the options come from another provider:
 
 ```typescript
-import { ConfigService } from '@nestjs/config';
-
 MongoModule.forRootAsync({
   imports: [ConfigModule],
+  inject: [ConfigService],
   useFactory: (config: ConfigService) => ({
     uri: config.getOrThrow<string>('MONGO_URI'),
     databaseName: config.getOrThrow<string>('MONGO_DB'),
   }),
-  inject: [ConfigService],
 });
 ```
 
-`useFactory` is invoked exactly once per registration; its return type is inferred through Nest's
-own `FactoryProvider['useFactory']` typing, so a factory typed against a concrete class (like
-`ConfigService` above) is accepted without a cast.
-
-#### useClass and useExisting — MongoOptionsFactory
-
-Implement `MongoOptionsFactory` when the options-building logic itself needs to be a testable,
-injectable class rather than an inline function. `createMongoOptions` receives the registration's
-own `connectionName`, and — like `useFactory` — is called exactly once per registration.
+To keep that logic in a class, implement `MongoOptionsFactory`:
 
 ```typescript
 import { Injectable } from '@nestjs/common';
-import type { MongoConnectionOptions, MongoOptionsFactory } from '@wenu/nest-mongo';
+import type { MongoConnectionOptions, MongoOptionsFactory } from '@code-lovers/nest-mongo';
 
 @Injectable()
-export class MongoConfigFactory implements MongoOptionsFactory {
+export class MongoConfig implements MongoOptionsFactory {
   constructor(private readonly config: ConfigService) {}
 
   createMongoOptions(connectionName: string): MongoConnectionOptions {
-    return {
-      uri: this.config.getOrThrow<string>(`MONGO_URI_${connectionName.toUpperCase()}`),
-      databaseName: this.config.getOrThrow<string>(`MONGO_DB_${connectionName.toUpperCase()}`),
-    };
+    return { uri: this.config.getOrThrow<string>('MONGO_URI'), databaseName: connectionName };
   }
 }
 ```
 
+Pass it as `useClass` to have the module create it, or as `useExisting` to reuse a provider exported
+by one of the `imports`. Give exactly one of `useFactory`, `useClass` or `useExisting`.
+
+`connectionName` goes next to them, never inside the options they return.
+
+## Injection
+
+| Decorator                                    | Injects                                                       |
+| -------------------------------------------- | ------------------------------------------------------------- |
+| `@InjectRepository(Users, connectionName?)`  | The `Repository<typeof Users>` registered with `forFeature`   |
+| `@InjectConnection(connectionName?)`         | The driver's `Db`, for anything the repository does not cover |
+| `@InjectClientWrapper(connectionName?)`      | `{ client, close }`, when you need the `MongoClient` itself   |
+| `@InjectTransactionService(connectionName?)` | The `MongoTransactionService` of that connection              |
+
+## Handling errors
+
+Repository methods return a `Result` and do not throw. Turn the failure into an HTTP response where
+the request is handled:
+
 ```typescript
-// useClass — MongoModule instantiates and injects MongoConfigFactory itself
-MongoModule.forRootAsync({
-  imports: [ConfigModule],
-  useClass: MongoConfigFactory,
-});
+const result = await this.users.insert({ name, email, createdAt: new Date() });
+if (result.ok) return result.value;
+
+switch (result.error.kind) {
+  case 'duplicate-key':
+    throw new ConflictException('That email is already registered');
+  case 'validation':
+    throw new BadRequestException('Invalid user');
+  default:
+    throw new InternalServerErrorException();
+}
 ```
 
+The `@code-lovers/mongo` documentation lists
+[every `kind`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#results-and-errors).
+
+Two errors are thrown, and both stop the app from starting:
+
+| Error                     | Cause                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `MongoConnectionError`    | The client could not connect                                                     |
+| `MongoConfigurationError` | The options are invalid. The message names the connection and says how to fix it |
+
+## Transactions
+
+> [!NOTE]
+>
+> Transactions need a replica set or a sharded cluster. A standalone server rejects them.
+
+Import `MongoTransactionModule` in the feature module:
+
 ```typescript
-// useExisting — reuse a provider already registered (and injectable) elsewhere
-MongoModule.forRootAsync({
-  imports: [ConfigModule], // must export/provide MongoConfigFactory
-  useExisting: MongoConfigFactory,
-});
+@Module({
+  imports: [MongoModule.forFeature([Accounts, Ledger]), MongoTransactionModule.forFeature()],
+  providers: [TransferService],
+})
+export class TransferModule {}
 ```
 
-### forFeature — Repository Registration
-
-Register one or more collections in a feature module. Optionally scope to a named connection.
+Then run the work through `MongoTransactionService`:
 
 ```typescript
-// Default connection
-MongoModule.forFeature([UserCollection, PostCollection]);
-
-// Named connection
-MongoModule.forFeature([OrderCollection], 'analytics');
-```
-
-Each collection gets a repository provider keyed by
-`getRepositoryToken(collection.name, connectionName)`, injectable via `@InjectRepository`.
-
----
-
-## Defining Collections
-
-`defineCollection()` is the single source of truth for a collection's shape, ID strategy, and
-indexes. Import it directly from `@wenu/nest-mongo`; index helpers such as `index()` come from
-`@wenu/mongo`, an existing peer dependency.
-
-```typescript
-import * as z from 'zod';
-import { defineCollection } from '@wenu/nest-mongo';
-import { index } from '@wenu/mongo';
-
-export const ProductCollection = defineCollection({
-  name: 'products',
-  schema: z.object({
-    sku: z.string(),
-    name: z.string(),
-    price: z.number().positive(),
-    tags: z.array(z.string()).default([]),
-  }),
-  idStrategy: 'uuid',
-  indexes: [index({ sku: 1 }, { unique: true }), index({ tags: 1 })],
-});
-```
-
-The `Doc<Schema, Id>` type resolves to the schema output merged with the inferred `_id` type:
-
-```typescript
-import type { Doc } from '@wenu/nest-mongo';
-
-type Product = Doc<typeof ProductCollection.schema, typeof ProductCollection.id>;
-// { _id: string; sku: string; name: string; price: number; tags: string[] }
-```
-
-### ID Strategies
-
-Set `idStrategy` in `defineCollection()`. The `_id` type on every document is inferred
-automatically. `id` is still accepted as a deprecated alias for `idStrategy` — do not pass both in
-the same call.
-
-| Strategy               | `_id` type      | Auto-generated              |
-| ---------------------- | --------------- | --------------------------- |
-| `'objectid'` (default) | `ObjectId`      | Yes — `new ObjectId()`      |
-| `'uuid'`               | `string`        | Yes — `crypto.randomUUID()` |
-| `'string'`             | `string`        | No — embed `_id` in data    |
-| Any Zod schema         | `Infer<Schema>` | No — embed `_id` in data    |
-
-```typescript
-// objectid (default) — _id is ObjectId, never in input
-const PostCollection = defineCollection({
-  name: 'posts',
-  schema: z.object({ title: z.string(), body: z.string() }),
-});
-
-// uuid — _id is string (UUID v4), never in input
-const SessionCollection = defineCollection({
-  name: 'sessions',
-  schema: z.object({ userId: z.string(), expiresAt: z.date() }),
-  idStrategy: 'uuid',
-});
-
-// string — caller supplies _id; include it in the schema.
-// idStrategy: 'string' means "declare _id directly in your schema" — an
-// unrelated `id` domain field is fine to have but is never touched by the library.
-const CountryCollection = defineCollection({
-  name: 'countries',
-  schema: z.object({ _id: z.string(), name: z.string() }),
-  idStrategy: 'string',
-});
-
-// Custom Zod schema — branded type
-const OrderId = z.string().brand<'OrderId'>();
-const OrderCollection = defineCollection({
-  name: 'orders',
-  schema: z.object({ _id: OrderId, total: z.number() }),
-  idStrategy: OrderId,
-});
-```
-
-### Index Declarations
-
-```typescript
-import { defineCollection } from '@wenu/nest-mongo';
-import { index } from '@wenu/mongo';
-
-const ArticleCollection = defineCollection({
-  name: 'articles',
-  schema: z.object({
-    slug: z.string(),
-    authorId: z.string(),
-    publishedAt: z.date().optional(),
-    tags: z.array(z.string()).default([]),
-  }),
-  indexes: [
-    index({ slug: 1 }, { unique: true }),
-    index({ authorId: 1, publishedAt: -1 }),
-    index({ tags: 1 }),
-  ],
-});
-```
-
----
-
-## Injecting Repositories and Connections
-
-### @InjectRepository
-
-Inject a typed repository for a collection. Accepts a `CollectionDef` or a plain string name.
-
-```typescript
-// With CollectionDef (recommended — type-safe)
-@InjectRepository(UserCollection) private readonly users: UserRepo
-
-// With plain string
-@InjectRepository('users') private readonly users: UserRepo
-
-// Named connection
-@InjectRepository(OrderCollection, 'analytics') private readonly orders: OrderRepo
-```
-
-### @InjectConnection
-
-Inject the raw `Db` handle for direct driver access.
-
-```typescript
-import { InjectConnection } from '@wenu/nest-mongo';
-import type { Db } from 'mongodb';
+import { Injectable } from '@nestjs/common';
+import { err, InjectRepository, MongoTransactionService } from '@code-lovers/nest-mongo';
+import type { Repository } from '@code-lovers/nest-mongo';
+import type { ObjectId } from 'mongodb';
+import { Accounts } from './account.collection';
+import { Ledger } from './ledger.collection';
 
 @Injectable()
-export class AdminService {
-  constructor(@InjectConnection() private readonly db: Db) {}
+export class TransferService {
+  constructor(
+    @InjectRepository(Accounts) private readonly accounts: Repository<typeof Accounts>,
+    @InjectRepository(Ledger) private readonly ledger: Repository<typeof Ledger>,
+    private readonly transactions: MongoTransactionService,
+  ) {}
 
-  async stats() {
-    return this.db.stats();
-  }
-}
+  transfer(fromId: ObjectId, toId: ObjectId, amount: number) {
+    return this.transactions.run(async (session) => {
+      const accounts = this.accounts.session(session);
 
-// Named connection
-@InjectConnection('analytics') private readonly analyticsDb: Db
-```
+      const debit = await accounts.updateRaw(
+        { _id: fromId, balance: { $gte: amount } },
+        { $inc: { balance: -amount } },
+      );
+      if (!debit.ok) return debit;
+      if (debit.value.modifiedCount === 0) return err('insufficient-funds' as const);
 
----
+      const credit = await accounts.updateRaw({ _id: toId }, { $inc: { balance: amount } });
+      if (!credit.ok) return credit;
+      if (credit.value.modifiedCount === 0) return err('unknown-account' as const);
 
-## Working with Repositories
-
-All repository methods return `Promise<Result<T, DbError>>` — they never throw. The injected
-repository type is `Repository<Schema, Id>`.
-
-### Result Type
-
-```typescript
-type Ok<T> = { readonly ok: true; readonly value: T };
-type Err<E> = { readonly ok: false; readonly error: E };
-type Result<T, E = DbError> = Ok<T> | Err<E>;
-```
-
-Use the `ok` discriminant or the `isOk` / `isErr` helpers:
-
-```typescript
-import { isOk, isErr } from '@wenu/nest-mongo';
-
-const result = await this.users.findById(id);
-
-if (result.ok) {
-  console.log(result.value); // Doc | null
-}
-
-if (isErr(result)) {
-  console.error(result.error.kind, result.error.message);
-}
-```
-
-### Find
-
-```typescript
-// By ID
-const byId = await this.users.findById(someObjectId);
-
-// By filter — returns first match or null
-const byEmail = await this.users.findOne({ email: 'alice@example.com' });
-
-// All matching documents
-const all = await this.users.find({ name: /alice/i });
-
-// All documents
-const everyone = await this.users.find();
-
-// With FindOptions (sort, limit, projection, etc.)
-const latest = await this.users.find({}, { sort: { createdAt: -1 }, limit: 10 });
-```
-
-### query() builder
-
-`query()` returns a chainable, immutable `QueryBuilder` for complex reads:
-
-```typescript
-// Equivalent to find() with options
-const result = await this.users
-  .query()
-  .filter({ status: 'active' })
-  .sort({ createdAt: -1 })
-  .limit(10)
-  .skip(20)
-  .exec();
-
-if (result.ok) {
-  for (const user of result.value) {
-    console.log(user.name);
+      return this.ledger.session(session).insert({ fromId, toId, amount, createdAt: new Date() });
+    });
   }
 }
 ```
 
-Each chain call returns a new, independent builder — the original is never mutated:
+| The callback        | The transaction | `run` returns                                    |
+| ------------------- | --------------- | ------------------------------------------------ |
+| Returns `ok(value)` | Commits         | That `ok`, or `err(DbError)` if the commit fails |
+| Returns `err(...)`  | Rolls back      | That same `err`                                  |
+| Throws              | Rolls back      | `err(DbError)`                                   |
 
-```typescript
-const base = this.users.query().filter({ status: 'active' });
-const page1 = base.limit(10).skip(0);
-const page2 = base.limit(10).skip(10); // independent from page1
-```
+Three rules keep it correct:
 
-### Count and Exists
+- **Use `.session(session)`** on every repository. Without it, the operation runs outside the
+  transaction.
+- **Check every result and return the failure.** `run` cannot see a failed operation you ignore.
+  Return driver errors unchanged (`return debit`), or set them as the `cause` of your own error, so
+  the driver can retry transient failures.
+- **Keep other side effects outside.** A retry runs the callback again, and with it any email or
+  HTTP call.
 
-```typescript
-const total = await this.users.count();
-if (total.ok) console.log(total.value); // number
+## Several connections
 
-const admins = await this.users.count({ role: 'admin' });
-
-// cheaper than count — uses limit: 1 internally
-const hasAdmin = await this.users.exists({ role: 'admin' });
-if (hasAdmin.ok) console.log(hasAdmin.value); // boolean
-```
-
-### Insert
-
-```typescript
-// Single document — validated before insert
-const inserted = await this.users.insert({
-  name: 'Bob',
-  email: 'bob@example.com',
-  createdAt: new Date(),
-});
-
-// Multiple — validates all first; any failure aborts before any DB write
-const many = await this.users.insertMany([
-  { name: 'Carol', email: 'carol@example.com', createdAt: new Date() },
-  { name: 'Dave', email: 'dave@example.com', createdAt: new Date() },
-]);
-```
-
-### Upsert
-
-`upsertById` uses the caller-supplied `id` as `_id` on the insert path. `upsertOne` matches by
-filter — generates a new `_id` on insert, preserves the existing one on replace.
-
-```typescript
-// Insert or replace by explicit ID
-const result = await this.products.upsertById('sku-123', {
-  sku: 'sku-123',
-  name: 'Widget',
-  price: 9.99,
-  tags: [],
-});
-
-// Insert or replace by filter
-const bySlug = await this.products.upsertOne(
-  { sku: 'sku-456' },
-  { sku: 'sku-456', name: 'Gadget', price: 19.99, tags: ['new'] },
-);
-```
-
-### Update
-
-```typescript
-// By ID — returns updated document or null
-const updated = await this.users.updateById(someObjectId, { name: 'Alice Smith' });
-
-// By filter — returns updated document or null
-const updatedOne = await this.users.updateOne(
-  { email: 'alice@example.com' },
-  { name: 'Alice Smith' },
-);
-
-// Bulk — returns { modifiedCount }
-const bulk = await this.users.updateMany(
-  { createdAt: { $lt: new Date('2024-01-01') } },
-  { name: 'archived' },
-);
-if (bulk.ok) console.log(`Updated ${bulk.value.modifiedCount} documents`);
-```
-
-All update methods accept an optional `options` forwarded to the driver:
-
-```typescript
-// FindOneAndUpdateOptions on updateById / updateOne
-await this.users.updateById(id, { name: 'Alice' }, { comment: 'profile-update' });
-
-// UpdateOptions on updateMany
-await this.users.updateMany(
-  { role: 'guest' },
-  { role: 'user' },
-  { writeConcern: { w: 'majority' } },
-);
-```
-
-### Atomic operations — `updateRaw`
-
-For MongoDB operators (`$inc`, `$push`, `$pull`, `$unset`, etc.) that can't be expressed as a
-validated partial update, use `updateRaw`. It passes the `UpdateFilter` directly to the driver
-without `$set` wrapping or schema validation:
-
-```typescript
-// Increment a counter
-await this.users.updateRaw({ _id: id }, { $inc: { loginCount: 1 } });
-
-// Push to an array
-await this.users.updateRaw({ _id: id }, { $push: { tags: 'premium' } });
-
-// Pull from an array
-await this.users.updateRaw({ _id: id }, { $pull: { tags: 'trial' } });
-
-// With options — returns { modifiedCount }
-const result = await this.users.updateRaw(
-  { status: 'inactive' },
-  { $set: { archivedAt: new Date() } },
-  { writeConcern: { w: 'majority' } },
-);
-if (result.ok) console.log(`Archived ${result.value.modifiedCount} users`);
-```
-
-> `updateRaw` matches all documents (equivalent to `updateMany` in scope). Use it only when atomic
-> operators are required — prefer `updateById`, `updateOne`, or `updateMany` for validated patches.
->
-> `updateRaw` does not validate the `update` argument — see [Security](#security) before passing it
-> anything derived from user input.
-
-### Delete
-
-```typescript
-// By ID — returns deleted document or null
-const deleted = await this.users.deleteById(someObjectId);
-
-// By filter — returns deleted document or null
-const deletedOne = await this.users.deleteOne({ email: 'bob@example.com' });
-
-// Bulk — returns { deletedCount }
-const bulk = await this.users.deleteMany({ createdAt: { $lt: cutoff } });
-if (bulk.ok) console.log(`Deleted ${bulk.value.deletedCount} documents`);
-```
-
-### Aggregation
-
-Pass the pipeline and an output schema. Results are parsed through the schema and returned as
-`Result<Infer<Out>[]>`. The output schema does not need to match the collection schema.
-
-```typescript
-import * as z from 'zod';
-
-const SummarySchema = z.object({
-  authorId: z.string(),
-  articleCount: z.number(),
-});
-
-const result = await this.articles.aggregate(
-  [
-    { $match: { publishedAt: { $exists: true } } },
-    { $group: { _id: '$authorId', articleCount: { $sum: 1 } } },
-    { $project: { authorId: '$_id', articleCount: 1, _id: 0 } },
-  ],
-  SummarySchema,
-);
-
-if (result.ok) {
-  for (const summary of result.value) {
-    console.log(summary.authorId, summary.articleCount);
-  }
-}
-```
-
-### session()
-
-`repo.session(clientSession)` returns a new repository view that threads the `ClientSession` into
-every driver call. The base repository is unaffected. Use it inside a `withTransaction` callback
-(see [Transactions](#transactions)).
-
-```typescript
-await session.withTransaction(async () => {
-  await this.accounts.session(session).updateRaw({ _id: fromId }, { $inc: { balance: -amount } });
-  await this.accounts.session(session).updateRaw({ _id: toId }, { $inc: { balance: amount } });
-});
-```
-
-Calling `repo.session(s1).session(s2)` binds `s2`, discarding `s1`. Immutable — never mutates the
-original repository.
-
----
-
-## Named Connections
-
-Register multiple `forRoot` calls with distinct `connectionName` values. Each registration imports
-its own global `MongoCoreModule` internally, so every connection owns and closes its own
-`MongoClient`, `Db`, and shutdown lifecycle independently — one connection's failure to close never
-blocks another's, and one registration's `syncIndexes`/`autoCloseConnection` never leaks into
-another's. `connectionName` defaults to `DEFAULT_CONNECTION_NAME` (`'default'`) and must be a
-non-empty string without `/`.
+Give each registration a `connectionName`, and pass the same name wherever you use it:
 
 ```typescript
 @Module({
   imports: [
+    MongoModule.forRoot({ uri: primaryUri, databaseName: 'app' }),
     MongoModule.forRoot({
-      uri: process.env.PRIMARY_MONGO_URI,
-      databaseName: 'app',
-      connectionName: 'primary',
-    }),
-    MongoModule.forRoot({
-      uri: process.env.ANALYTICS_MONGO_URI,
+      uri: analyticsUri,
       databaseName: 'analytics',
       connectionName: 'analytics',
     }),
-    UserModule,
-    ReportingModule,
+    MongoModule.forFeature([Users]),
+    MongoModule.forFeature([Events], 'analytics'),
   ],
 })
 export class AppModule {}
 ```
 
 ```typescript
-// user.module.ts
-MongoModule.forFeature([UserCollection], 'primary');
-
-// reporting.module.ts
-MongoModule.forFeature([EventCollection], 'analytics');
+constructor(
+  @InjectRepository(Users) private readonly users: Repository<typeof Users>,
+  @InjectRepository(Events, 'analytics') private readonly events: Repository<typeof Events>,
+) {}
 ```
 
----
-
-## Index Synchronization
-
-When `syncIndexes: true` (default), the module calls `createIndexes()` for every collection
-registered via `forFeature`. MongoDB skips indexes that already exist — safe to run on every
-startup.
-
-Indexes are declared in `defineCollection()` using the `index()` helper:
+For transactions, import `MongoTransactionModule.forFeature({ connectionName: 'analytics' })` and
+inject its service by the same name:
 
 ```typescript
-import { defineCollection } from '@wenu/nest-mongo';
-import { index } from '@wenu/mongo';
-
-const UserCollection = defineCollection({
-  name: 'users',
-  schema: z.object({ email: z.string(), name: z.string() }),
-  indexes: [index({ email: 1 }, { unique: true })],
-});
+constructor(
+  @InjectTransactionService('analytics') private readonly transactions: MongoTransactionService,
+) {}
 ```
 
-To disable: `MongoModule.forRoot({ ..., syncIndexes: false })`.
+> [!WARNING]
+>
+> **With several connections in one module, always use `@InjectTransactionService`.** Injecting
+> `MongoTransactionService` by its class gives you the first connection the module imports.
 
-You can also sync or generate a migrate-mongo migration manually:
+## Indexes at startup
 
-```typescript
-import { syncIndexes, generateIndexMigration } from '@wenu/mongo';
+`forFeature` creates the indexes that each collection declares. Existing indexes are left alone, and
+indexes you remove from the definition are not dropped.
 
-// Sync manually (e.g. in a CLI script)
-const result = await syncIndexes(UserCollection, db);
-if (!result.ok) console.error('Index sync failed:', result.error.message);
+> [!WARNING]
+>
+> If it fails, the app **still starts** and logs a warning: `Index sync failed for "users"`. Watch
+> for it, because a unique constraint may be missing.
 
-// Generate a migrate-mongo migration file
-const migration = generateIndexMigration(UserCollection);
-fs.writeFileSync('migrations/20240101-users-indexes.js', migration);
-```
+To manage indexes with migrations, set `syncIndexes: false` and use
+[`generateIndexMigration`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#indexes).
 
----
+## Shutdown
 
-## Graceful Shutdown
-
-Every registered connection closes its own `MongoClient` on `app.close()`, independently, with
-timeout and retry protection. Each connection implements `OnApplicationShutdown` on its own
-per-registration core module, so one connection's close failure is logged and does not block another
-connection's shutdown.
-
-Enable shutdown hooks in your bootstrap:
+Each connection closes by itself on `app.close()`, with a timeout and retries. A failure in one is
+logged and does not block the others. To close them on `SIGTERM` too, enable the hooks:
 
 ```typescript
 const app = await NestFactory.create(AppModule);
@@ -759,671 +363,116 @@ app.enableShutdownHooks();
 await app.listen(3000);
 ```
 
-Configure shutdown behavior via `forRoot` options:
+If you pass a `mongoClient` that other code also uses, set `autoCloseConnection: false` to keep it
+open. When several registrations share a client, set it in all of them: one that keeps the default
+closes the client for everyone.
+
+## Health checks
+
+Install `@nestjs/terminus` and import from the `/health` entry point:
 
 ```typescript
-MongoModule.forRoot({
-  uri: '...',
-  databaseName: 'myapp',
-  shutdownTimeoutMs: 5_000,
-  shutdownRetryAttempts: 3,
-  forceShutdown: false,
-});
-```
-
-### Opting out with `autoCloseConnection`
-
-Set `autoCloseConnection: false` when the caller — not this module — owns the `MongoClient`'s
-lifecycle (for example, a client shared with other parts of the application). The client is never
-closed on shutdown and stays usable after `app.close()`.
-
-```typescript
-MongoModule.forRoot({
-  mongoClient: sharedClient,
-  databaseName: 'myapp',
-  autoCloseConnection: false,
-});
-```
-
-### Sharing one `MongoClient` across registrations
-
-When the same `mongoClient` instance backs two or more registrations, each registration still runs
-its own shutdown hook and calls `close()` on it. `MongoClient.close()` is idempotent on the
-installed driver (mongodb `>=6.0.0`), so the underlying connection is physically closed exactly
-once, and every later call is a no-op that reports success — no extra bookkeeping is needed. If any
-registration sharing that client sets `autoCloseConnection: true` (the default), the client is
-closed once shutdown completes, even if another registration sharing it set `false`.
-
----
-
-## Health Checks
-
-`MongoHealthModule` provides an opt-in `MongoHealthIndicator` that integrates with
-`@nestjs/terminus`. Requires `@nestjs/terminus >=10.0.0` as a peer dependency.
-
-```bash
-npm install @nestjs/terminus
-```
-
-```typescript
-// health/health.module.ts
-import { Module } from '@nestjs/common';
-import { TerminusModule } from '@nestjs/terminus';
-import { MongoHealthModule } from '@wenu/nest-mongo';
-
-@Module({
-  imports: [TerminusModule, MongoHealthModule],
-})
-export class HealthModule {}
-```
-
-```typescript
-// health/health.controller.ts
-import { Controller, Get } from '@nestjs/common';
-import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
-import { InjectConnection, MongoHealthIndicator } from '@wenu/nest-mongo';
+import { Controller, Get, Module } from '@nestjs/common';
+import { HealthCheck, HealthCheckService, TerminusModule } from '@nestjs/terminus';
+import { InjectConnection } from '@code-lovers/nest-mongo';
+import { MongoHealthIndicator, MongoHealthModule } from '@code-lovers/nest-mongo/health';
 import type { Db } from 'mongodb';
 
 @Controller('health')
 export class HealthController {
   constructor(
     private readonly health: HealthCheckService,
-    private readonly mongoHealth: MongoHealthIndicator,
+    private readonly mongo: MongoHealthIndicator,
     @InjectConnection() private readonly db: Db,
   ) {}
 
   @Get()
   @HealthCheck()
   check() {
-    return this.health.check([() => this.mongoHealth.isHealthy('mongodb', this.db)]);
+    return this.health.check([() => this.mongo.isHealthy('mongodb', this.db)]);
   }
 }
-```
-
-The indicator calls `db.command({ ping: 1 })` and returns `{ status: 'up' }` on success or
-`{ status: 'down', kind, message }` on failure — `kind` is the `DbErrorKind` discriminant
-(`'connection'`, `'unknown'`, ...) and `message` is a static string. Raw driver error detail is
-written to the server-side logger, never to the health response.
-
----
-
-## Transactions
-
-`MongoTransactionModule` provides `MongoTransactionService` for executing multi-document operations
-within a MongoDB transaction. This is an opt-in module — it is NOT registered automatically by
-`MongoModule.forRoot()`.
-
-> **Requirement**: transactions require a MongoDB replica set (or sharded cluster). They will not
-> work against a standalone `mongod` instance.
-
-### Module Registration
-
-```typescript
-// transfer.module.ts
-import { Module } from '@nestjs/common';
-import { MongoModule, MongoTransactionModule } from '@wenu/nest-mongo';
-import { AccountCollection } from './account.collection';
-import { LedgerCollection } from './ledger.collection';
-import { TransferService } from './transfer.service';
 
 @Module({
-  imports: [
-    MongoModule.forFeature([AccountCollection, LedgerCollection]),
-    MongoTransactionModule.forFeature(), // default connection
-  ],
-  providers: [TransferService],
+  imports: [TerminusModule, MongoHealthModule],
+  controllers: [HealthController],
 })
-export class TransferModule {}
-
-// Named connection
-MongoTransactionModule.forFeature({ connectionName: 'primary' });
+export class HealthModule {}
 ```
 
-### Using `MongoTransactionService`
+It pings the database. When that fails, the response contains only the error `kind` and a fixed
+message. The driver's message goes to the server log.
 
-Inject `MongoTransactionService` and call `run(fn)`. The callback receives a `ClientSession` already
-enlisted in the transaction. Returns `Result<T>` — never throws.
+## Testing
 
-```typescript
-// transfer.service.ts
-import { Injectable } from '@nestjs/common';
-import { InjectRepository, MongoTransactionService } from '@wenu/nest-mongo';
-import type { Repository } from '@wenu/nest-mongo';
-import type { ClientSession } from 'mongodb';
-import { AccountCollection } from './account.collection';
-import { LedgerCollection } from './ledger.collection';
-
-type AccountRepo = Repository<typeof AccountCollection.schema, 'objectid'>;
-type LedgerRepo = Repository<typeof LedgerCollection.schema, 'objectid'>;
-
-@Injectable()
-export class TransferService {
-  constructor(
-    @InjectRepository(AccountCollection) private readonly accounts: AccountRepo,
-    @InjectRepository(LedgerCollection) private readonly ledger: LedgerRepo,
-    private readonly transactions: MongoTransactionService,
-  ) {}
-
-  async transfer(fromId: string, toId: string, amount: number) {
-    return this.transactions.run(async (session: ClientSession) => {
-      await this.accounts
-        .session(session)
-        .updateRaw({ _id: fromId }, { $inc: { balance: -amount } });
-      await this.accounts.session(session).updateRaw({ _id: toId }, { $inc: { balance: amount } });
-      await this.ledger.session(session).insert({ fromId, toId, amount, createdAt: new Date() });
-    });
-  }
-}
-```
-
-If the callback throws, `run` catches the error and returns `{ ok: false, error: DbError }`. On
-success: `{ ok: true, value: T }`.
-
----
-
-## Error Handling
-
-`DbError` carries a discriminated `kind` field — branch on error type without inspecting strings:
+Replace a repository through its token. No database is needed:
 
 ```typescript
-import type { DbError } from '@wenu/nest-mongo';
-
-type DbErrorKind =
-  | 'validation' // Zod parse failed — no DB call was made
-  | 'duplicate-key' // MongoDB error code 11000 (unique index violation)
-  | 'not-found' // upsert returned null after write
-  | 'connection' // reserved for future use
-  | 'unknown'; // any other driver error
-```
-
-```typescript
-const result = await this.products.insert({ sku: 'existing-sku', name: 'X', price: 10, tags: [] });
-
-if (!result.ok) {
-  switch (result.error.kind) {
-    case 'duplicate-key':
-      throw new ConflictException('SKU already exists');
-    case 'validation':
-      throw new BadRequestException(result.error.message);
-    default:
-      throw new InternalServerErrorException(result.error.message);
-  }
-}
-```
-
-Convert any caught value to a `DbError` with `toDbError`:
-
-```typescript
-import { NotFoundError } from '@wenu/nest-mongo';
-import { toDbError } from '@wenu/mongo';
-
-try {
-  // ...
-} catch (error) {
-  if (error instanceof NotFoundError) {
-    // kind: 'not-found'
-  }
-  const dbError = toDbError(error);
-}
-```
-
-Module-level errors thrown during bootstrap. Every `MongoConfigurationError` message names the
-connection and the remedy:
-
-| Error                     | When thrown                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------- |
-| `MongoConnectionError`    | `MongoClient.connect()` fails during module init                             |
-| `MongoConfigurationError` | Neither `uri` nor `mongoClient` provided                                     |
-| `MongoConfigurationError` | Both `uri` and `mongoClient` provided                                        |
-| `MongoConfigurationError` | An options factory/`createMongoOptions` result is not a valid options object |
-| `MongoConfigurationError` | `forRootAsync` given none of `useFactory`/`useClass`/`useExisting`           |
-| `MongoConfigurationError` | `forRootAsync` given more than one of `useFactory`/`useClass`/`useExisting`  |
-| `MongoConfigurationError` | `connectionName` is empty or contains `/`                                    |
-
-```typescript
-import { MongoConnectionError } from '@wenu/nest-mongo';
-
-try {
-  await app.init();
-} catch (error) {
-  if (error instanceof MongoConnectionError) {
-    console.error('Could not connect to MongoDB:', error.message);
-  }
-}
-```
-
----
-
-## Migration to 0.6.0
-
-0.6.0 makes multi-connection registration correct by construction: every `forRoot`/`forRootAsync`
-registration now owns and closes its own connection independently. This is a breaking release (the
-package stays on `0.x`; see [Error Handling](#error-handling) for the full diagnostic-error
-surface).
-
-| Change                                  | Before                                                                                                            | After                                                                                                                             | What to do                                                                                                                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connectionName` type                   | `string \| symbol`                                                                                                | `string`                                                                                                                          | Replace any symbol connection names with strings.                                                                                                                           |
-| Default connection constant             | `DEFAULT_CONNECTION` (symbol)                                                                                     | `DEFAULT_CONNECTION_NAME` (`'default'`, a string)                                                                                 | Import `DEFAULT_CONNECTION_NAME` instead; `DEFAULT_CONNECTION` is no longer exported.                                                                                       |
-| Token string values                     | Ad hoc per-helper formats (e.g. `getConnectionToken(name)` returned the raw `name`)                               | One rule for all helpers: `@wenu/nest-mongo/{kind}/{name}[/{collection}]`                                                         | Always resolve tokens via `getConnectionToken`/`getClientWrapperToken`/`getRepositoryToken` or the `@Inject*` decorators — never a literal string or a cached token value.  |
-| `MongoModule` scope                     | `MongoModule` itself was `@Global()`                                                                              | `MongoModule` is a plain (non-global) facade; each registration imports its own `@Global()` core module internally                | No action if you only use decorators/`forFeature`. Code that referenced `MongoModule`'s own providers directly must resolve the exported per-connection tokens instead.     |
-| Shutdown scope                          | One shared shutdown path; a second registration could silently take over the first one's bookkeeping              | Every registered connection closes independently on `app.close()`                                                                 | If a `mongoClient` you pass in must stay open after shutdown, set `autoCloseConnection: false` on that registration.                                                        |
-| `forRootAsync` factory invocation count | `useFactory` / `createMongoOptions` could run twice for one registration                                          | Runs exactly once per registration                                                                                                | No action — side-effecting factories now behave correctly.                                                                                                                  |
-| `forRootAsync` options mechanism        | Only `useFactory` was supported                                                                                   | Exactly one of `useFactory`, `useClass`, or `useExisting` is required; the resolved options object never carries `connectionName` | Pass `connectionName` on the `forRootAsync(...)` call itself, not inside the factory's/`createMongoOptions`'s return value.                                                 |
-| `mongodb` peer dependency               | `>=5.0.0`                                                                                                         | `>=6.0.0`                                                                                                                         | Upgrade the `mongodb` driver to `6.x` or later before upgrading `@wenu/nest-mongo`.                                                                                         |
-| Connection name validation              | Any string (including empty or containing `/`) was accepted                                                       | An empty string or a name containing `/` throws `MongoConfigurationError`                                                         | Use a non-empty connection name without `/` everywhere a connection name is passed (`forRoot`, `forRootAsync`, `forFeature`, the `@Inject*` decorators, the token helpers). |
-| Connection options validation           | An empty `databaseName`, or a `mongoClient` that is not an instance of `MongoClient`, silently reached the driver | Both throw `MongoConfigurationError` before a connection is attempted                                                             | Pass a non-empty `databaseName`, and pass a `MongoClient` instance built from the same `mongodb` package your app depends on.                                               |
-
----
-
-## API Reference
-
-### MongoModule
-
-| Method                           | Returns         | Description                                       |
-| -------------------------------- | --------------- | ------------------------------------------------- |
-| `forRoot(options)`               | `DynamicModule` | Static connection setup                           |
-| `forRootAsync(asyncOptions)`     | `DynamicModule` | Factory-based connection setup                    |
-| `forFeature(collections, name?)` | `DynamicModule` | Register repository providers in a feature module |
-
-### Repository\<Schema, Id\> methods
-
-| Method                                | Returns                                      |
-| ------------------------------------- | -------------------------------------------- |
-| `findById(id, options?)`              | `Promise<Result<Doc \| null>>`               |
-| `findOne(filter, options?)`           | `Promise<Result<Doc \| null>>`               |
-| `find(filter?, options?)`             | `Promise<Result<Doc[]>>`                     |
-| `query()`                             | `QueryBuilder<Schema, Id>`                   |
-| `count(filter?)`                      | `Promise<Result<number>>`                    |
-| `exists(filter)`                      | `Promise<Result<boolean>>`                   |
-| `insert(data)`                        | `Promise<Result<Doc>>`                       |
-| `insertMany(data)`                    | `Promise<Result<Doc[]>>`                     |
-| `upsertById(id, data)`                | `Promise<Result<Doc>>`                       |
-| `upsertOne(filter, data)`             | `Promise<Result<Doc>>`                       |
-| `updateById(id, patch, options?)`     | `Promise<Result<Doc \| null>>`               |
-| `updateOne(filter, patch, options?)`  | `Promise<Result<Doc \| null>>`               |
-| `updateMany(filter, patch, options?)` | `Promise<Result<{ modifiedCount: number }>>` |
-| `updateRaw(filter, update, options?)` | `Promise<Result<{ modifiedCount: number }>>` |
-| `deleteById(id)`                      | `Promise<Result<Doc \| null>>`               |
-| `deleteOne(filter)`                   | `Promise<Result<Doc \| null>>`               |
-| `deleteMany(filter?)`                 | `Promise<Result<{ deletedCount: number }>>`  |
-| `aggregate(pipeline, outputSchema)`   | `Promise<Result<Infer<Out>[]>>`              |
-| `session(clientSession)`              | `Repository<Schema, Id>`                     |
-
-**`options` types by method:**
-
-| Method group                  | `options` type            |
-| ----------------------------- | ------------------------- |
-| `findById`, `findOne`, `find` | `FindOptions<Doc>`        |
-| `updateById`, `updateOne`     | `FindOneAndUpdateOptions` |
-| `updateMany`, `updateRaw`     | `UpdateOptions`           |
-
-All types imported from `mongodb` — no custom wrappers.
-
-### QueryBuilder\<Schema, Id\>
-
-Returned by `repo.query()`. Each method returns a new, independent builder.
-
-| Method           | Parameter                 | Returns                    |
-| ---------------- | ------------------------- | -------------------------- |
-| `filter(filter)` | `Filter<Doc<Schema, Id>>` | `QueryBuilder<Schema, Id>` |
-| `sort(sort)`     | `Sort` (from `mongodb`)   | `QueryBuilder<Schema, Id>` |
-| `limit(n)`       | `number`                  | `QueryBuilder<Schema, Id>` |
-| `skip(n)`        | `number`                  | `QueryBuilder<Schema, Id>` |
-| `exec()`         | —                         | `Promise<Result<Doc[]>>`   |
-
-### Decorators
-
-| Decorator                       | Description                                                            |
-| ------------------------------- | ---------------------------------------------------------------------- |
-| `@InjectRepository(col, name?)` | Inject a typed `Repository` for a collection                           |
-| `@InjectConnection(name?)`      | Inject the raw `Db` handle                                             |
-| `@InjectClientWrapper(name?)`   | Inject the `MongoClientWrapper` (advanced — needed for custom modules) |
-
-### Token helpers
-
-All three public token helpers, plus the `@Inject*` decorators, follow one namespaced naming rule:
-`@wenu/nest-mongo/{kind}/{name}[/{collection}]`, where `{name}` is the connection name (defaulting
-to `DEFAULT_CONNECTION_NAME`) and `{collection}` is only present for repository tokens. The default
-connection always resolves identically whether you omit the name, pass `'default'`, or pass
-`DEFAULT_CONNECTION_NAME` — and a named connection's token never equals its raw name. **Always
-resolve tokens through these helpers or the decorators; never hardcode a token string.**
-
-```typescript
-import {
-  getRepositoryToken,
-  getConnectionToken,
-  getClientWrapperToken,
-  DEFAULT_CONNECTION_NAME,
-} from '@wenu/nest-mongo';
-
-getRepositoryToken('users'); // '@wenu/nest-mongo/repository/default/users'
-getRepositoryToken('users', 'analytics'); // '@wenu/nest-mongo/repository/analytics/users'
-getConnectionToken(); // '@wenu/nest-mongo/connection/default'
-getConnectionToken(DEFAULT_CONNECTION_NAME); // same token as above
-getConnectionToken('analytics'); // '@wenu/nest-mongo/connection/analytics'
-getClientWrapperToken(); // '@wenu/nest-mongo/client-wrapper/default'
-getClientWrapperToken('secondary'); // '@wenu/nest-mongo/client-wrapper/secondary'
-```
-
-### Result helpers
-
-| Export          | Signature                                | Description                        |
-| --------------- | ---------------------------------------- | ---------------------------------- |
-| `ok`            | `<T>(value: T) => Ok<T>`                 | Construct a success result         |
-| `err`           | `<E>(error: E) => Err<E>`                | Construct an error result          |
-| `isOk`          | `<T, E>(r: Result<T, E>) => r is Ok<T>`  | Type guard for success             |
-| `isErr`         | `<T, E>(r: Result<T, E>) => r is Err<E>` | Type guard for error               |
-| `toDbError`     | `(e: unknown) => DbError`                | Map any thrown value to `DbError`  |
-| `NotFoundError` | `class extends Error`                    | Domain error → `kind: 'not-found'` |
-
-### MongoHealthModule
-
-| Export                 | Description                                                        |
-| ---------------------- | ------------------------------------------------------------------ |
-| `MongoHealthModule`    | Opt-in NestJS module — import alongside `TerminusModule`           |
-| `MongoHealthIndicator` | Injectable indicator — call `isHealthy(key, db)` in a health check |
-
-Requires `@nestjs/terminus >=10.0.0` as an optional peer dependency.
-
-### MongoTransactionModule
-
-| Export                    | Description                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| `MongoTransactionModule`  | Opt-in NestJS module — call `forFeature(options?)` in the consuming feature module |
-| `MongoTransactionService` | Injectable service — call `run(fn)` to execute a callback inside a transaction     |
-
-`forFeature` options:
-
-| Option           | Type     | Default     | Description                                    |
-| ---------------- | -------- | ----------- | ---------------------------------------------- |
-| `connectionName` | `string` | `'default'` | Matches the `connectionName` used in `forRoot` |
-
-`run<T>(fn: (session: ClientSession) => Promise<T>): Promise<Result<T>>`
-
-Requires a MongoDB replica set or sharded cluster.
-
-### Index utilities
-
-| Export                        | Description                                                       |
-| ----------------------------- | ----------------------------------------------------------------- |
-| `index(spec, options?)`       | Create an `IndexDef` for use in `defineCollection()`              |
-| `syncIndexes(col, db)`        | Sync declared indexes to MongoDB. Returns `Promise<Result<void>>` |
-| `generateIndexMigration(col)` | Returns a migrate-mongo compatible JS migration string            |
-
----
-
-## Using this in a hexagonal / clean architecture setup
-
-`@wenu/mongo`'s `createRepository(collection, db)` is already framework-agnostic — it accepts a
-`DatabaseLike` (a structural subset of `Db`, not a NestJS type) and returns a plain object with zero
-Nest dependency. `@wenu/nest-mongo` only adds the Nest infrastructure layer on top: DI, connection
-lifecycle, graceful shutdown, health checks.
-
-That split lets a consumer keep their domain/application layer depending on **their own** repository
-port — not `@wenu/mongo`'s `Repository<Schema, Id>` directly, not anything Nest-shaped — while still
-reusing `nest-mongo`'s infrastructure for the Nest-hosted deployment.
-
-```typescript
-// domain/product.repository.ts — port, zero infra imports
-import type { Result } from '@wenu/mongo';
-
-export interface ProductRepository {
-  save(product: Product): Promise<Result<Product, ProductRepositoryError>>;
-  findById(id: string): Promise<Result<Product | null, ProductRepositoryError>>;
-}
-
-export type Product = { readonly id: string; readonly name: string; readonly price: number };
-export type ProductRepositoryError = { readonly kind: 'unknown'; readonly message: string };
-```
-
-```typescript
-// infrastructure/mongo/product.collection.ts
-import * as z from 'zod';
-import { defineCollection } from '@wenu/mongo';
-
-export const ProductCollection = defineCollection({
-  name: 'products',
-  schema: z.object({ _id: z.string(), name: z.string(), price: z.number().positive() }),
-  idStrategy: 'string',
-});
-```
-
-```typescript
-// infrastructure/mongo/product-mongo.repository.ts — adapter, only depends on @wenu/mongo
-import { createRepository } from '@wenu/mongo';
-import type { DatabaseLike, Repository, Result } from '@wenu/mongo';
-
-import type {
-  Product,
-  ProductRepository,
-  ProductRepositoryError,
-} from '../../domain/product.repository';
-import { ProductCollection } from './product.collection';
-
-export class ProductMongoRepository implements ProductRepository {
-  private readonly repo: Repository<typeof ProductCollection.schema, 'string'>;
-
-  constructor(db: DatabaseLike) {
-    this.repo = createRepository(ProductCollection, db);
-  }
-
-  async save(product: Product): Promise<Result<Product, ProductRepositoryError>> {
-    const result = await this.repo.upsertById(product.id, {
-      _id: product.id,
-      name: product.name,
-      price: product.price,
-    });
-    if (!result.ok) return { ok: false, error: { kind: 'unknown', message: result.error.message } };
-    return {
-      ok: true,
-      value: { id: result.value._id, name: result.value.name, price: result.value.price },
-    };
-  }
-
-  async findById(id: string): Promise<Result<Product | null, ProductRepositoryError>> {
-    const result = await this.repo.findById(id);
-    if (!result.ok) return { ok: false, error: { kind: 'unknown', message: result.error.message } };
-    const doc = result.value;
-    return {
-      ok: true,
-      value: doc === null ? null : { id: doc._id, name: doc.name, price: doc.price },
-    };
-  }
-}
-```
-
-```typescript
-// infrastructure/mongo/product-infra.module.ts — the only file that knows Nest exists
-import { Module } from '@nestjs/common';
-import { MongoModule, getConnectionToken } from '@wenu/nest-mongo';
-import type { Db } from 'mongodb';
-
-import { ProductMongoRepository } from './product-mongo.repository';
-
-export const PRODUCT_REPOSITORY = 'PRODUCT_REPOSITORY';
-
-@Module({
-  imports: [MongoModule.forRoot({ uri: process.env.MONGO_URI ?? '', databaseName: 'shop' })],
-  providers: [
-    {
-      provide: PRODUCT_REPOSITORY,
-      useFactory: (db: Db) => new ProductMongoRepository(db),
-      inject: [getConnectionToken()],
-    },
-  ],
-  exports: [PRODUCT_REPOSITORY],
-})
-export class ProductInfraModule {}
-```
-
-`ProductMongoRepository` has zero `@nestjs/*` imports — it is the same class that would run under
-Express, Koa, or a standalone script wired against a plain `MongoClient.connect()`. Only
-`ProductInfraModule` differs per runtime; it is the seam where `@InjectConnection` /
-`getConnectionToken()` bridges Nest's DI to the framework-agnostic adapter.
-`getClientWrapperToken()` injects the `MongoClientWrapper` itself (`{ client, close }`) — reach for
-it only when you need the raw `MongoClient` (e.g. custom shutdown coordination); for a
-`DatabaseLike` handle, `getConnectionToken()` is the direct seam since it resolves straight to the
-`Db` instance.
-
-### Testing
-
-Because `ProductMongoRepository` only depends on `@wenu/mongo`, testing it never needs Nest's
-`TestingModule`.
-
-**Unit — mocked driver, no Nest, no Docker:**
-
-```typescript
-const setup = () => {
-  const db = { collection: () => fakeCollection };
-  return { repo: new ProductMongoRepository(db) };
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken, ok } from '@code-lovers/nest-mongo';
+import { Users } from './user.collection';
+import { UserService } from './user.service';
+
+const setup = async () => {
+  const module = await Test.createTestingModule({
+    providers: [
+      UserService,
+      {
+        provide: getRepositoryToken(Users.name),
+        useValue: { insert: async (data: object) => ok({ _id: 'user-1', ...data }) },
+      },
+    ],
+  }).compile();
+  return module.get(UserService);
 };
 ```
 
-**Integration — real testcontainers, no Nest involved:**
+For a named connection, use `getRepositoryToken(Events.name, 'analytics')`. Always get tokens from
+the helpers instead of writing the string.
 
-```typescript
-const repo = new ProductMongoRepository(client.db('test'));
-const saved = await repo.save({ id: 'sku-1', name: 'Widget', price: 9.99 });
-```
+## Hexagonal architecture
 
-Testing the **domain/application layer** (use cases depending on the consumer's own
-`ProductRepository` port) needs no MongoDB at all — a plain in-memory fake implementing the port is
-enough.
-
-### Rule: Nest decorators stay in the infrastructure module
-
-`@InjectRepository`, `@InjectClientWrapper`, and any other `nest-mongo` decorator are valid **only
-inside the infrastructure/wiring module** that constructs the adapter (`ProductInfraModule` above).
-A use-case/application service (e.g. `ProductService`) must **never** inject
-`Repository<Schema, Id>` from `@wenu/mongo` directly, and must never carry a `nest-mongo` decorator
-— it receives its own `ProductRepository` port via plain Nest constructor injection instead (itself
-framework-agnostic as a _pattern_ — every DI container has some form of constructor injection; it's
-wiring, not a library-specific concept).
-
-**The decorator boundary IS the infrastructure boundary.** Crossing it — injecting `@wenu/mongo`'s
-`Repository` or a `nest-mongo` decorator into an application/use-case service — defeats the entire
-point of writing a domain-owned port in the first place.
-
-### A second adapter on a second, named connection
-
-Multiple collections — even across different databases — need no library feature to coordinate them:
-it's simply **one adapter class per collection**, each constructing its own
-`createRepository(collection, db)` from whichever `Db` it is handed. Adapters never need to know
-about each other.
-
-Say `OrderMongoRepository` reads from an analytics cluster instead of the primary one. Register a
-second, named connection alongside the default one:
-
-```typescript
-// infrastructure/mongo/order.collection.ts
-import * as z from 'zod';
-import { defineCollection } from '@wenu/mongo';
-
-export const OrderCollection = defineCollection({
-  name: 'orders',
-  schema: z.object({ _id: z.string(), productId: z.string(), quantity: z.number().positive() }),
-  idStrategy: 'string',
-});
-```
-
-```typescript
-// infrastructure/mongo/order-mongo.repository.ts — adapter, only depends on @wenu/mongo
-import { createRepository } from '@wenu/mongo';
-import type { DatabaseLike, Repository, Result } from '@wenu/mongo';
-
-import type { Order, OrderRepository, OrderRepositoryError } from '../../domain/order.repository';
-import { OrderCollection } from './order.collection';
-
-export class OrderMongoRepository implements OrderRepository {
-  private readonly repo: Repository<typeof OrderCollection.schema, 'string'>;
-
-  constructor(db: DatabaseLike) {
-    this.repo = createRepository(OrderCollection, db);
-  }
-
-  async save(order: Order): Promise<Result<Order, OrderRepositoryError>> {
-    const result = await this.repo.upsertById(order.id, {
-      _id: order.id,
-      productId: order.productId,
-      quantity: order.quantity,
-    });
-    if (!result.ok) return { ok: false, error: { kind: 'unknown', message: result.error.message } };
-    return {
-      ok: true,
-      value: {
-        id: result.value._id,
-        productId: result.value.productId,
-        quantity: result.value.quantity,
-      },
-    };
-  }
-}
-```
-
-```typescript
-// infrastructure/mongo/order-infra.module.ts — the only file that knows Nest exists
-import { Module } from '@nestjs/common';
-import { MongoModule, getConnectionToken } from '@wenu/nest-mongo';
-import type { Db } from 'mongodb';
-
-import { OrderMongoRepository } from './order-mongo.repository';
-
-export const ORDER_REPOSITORY = 'ORDER_REPOSITORY';
-
-@Module({
-  imports: [
-    MongoModule.forRoot({
-      uri: process.env.ANALYTICS_MONGO_URI ?? '',
-      databaseName: 'analytics',
-      connectionName: 'analytics',
-    }),
-  ],
-  providers: [
-    {
-      provide: ORDER_REPOSITORY,
-      useFactory: (db: Db) => new OrderMongoRepository(db),
-      inject: [getConnectionToken('analytics')],
-    },
-  ],
-  exports: [ORDER_REPOSITORY],
-})
-export class OrderInfraModule {}
-```
-
-The two `forRoot(...)` calls — the default one backing `ProductInfraModule` and this named
-`'analytics'` one backing `OrderInfraModule` — coexist in the same app, each producing its own `Db`
-provider under its own DI token. The only difference from the default-connection example is
-`useFactory`'s `inject` array: `getConnectionToken()` (bare, resolves the default connection) versus
-`getConnectionToken('analytics')` (resolves that named connection specifically). Nothing else about
-`OrderMongoRepository` or `OrderInfraModule` changes shape — it's the same pattern, applied again.
-
----
+`createRepository()` does not depend on NestJS, so your domain can define its own port and only the
+infrastructure module needs this package. The
+[hexagonal architecture guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/nest-zod-mongo/docs/hexagonal-architecture.md)
+shows the port, the adapter and the wiring.
 
 ## Security
 
-Like `@wenu/mongo`, repositories injected via `@wenu/nest-mongo` validate **documents**, not
-**filters** or `updateRaw` operators — `Filter`/`UpdateFilter` arguments are forwarded to the driver
-as-is. Never pass `req.query` or `req.body` directly as a filter or `updateRaw` update:
+Zod validates documents, not filters or `updateRaw` updates. Never pass `req.query` or `req.body` to
+them directly:
 
 ```typescript
-// ❌ attacker-controlled operators reach the driver unchecked
-await this.users.updateRaw({ _id: userId }, req.body.update);
+// ❌ the client controls the operators
+await this.users.updateRaw({ _id: id }, req.body.update);
 
-// ✅ allow-list keys, build the update as code
-await this.users.updateOne({ _id: userId }, { name: req.body.name });
+// ✅ pick the keys and convert the values yourself
+await this.users.updateOne({ _id: id }, { name: String(req.body.name) });
 ```
 
-See [`@wenu/mongo` — Security](../zod-mongo/README.md#security) for the full guidance, including the
-`$where` server-side hardening option, and the repo-root [SECURITY.md](../../SECURITY.md) for the
-vulnerability reporting policy.
+See the
+[full guidance](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#security) and
+the [security policy](https://github.com/johnnyhuirilef/toolkit/blob/main/SECURITY.md).
 
----
+## API reference
 
-## Acknowledgements
+| Export                                            | Purpose                                                     |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| `MongoModule.forRoot(options)`                    | Open a connection                                           |
+| `MongoModule.forRootAsync(options)`               | Open a connection with options from other providers         |
+| `MongoModule.forFeature(collections, name?)`      | Register repositories in a module                           |
+| `MongoTransactionModule.forFeature(options?)`     | Provide `MongoTransactionService`. Accepts `connectionName` |
+| `MongoTransactionService.run(work)`               | Run `work(session)` in a transaction                        |
+| `getRepositoryToken(name, connectionName?)`       | Token behind `@InjectRepository`                            |
+| `getConnectionToken(connectionName?)`             | Token behind `@InjectConnection`                            |
+| `getClientWrapperToken(connectionName?)`          | Token behind `@InjectClientWrapper`                         |
+| `getTransactionServiceToken(connectionName?)`     | Token behind `@InjectTransactionService`                    |
+| `DEFAULT_CONNECTION_NAME`                         | `'default'`                                                 |
+| `MongoConnectionError`, `MongoConfigurationError` | Errors thrown at startup                                    |
 
-`@wenu/nest-mongo` builds on `@wenu/mongo` the same way
-[`@ioni/nest-ts-valid-mongodb`](https://www.npmjs.com/package/@ioni/nest-ts-valid-mongodb) built on
-`ts-valid-mongodb` — adding the NestJS layer: dynamic modules, `forRoot`/`forFeature`, typed
-repository injection, and graceful shutdown. The evolution of the stack made it the natural home for
-everything the original NestJS wrapper proved out.
+From `@code-lovers/nest-mongo/health`: `MongoHealthModule` and
+`MongoHealthIndicator.isHealthy(key, db)`.
+
+Re-exported from `@code-lovers/mongo`: `defineCollection`, `index`, `uniqueIndex`, `desc`, `ok`,
+`err`, `isOk`, `isErr`, `NotFoundError`, and the types `Repository`, `CollectionDef`, `Result` and
+`DbError`. Import anything else, such as `toDbError` or `syncIndexes`, from `@code-lovers/mongo`.

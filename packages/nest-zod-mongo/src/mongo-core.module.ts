@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
+import { isErr } from '@code-lovers/mongo';
 import type { DynamicModule, OnApplicationShutdown, Provider } from '@nestjs/common';
 import { Global, Inject, Logger, Module } from '@nestjs/common';
-import { isErr } from '@wenu/mongo';
 
-import { closeConnection, resolveShutdownConfig } from './shutdown';
+import { closeConnection } from './shutdown';
 import type {
   MongoAsyncOptions,
   MongoConnection,
@@ -95,14 +95,10 @@ export class MongoCoreModule implements OnApplicationShutdown {
   }
 
   async onApplicationShutdown(): Promise<void> {
-    const { connectionName, options, wrapper } = this.connection;
+    const { connectionName, options } = this.connection;
     if (options.autoCloseConnection === false) return;
     const start = Date.now();
-    const result = await closeConnection(
-      wrapper,
-      resolveShutdownConfig(options),
-      `close "${connectionName}"`,
-    );
+    const result = await closeConnection(this.connection);
     if (isErr(result)) {
       Logger.error(
         `MongoDB connection "${connectionName}" failed to close: ${result.error.message}`,

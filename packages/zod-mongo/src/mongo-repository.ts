@@ -1,234 +1,226 @@
-import type {
-  ClientSession,
-  Document,
-  Filter,
-  OptionalUnlessRequiredId,
-  UpdateFilter,
-  WithoutId,
-} from 'mongodb';
-import { isNullish, shake, tryit } from 'radashi';
+import type { ClientSession, Document } from 'mongodb';
+import { isNullish, pick, shake } from 'radashi';
 
-import type { DatabaseLike } from './collection-like.js';
+import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import type { CollectionDef, Doc } from './collection.js';
 import { findOneAndModify } from './compat/driver.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
-import { createQueryBuilder } from './query-builder.js';
+import { ensureFilter, ensureFindQuery, toFindOptions } from './query.js';
 import type { Repository } from './repository.js';
-import { err, ok } from './result.js';
+import { collectOk, err, ok } from './result.js';
 import type { Result } from './result.js';
-import { runSafe } from './run-safe.js';
+import { attempt, runSafe } from './run-safe.js';
 import { ensureCollectionDefinition, ensureDatabaseLike } from './validation.js';
 
 type RepositoryInternal = { session?: ClientSession };
+
+// The server picks the `_id` during the write. Reading it first would let a concurrent insert slip
+// in between, and MongoDB rejects a replacement that changes `_id`. `$literal` keeps stored text
+// such as '$name' from being evaluated as an expression.
+const replaceKeepingId = (replacement: Readonly<object>, newId: unknown): readonly Document[] => [
+  {
+    $replaceWith: {
+      $mergeObjects: [
+        { $literal: replacement },
+        { _id: { $ifNull: ['$_id', { $literal: newId }] } },
+      ],
+    },
+  },
+];
+
+// `partial()` is optional in ZodCompat, so that schemas without it keep working.
+const hasPartial = (schema: ZodCompat): schema is ZodCompat & { partial(): ZodCompat<object> } =>
+  'partial' in schema && typeof schema.partial === 'function';
 
 export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy>(
   collection: CollectionDef<Schema, Id>,
   database: DatabaseLike,
   internal: RepositoryInternal = {},
-): Repository<Schema, Id> => {
+): Repository<CollectionDef<Schema, Id>> => {
   ensureCollectionDefinition(collection);
   ensureDatabaseLike(database);
   type TDoc = Doc<Schema, Id>;
-  const coll = database.collection<TDoc>(collection.name);
+  const coll: CollectionLike<TDoc> = database.collection<TDoc>(collection.name);
   const schema = collection.schema;
   const idStrategy = collection.id;
   const sessionOptions = shake({ session: internal.session });
 
-  const parseSchema = (data: unknown): Result<Infer<Schema>> => {
-    const [error, value] = tryit(() => schema.parse(data))();
-    return error ? err(toDbError(error)) : ok(value as Infer<Schema>);
-  };
+  // A collection schema always describes an object, which ZodCompat does not state.
+  const parse = (data: unknown) => schema.parse(data) as Infer<Schema> & object;
 
-  const parsePartialSchema = (data: unknown): Result<Partial<Infer<Schema>>> => {
-    // ponytail: ZodCompat doesn't expose partial() — probe at runtime to avoid hard Zod dependency.
-    const partial =
-      'partial' in schema && typeof (schema as { partial?: unknown }).partial === 'function'
-        ? (schema as { partial: () => ZodCompat }).partial()
-        : schema;
-    const [error, value] = tryit(() => partial.parse(data))();
-    return error ? err(toDbError(error)) : ok(value as Partial<Infer<Schema>>);
-  };
+  const parseSchema = (data: unknown) => attempt(() => parse(data));
 
-  const resolveId = (
-    validated: Infer<Schema>,
-  ): Result<{ inject: false } | { inject: true; id: InferIdType<Id> }> => {
-    if (idStrategy === 'objectid' || idStrategy === 'uuid')
-      return ok({ inject: true, id: generateId(idStrategy) as InferIdType<Id> });
-    if (typeof idStrategy === 'object') {
-      const [error, id] = tryit(() =>
-        idStrategy.parse((validated as Record<string, unknown>)['_id']),
-      )();
-      return isNullish(error)
-        ? ok({ inject: true, id: id as InferIdType<Id> })
-        : err(toDbError(error));
-    }
+  const parsePartialSchema = (data: object) =>
+    attempt(() => {
+      if (!hasPartial(schema)) return shake(parse(data));
+      // ponytail: Zod 4 fills in `.default()` values for keys the patch never sent; writing them
+      // would reset stored fields, so only keys the caller supplied survive.
+      const sent = shake(data);
+      return shake(pick(schema.partial().parse(data), (_value, key) => Object.hasOwn(sent, key)));
+    });
+
+  const chooseId = (validated: object): unknown => {
+    if (idStrategy === 'objectid' || idStrategy === 'uuid') return generateId(idStrategy);
+    const suppliedId = '_id' in validated ? validated._id : undefined;
+    if (typeof idStrategy === 'object') return idStrategy.parse(suppliedId);
     // idStrategy === 'string': the caller's schema owns `_id` directly, so no
     // value needs generating — but it must actually be present, or the write
     // would silently hand the driver a document with no `_id` at all. Any other
     // field the schema declares (e.g. `id`) is the caller's own domain data —
     // unrelated to `_id` and never inspected here.
-    if (!isNullish((validated as Record<string, unknown>)['_id'])) return ok({ inject: false });
-    return err(
-      toDbError(
-        new MissingIdError(
-          `Collection "${collection.name}" uses the 'string' id strategy, which requires ` +
-            `'_id' to be present in the schema and input data`,
-        ),
-      ),
+    if (!isNullish(suppliedId)) return suppliedId;
+    throw new MissingIdError(
+      `Collection "${collection.name}" uses the 'string' id strategy, which requires ` +
+        `'_id' to be present in the schema and input data`,
     );
   };
 
-  const buildDoc = (validated: Infer<Schema>): Result<TDoc> => {
-    const resolved = resolveId(validated);
-    if (!resolved.ok) return resolved;
-    const base = validated as object;
-    return ok((resolved.value.inject ? { ...base, _id: resolved.value.id } : { ...base }) as TDoc);
-  };
+  // Comparing idStrategy does not narrow InferIdType<Id> while Id is generic.
+  const resolveId = (validated: object) => attempt(() => chooseId(validated) as InferIdType<Id>);
 
-  const buildReplacement = (validated: Infer<Schema>): Result<WithoutId<TDoc>> => {
-    const resolved = resolveId(validated);
-    if (!resolved.ok) return resolved;
-    const base = validated as object;
-    return ok(
-      (resolved.value.inject ? { ...base, _id: resolved.value.id } : base) as WithoutId<TDoc>,
-    );
+  const buildDoc = (validated: Infer<Schema> & object): Result<TDoc> => {
+    const id = resolveId(validated);
+    return id.ok ? ok({ ...validated, _id: id.value }) : id;
   };
 
   return {
     findById: (id, options?) =>
-      runSafe(() =>
-        coll
-          .findOne({ _id: id } as Filter<TDoc>, { ...sessionOptions, ...options })
-          .then((found) => (isNullish(found) ? null : found) as TDoc | null),
-      ),
+      runSafe(() => coll.findOne({ _id: id }, { ...sessionOptions, ...options })),
 
-    findOne: (filter, options?) =>
-      runSafe(() =>
-        coll
-          .findOne(filter, { ...sessionOptions, ...options })
-          .then((found) => (isNullish(found) ? null : found) as TDoc | null),
-      ),
-
-    find: (filter?, options?) =>
-      runSafe(() => {
-        // ponytail: Collection.find() is not Array.find() — unicorn cannot distinguish them.
-        // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument
-        const cursor = coll.find(filter ?? {}, { ...sessionOptions, ...options });
-        return cursor.toArray().then((records) => records as TDoc[]);
+    findOne: (query, ...extraArguments: unknown[]) =>
+      runSafe(async () => {
+        const { where, ...rest } = ensureFindQuery(query, extraArguments);
+        return coll.findOne(ensureFilter(where), { ...sessionOptions, ...toFindOptions(rest) });
       }),
 
-    query: () => createQueryBuilder<Schema, Id>(coll, undefined, internal),
+    find: (query = {}, ...extraArguments: unknown[]) =>
+      runSafe(async () => {
+        const { where, ...rest } = ensureFindQuery(query, extraArguments);
+        const filter = where ? ensureFilter(where) : {};
+        // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
+        const cursor = coll.find(filter, {
+          ...sessionOptions,
+          ...toFindOptions(rest),
+        });
+        return cursor.toArray();
+      }),
 
-    count: (filter) => runSafe(() => coll.countDocuments(filter ?? {}, sessionOptions)),
+    count: (filter) =>
+      runSafe(() =>
+        coll.countDocuments(filter === undefined ? {} : ensureFilter(filter), sessionOptions),
+      ),
 
     exists: async (filter) => {
       const result = await runSafe(() =>
-        coll.countDocuments(filter, { ...sessionOptions, limit: 1 }),
+        coll.countDocuments(ensureFilter(filter), { ...sessionOptions, limit: 1 }),
       );
       return result.ok ? { ok: true, value: result.value > 0 } : result;
     },
 
     insert: async (data) => {
       const parsed = parseSchema(data);
-      if (!parsed.ok) return parsed as Result<TDoc>;
+      if (!parsed.ok) return parsed;
       const record = buildDoc(parsed.value);
       if (!record.ok) return record;
       return runSafe(async () => {
-        await coll.insertOne(record.value as OptionalUnlessRequiredId<TDoc>, sessionOptions);
+        await coll.insertOne(record.value, sessionOptions);
         return record.value;
       });
     },
 
     insertMany: async (data) => {
-      const parsedItems: Infer<Schema>[] = [];
-      for (const item of data) {
-        const result = parseSchema(item);
-        if (!result.ok) return result as Result<TDoc[]>;
-        parsedItems.push(result.value);
-      }
-      const built = parsedItems.map((item) => buildDoc(item));
-      const failed = built.find((r) => !r.ok);
-      if (failed) return failed as Result<TDoc[]>;
-      const records = (built as { ok: true; value: TDoc }[]).map((r) => r.value);
+      const parsed = collectOk([...data].map((item) => parseSchema(item)));
+      if (!parsed.ok) return parsed;
+      const records = collectOk(parsed.value.map((item) => buildDoc(item)));
+      if (!records.ok) return records;
       return runSafe(async () => {
-        await coll.insertMany(records as OptionalUnlessRequiredId<TDoc>[], sessionOptions);
-        return records;
+        await coll.insertMany(records.value, sessionOptions);
+        return records.value;
       });
     },
 
     upsertById: async (id, data) => {
       const parsed = parseSchema(data);
-      if (!parsed.ok) return parsed as Result<TDoc>;
-      const replacement = { ...(parsed.value as object), _id: id } as WithoutId<TDoc>;
+      if (!parsed.ok) return parsed;
+      const replacement = { ...parsed.value, _id: id };
       return runSafe(() =>
-        findOneAndModify(coll, { _id: id } as Filter<TDoc>, {
-          kind: 'upsert',
-          replacement,
-          options: sessionOptions,
-        }).then((found) => {
+        findOneAndModify(
+          coll,
+          { _id: id },
+          {
+            kind: 'upsert',
+            replacement,
+            options: sessionOptions,
+          },
+        ).then((found) => {
           if (isNullish(found)) throw new NotFoundError('upsert returned null after write');
-          return found as TDoc;
+          return found;
         }),
       );
     },
 
     upsertOne: async (filter, data) => {
       const parsed = parseSchema(data);
-      if (!parsed.ok) return parsed as Result<TDoc>;
-      const existing = await runSafe(() => coll.findOne(filter, sessionOptions));
-      if (!existing.ok) return existing as Result<TDoc>;
-      // ponytail: preserve existing _id on replace-path; generate per strategy only on insert-path
-      const replacement = isNullish(existing.value)
-        ? buildReplacement(parsed.value)
-        : ok({ ...(parsed.value as object), _id: existing.value._id } as WithoutId<TDoc>);
-      if (!replacement.ok) return replacement as Result<TDoc>;
-      return runSafe(async () => {
-        const found = await findOneAndModify(coll, filter, {
-          kind: 'upsert',
-          replacement: replacement.value,
-          options: sessionOptions,
-        });
-        if (isNullish(found)) throw new NotFoundError('upsert returned null after write');
-        return found as TDoc;
-      });
+      if (!parsed.ok) return parsed;
+      const newId = resolveId(parsed.value);
+      const replaced = await runSafe(() =>
+        findOneAndModify(coll, ensureFilter(filter), {
+          kind: 'update',
+          update: replaceKeepingId(parsed.value, newId.ok ? newId.value : null),
+          options: { ...sessionOptions, upsert: newId.ok },
+        }),
+      );
+      if (!replaced.ok) return replaced;
+      if (!isNullish(replaced.value)) return ok(replaced.value);
+      return newId.ok
+        ? err(toDbError(new NotFoundError('upsert returned null after write')))
+        : newId;
     },
 
     updateById: async (id, patch, options?) => {
       const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed as Result<TDoc | null>;
+      if (!parsed.ok) return parsed;
       return runSafe(() =>
-        findOneAndModify(coll, { _id: id } as Filter<TDoc>, {
-          kind: 'update',
-          update: { $set: shake(parsed.value) } as UpdateFilter<TDoc>,
-          options: { ...sessionOptions, ...options },
-        }).then((found) => (isNullish(found) ? null : found) as TDoc | null),
+        findOneAndModify(
+          coll,
+          { _id: id },
+          {
+            kind: 'update',
+            update: { $set: parsed.value },
+            options: { ...sessionOptions, ...options },
+          },
+        ),
       );
     },
 
     updateOne: async (filter, patch, options?) => {
       const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed as Result<TDoc | null>;
+      if (!parsed.ok) return parsed;
       return runSafe(() =>
-        findOneAndModify(coll, filter, {
+        findOneAndModify(coll, ensureFilter(filter), {
           kind: 'update',
-          update: { $set: shake(parsed.value) } as UpdateFilter<TDoc>,
+          update: { $set: parsed.value },
           options: { ...sessionOptions, ...options },
-        }).then((found) => (isNullish(found) ? null : found) as TDoc | null),
+        }),
       );
     },
 
     updateMany: async (filter, patch, options?) => {
       const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed as Result<{ modifiedCount: number }>;
+      if (!parsed.ok) return parsed;
       return runSafe(() =>
         coll
-          .updateMany(filter, { $set: shake(parsed.value) } as UpdateFilter<TDoc>, {
-            ...sessionOptions,
-            ...options,
-          })
+          .updateMany(
+            ensureFilter(filter),
+            { $set: parsed.value },
+            {
+              ...sessionOptions,
+              ...options,
+            },
+          )
           .then((result) => ({ modifiedCount: result.modifiedCount })),
       );
     },
@@ -236,38 +228,40 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     updateRaw: (filter, update, options?) =>
       runSafe(() =>
         coll
-          .updateMany(filter, update, { ...sessionOptions, ...options })
+          .updateMany(ensureFilter(filter), update, { ...sessionOptions, ...options })
           .then((result) => ({ modifiedCount: result.modifiedCount })),
       ),
 
     deleteById: (id) =>
       runSafe(() =>
-        findOneAndModify(coll, { _id: id } as Filter<TDoc>, {
-          kind: 'delete',
-          options: sessionOptions,
-        }).then((found) => (isNullish(found) ? null : found) as TDoc | null),
+        findOneAndModify(
+          coll,
+          { _id: id },
+          {
+            kind: 'delete',
+            options: sessionOptions,
+          },
+        ),
       ),
 
     deleteOne: (filter) =>
       runSafe(() =>
-        findOneAndModify(coll, filter, { kind: 'delete', options: sessionOptions }).then(
-          (found) => (isNullish(found) ? null : found) as TDoc | null,
-        ),
+        findOneAndModify(coll, ensureFilter(filter), { kind: 'delete', options: sessionOptions }),
       ),
 
     deleteMany: (filter) =>
       runSafe(() =>
         coll
-          .deleteMany(filter, sessionOptions)
+          .deleteMany(ensureFilter(filter), sessionOptions)
           .then((result) => ({ deletedCount: result.deletedCount })),
       ),
 
-    aggregate: <Out extends ZodCompat>(pipeline: Document[], outputSchema: Out) =>
+    aggregate: <Out extends ZodCompat>(pipeline: readonly Document[], outputSchema: Out) =>
       runSafe(() =>
         coll
-          .aggregate(pipeline, sessionOptions)
+          .aggregate([...pipeline], sessionOptions)
           .toArray()
-          .then((records) => records.map((r) => outputSchema.parse(r) as Infer<Out>)),
+          .then((records) => records.map((r) => outputSchema.parse(r))),
       ),
 
     session: (clientSession) => createRepository(collection, database, { session: clientSession }),

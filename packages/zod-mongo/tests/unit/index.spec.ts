@@ -6,13 +6,11 @@ import { ConfigurationError, defineCollection } from '../../src/index.js';
 
 // Reflect.apply performs an untyped call, as a plain JavaScript caller would: an empty name cannot
 // be passed through the typed signature without a cast.
-const defineAsUntypedCaller = (options: object): unknown =>
-  Reflect.apply(defineCollection, undefined, [options]);
+const defineAsUntypedCaller = (...input: unknown[]): unknown =>
+  Reflect.apply(defineCollection, undefined, input);
 
 const setup = () => ({
-  defineWithEmptyName: tryit(() =>
-    defineAsUntypedCaller({ name: '', schema: z.object({}), idStrategy: 'uuid' }),
-  ),
+  defineWithEmptyName: tryit(() => defineAsUntypedCaller('', { schema: z.object({}) })),
 });
 
 describe('package entry point', () => {

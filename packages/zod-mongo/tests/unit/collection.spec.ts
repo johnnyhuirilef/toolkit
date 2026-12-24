@@ -3,146 +3,102 @@ import * as z from 'zod';
 
 import { defineCollection } from '../../src/collection.js';
 import { ConfigurationError } from '../../src/errors.js';
-import { index } from '../../src/indexes.js';
-
-const schema = z.object({ name: z.string(), email: z.string() });
+import { index, uniqueIndex } from '../../src/indexes.js';
 
 // Reflect.apply performs an untyped call, exactly like a plain JS caller: defineCollection's
-// declared parameter type cannot express these malformed configs.
-const callDefineCollectionAsUntypedCaller = (config: unknown): unknown =>
-  Reflect.apply(defineCollection, undefined, [config]);
+// declared parameter types cannot express these malformed arguments.
+const defineUntyped = (input: readonly unknown[]): unknown =>
+  Reflect.apply(defineCollection, undefined, input);
+
+const setup = () => ({
+  schema: z.object({ name: z.string(), email: z.string() }),
+  defineUntyped,
+});
 
 describe('defineCollection()', () => {
-  describe('defaults', () => {
-    it('sets default id to objectid when not provided', () => {
-      const col = defineCollection({ name: 'users', schema });
-      expect(col.id).toBe('objectid');
-    });
+  it('should default to objectid and no indexes', () => {
+    const { schema } = setup();
 
-    it('sets default indexes to empty array when not provided', () => {
-      const col = defineCollection({ name: 'users', schema });
-      expect(col.indexes).toEqual([]);
-    });
+    const users = defineCollection('users', { schema });
 
-    it('preserves provided name', () => {
-      const col = defineCollection({ name: 'users', schema });
-      expect(col.name).toBe('users');
-    });
-
-    it('preserves provided schema', () => {
-      const col = defineCollection({ name: 'users', schema });
-      expect(col.schema).toBe(schema);
-    });
+    expect(users).toStrictEqual({ name: 'users', schema, id: 'objectid', indexes: [] });
   });
 
-  describe('custom options', () => {
-    it('accepts explicit id strategy uuid', () => {
-      const col = defineCollection({ name: 'users', schema, idStrategy: 'uuid' as const });
-      expect(col.id).toBe('uuid');
+  it.each(['objectid', 'uuid', 'string', z.number()] as const)(
+    'should keep the id strategy it receives (%s)',
+    (id) => {
+      const { schema } = setup();
+
+      expect(defineCollection('users', { schema, idStrategy: id }).id).toBe(id);
+    },
+  );
+
+  it('should keep indexes in declaration order', () => {
+    const { schema } = setup();
+
+    const users = defineCollection('users', {
+      schema,
+      indexes: (f) => [uniqueIndex(f.email), index(f.name)],
     });
 
-    it('accepts explicit id strategy string', () => {
-      const col = defineCollection({ name: 'users', schema, idStrategy: 'string' as const });
-      expect(col.id).toBe('string');
-    });
-
-    it('accepts the deprecated id alias', () => {
-      const col = defineCollection({ name: 'users', schema, id: 'uuid' as const });
-      expect(col.id).toBe('uuid');
-    });
-
-    it('throws when both id and idStrategy are provided', () => {
-      expect(() =>
-        defineCollection({
-          name: 'users',
-          schema,
-          id: 'uuid' as const,
-          idStrategy: 'uuid' as const,
-        }),
-      ).toThrow(/both 'id' and 'idStrategy'/);
-    });
-
-    it('preserves provided indexes', () => {
-      const index_ = index({ email: 1 }, { unique: true });
-      const col = defineCollection({ name: 'users', schema, indexes: [index_] });
-      expect(col.indexes).toHaveLength(1);
-      expect(col.indexes[0]).toEqual(index_);
-    });
-
-    it('preserves multiple indexes in order', () => {
-      const index1 = index({ email: 1 }, { unique: true });
-      const index2 = index({ name: 1 });
-      const col = defineCollection({ name: 'users', schema, indexes: [index1, index2] });
-      expect(col.indexes).toHaveLength(2);
-      expect(col.indexes[0]).toEqual(index1);
-      expect(col.indexes[1]).toEqual(index2);
-    });
+    expect(users.indexes).toStrictEqual([
+      { key: { email: 1 }, unique: true },
+      { key: { name: 1 } },
+    ]);
   });
 
-  describe('immutability', () => {
-    it('returns a frozen object', () => {
-      const col = defineCollection({ name: 'users', schema });
-      expect(Object.isFrozen(col)).toBe(true);
-    });
+  it('should return a frozen definition with frozen indexes', () => {
+    const { schema } = setup();
 
-    it('indexes array is frozen', () => {
-      const col = defineCollection({ name: 'users', schema, indexes: [index({ email: 1 })] });
-      expect(Object.isFrozen(col.indexes)).toBe(true);
-    });
-  });
+    const users = defineCollection('users', { schema, indexes: (f) => [index(f.email)] });
 
-  describe('boundary validation (untyped callers)', () => {
-    it('rejects a non-Zod-compatible schema with ConfigurationError instead of silently accepting it', () => {
-      const config = { name: 'users', schema: {} };
-
-      expect(() => callDefineCollectionAsUntypedCaller(config)).toThrow(ConfigurationError);
-      expect(() => callDefineCollectionAsUntypedCaller(config)).toThrow(/"schema"/);
-    });
-
-    it('rejects a non-string name with ConfigurationError instead of a deep TypeError later', () => {
-      const config = { name: 42, schema };
-
-      expect(() => callDefineCollectionAsUntypedCaller(config)).toThrow(ConfigurationError);
-      expect(() => callDefineCollectionAsUntypedCaller(config)).not.toThrow(TypeError);
-    });
-
-    it('rejects non-array indexes with ConfigurationError naming "indexes"', () => {
-      const config = { name: 'users', schema, indexes: 'not-an-array' };
-
-      expect(() => callDefineCollectionAsUntypedCaller(config)).toThrow(ConfigurationError);
-      expect(() => callDefineCollectionAsUntypedCaller(config)).toThrow(/"indexes"/);
-    });
-
-    it('rejects an index entry missing "spec" with ConfigurationError naming its position', () => {
-      const config = { name: 'users', schema, indexes: [{}] };
-
-      expect(() => callDefineCollectionAsUntypedCaller(config)).toThrow(ConfigurationError);
-      expect(() => callDefineCollectionAsUntypedCaller(config)).toThrow(/position 0/);
-    });
+    expect(Object.isFrozen(users)).toBe(true);
+    expect(Object.isFrozen(users.indexes)).toBe(true);
   });
 });
 
-describe('index()', () => {
-  it('returns IndexDef with correct spec', () => {
-    const index_ = index({ email: 1 });
-    expect(index_.spec).toEqual({ email: 1 });
-  });
+describe('defineCollection() called by untyped callers', () => {
+  const { schema } = setup();
 
-  it('returns IndexDef with undefined options when not provided', () => {
-    const index_ = index({ email: 1 });
-    expect(index_.options).toBeUndefined();
-  });
+  it.each([
+    { scenario: 'name is not a string', input: [42, { schema }], message: /"name"/ },
+    { scenario: 'name is empty', input: ['', { schema }], message: /"name"/ },
+    {
+      scenario: 'the 0.4 object form is used',
+      input: [{ name: 'users', schema }],
+      message: /name/,
+    },
+    { scenario: 'config is missing', input: ['users'], message: /"schema"/ },
+    { scenario: 'schema has no parse', input: ['users', { schema: {} }], message: /"schema"/ },
+    {
+      scenario: 'the id strategy is unknown',
+      input: ['users', { schema, idStrategy: 'uid' }],
+      message: /"idStrategy"/,
+    },
+    {
+      scenario: 'the deprecated id option is used',
+      input: ['users', { schema, id: 'uuid' }],
+      message: /"id".*"idStrategy"/,
+    },
+    {
+      scenario: 'indexes is an array',
+      input: ['users', { schema, indexes: [] }],
+      message: /"indexes"/,
+    },
+    {
+      scenario: 'indexes does not return an array',
+      input: ['users', { schema, indexes: () => 'email' }],
+      message: /"indexes"/,
+    },
+    {
+      scenario: 'an index has no key',
+      input: ['users', { schema, indexes: () => [{}] }],
+      message: /position 0/,
+    },
+  ])('should throw ConfigurationError when $scenario', ({ input, message }) => {
+    const { defineUntyped: sut } = setup();
 
-  it('returns IndexDef with provided options', () => {
-    const index_ = index({ email: 1 }, { unique: true });
-    expect(index_.options).toEqual({ unique: true });
-  });
-
-  it('round-trips spec and options', () => {
-    const spec = { email: 1 as const, createdAt: -1 as const };
-    const options = { unique: false, sparse: true };
-    const index_ = index(spec, options);
-    expect(index_.spec).toEqual(spec);
-    expect(index_.options).toEqual(options);
+    expect(() => sut(input)).toThrow(ConfigurationError);
+    expect(() => sut(input)).toThrow(message);
   });
 });

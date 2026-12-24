@@ -9,6 +9,7 @@ import type {
 import { ObjectId } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
+import * as z4 from 'zod/v4';
 
 import { findAndModifyResult } from './driver-shape.js';
 import type { CollectionLike, DatabaseLike } from '../../src/collection-like.js';
@@ -19,7 +20,7 @@ import { createRepository } from '../../src/mongo-repository.js';
 
 const schema = z.object({ name: z.string() });
 
-const TestCollection = defineCollection({ name: 'test', schema, idStrategy: 'uuid' as const });
+const TestCollection = defineCollection('test', { schema, idStrategy: 'uuid' as const });
 
 type TestDoc = { _id: string; name: string };
 
@@ -32,8 +33,7 @@ const throwingIdStrategy: ZodCompat<string> = {
   },
 };
 
-const ThrowingIdCollection = defineCollection({
-  name: 'throwing-id',
+const ThrowingIdCollection = defineCollection('throwing-id', {
   schema: throwingIdSchema,
   idStrategy: throwingIdStrategy,
 });
@@ -46,8 +46,7 @@ const setupThrowingId = (overrides: Partial<CollectionLike<ThrowingIdDoc>> = {})
   return { coll, repo };
 };
 
-const ObjectIdCollection = defineCollection({
-  name: 'objectid-test',
+const ObjectIdCollection = defineCollection('objectid-test', {
   schema,
   idStrategy: 'objectid' as const,
 });
@@ -60,8 +59,7 @@ const setupObjectId = (overrides: Partial<CollectionLike<ObjectIdDoc>> = {}) => 
   return { coll, repo };
 };
 
-const StringIdCollection = defineCollection({
-  name: 'string-id-test',
+const StringIdCollection = defineCollection('string-id-test', {
   schema: z.object({ _id: z.string(), name: z.string() }),
   idStrategy: 'string' as const,
 });
@@ -76,8 +74,7 @@ const setupStringId = (overrides: Partial<CollectionLike<StringIdDoc>> = {}) => 
 
 // Bug repro: schema names its identity field `id`, not `_id` — the 'string'
 // strategy contract requires `_id` itself, which this schema never declares.
-const MisnamedStringIdCollection = defineCollection({
-  name: 'misnamed-string-id-test',
+const MisnamedStringIdCollection = defineCollection('misnamed-string-id-test', {
   schema: z.object({ id: z.string(), name: z.string() }),
   idStrategy: 'string' as const,
 });
@@ -97,8 +94,7 @@ const customIdStrategy: ZodCompat<string> = {
   parse: (data) => `custom-${data as string}`,
 };
 
-const CustomIdCollection = defineCollection({
-  name: 'custom-id-test',
+const CustomIdCollection = defineCollection('custom-id-test', {
   schema: customIdSchema,
   idStrategy: customIdStrategy,
 });
@@ -180,7 +176,7 @@ describe('findById', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
     const { coll, repo } = setup({ findOne: vi.fn().mockResolvedValue(document_) });
-    const options: FindOptions<TestDoc> = { projection: { name: 1 } };
+    const options: FindOptions = { projection: { name: 1 } };
 
     // Act
     const result = await repo.findById('uuid-1', options);
@@ -207,10 +203,10 @@ describe('findOne', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-2', name: 'Bob' };
     const { coll, repo } = setup({ findOne: vi.fn().mockResolvedValue(document_) });
-    const options: FindOptions<TestDoc> = { sort: { name: 1 } };
+    const options: FindOptions = { sort: { name: 1 } };
 
     // Act
-    const result = await repo.findOne({ name: 'Bob' }, options);
+    const result = await repo.findOne({ where: { name: 'Bob' }, options });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -222,7 +218,7 @@ describe('findOne', () => {
     const { coll, repo } = setup();
 
     // Act
-    await repo.findOne({ name: 'Bob' });
+    await repo.findOne({ where: { name: 'Bob' } });
 
     // Assert
     expect(coll.findOne).toHaveBeenCalledWith({ name: 'Bob' }, {});
@@ -235,10 +231,10 @@ describe('find', () => {
     const toArray = vi.fn().mockResolvedValue([]);
     const cursor = { toArray };
     const { coll, repo } = setup({ find: vi.fn().mockReturnValue(cursor) });
-    const options: FindOptions<TestDoc> = { limit: 10, skip: 0, sort: { name: -1 } };
+    const options: FindOptions = { limit: 10, skip: 0, sort: { name: -1 } };
 
     // Act
-    await repo.find({ name: 'Carol' }, options);
+    await repo.find({ where: { name: 'Carol' }, options });
 
     // Assert
     expect(coll.find).toHaveBeenCalledWith({ name: 'Carol' }, options);
@@ -619,36 +615,13 @@ describe('upsertOne', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.kind).toBe('validation');
-    expect(coll.findOneAndReplace).not.toHaveBeenCalled();
-  });
-
-  it('should replace the matched document with upsert:true and returnDocument:after', async () => {
-    // Arrange
-    const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
-    const { coll, repo } = setup({
-      findOne: vi.fn().mockResolvedValue(document_),
-      findOneAndReplace: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice Updated' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toEqual(document_);
-    expect(coll.findOneAndReplace).toHaveBeenCalledWith(
-      { name: 'Alice' },
-      expect.objectContaining({ name: 'Alice Updated', _id: 'uuid-1' }),
-      expect.objectContaining({ upsert: true, returnDocument: 'after' }),
-    );
+    expect(coll.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('should return a not-found-derived error when the driver resolves null after write', async () => {
     // Arrange
     const { repo } = setup({
-      findOne: vi.fn().mockResolvedValue(null),
-      findOneAndReplace: vi.fn().mockResolvedValue(null),
+      findOneAndUpdate: vi.fn().mockResolvedValue(null),
     });
 
     // Act
@@ -661,23 +634,20 @@ describe('upsertOne', () => {
     expect(result.error.message).toContain('upsert returned null after write');
   });
 
-  it("should return a validation error and never call the driver on the insert-path for the 'string' strategy when _id is absent from the schema", async () => {
+  it('should return the driver error when the write fails', async () => {
     // Arrange
-    const { coll, repo } = setupMisnamedStringId({
-      findOne: vi.fn().mockResolvedValue(null),
+    const { repo } = setup({
+      findOneAndUpdate: vi.fn().mockRejectedValue(new Error('connection dropped')),
     });
 
     // Act
-    const result = await repo.upsertOne(
-      { id: 'my-app-id-123' },
-      { id: 'my-app-id-123', name: 'Alice' },
-    );
+    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
 
     // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.findOneAndReplace).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'unknown', message: 'connection dropped' },
+    });
   });
 });
 
@@ -1004,7 +974,6 @@ describe('session()', () => {
       'findById',
       'findOne',
       'find',
-      'query',
       'count',
       'exists',
       'insert',
@@ -1061,7 +1030,7 @@ describe('session()', () => {
     const { coll, repo } = setup();
 
     // Act
-    await repo.session(session).findOne({ name: 'Alice' });
+    await repo.session(session).findOne({ where: { name: 'Alice' } });
 
     // Assert
     expect(coll.findOne).toHaveBeenCalledWith(
@@ -1112,7 +1081,7 @@ describe('session()', () => {
   it('repo.session(s).findById merges session with caller options (defensive merge)', async () => {
     // Arrange
     const { coll, repo } = setup();
-    const options: FindOptions<TestDoc> = { projection: { name: 1 } };
+    const options: FindOptions = { projection: { name: 1 } };
 
     // Act
     await repo.session(session).findById('uuid-1', options);
@@ -1241,22 +1210,17 @@ describe('session()', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
     const { coll, repo } = setup({
-      findOne: vi.fn().mockResolvedValue(null),
-      findOneAndReplace: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
+      findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
     });
 
     // Act
     await repo.session(session).upsertOne({ name: 'Alice' }, { name: 'Alice' });
 
     // Assert
-    expect(coll.findOneAndReplace).toHaveBeenCalledWith(
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
       expect.objectContaining({ session, upsert: true, returnDocument: 'after' }),
-    );
-    expect(coll.findOne).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ session }),
     );
   });
 
@@ -1322,30 +1286,6 @@ describe('session()', () => {
     expect(coll.aggregate).toHaveBeenCalledWith([], expect.objectContaining({ session }));
   });
 
-  it('repo.session(s).query().exec() threads session', async () => {
-    // Arrange
-    const toArray = vi.fn().mockResolvedValue([]);
-    const { coll, repo } = setup({ find: vi.fn().mockReturnValue({ toArray }) });
-
-    // Act
-    await repo.session(session).query().exec();
-
-    // Assert
-    expect(coll.find).toHaveBeenCalledWith({}, expect.objectContaining({ session }));
-  });
-
-  it('repo.session(s).query() session survives chaining', async () => {
-    // Arrange
-    const toArray = vi.fn().mockResolvedValue([]);
-    const { coll, repo } = setup({ find: vi.fn().mockReturnValue({ toArray }) });
-
-    // Act
-    await repo.session(session).query().filter({ name: 'x' }).sort({ name: 1 }).exec();
-
-    // Assert
-    expect(coll.find).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ session }));
-  });
-
   it('session(s2) on a session-bound repo replaces s1 with s2', async () => {
     const s1 = { id: 'session-1' } as unknown as ClientSession;
     const s2 = { id: 'session-2' } as unknown as ClientSession;
@@ -1366,56 +1306,9 @@ describe('session()', () => {
   });
 });
 
-// Bug #57: buildReplacement must propagate resolveId failures instead of
-// silently falling through to a base object without _id.
-describe('upsertOne — insert path with failing custom id strategy', () => {
-  it('returns a validation error when resolveId fails on the insert path', async () => {
-    // Arrange
-    const { repo } = setupThrowingId();
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-  });
-
-  it('never calls the driver write when resolveId fails on the insert path', async () => {
-    // Arrange
-    const { coll, repo } = setupThrowingId();
-
-    // Act
-    await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
-
-    // Assert
-    expect(coll.findOneAndReplace).not.toHaveBeenCalled();
-  });
-});
-
-describe('upsertOne — driver failure on the pre-write lookup', () => {
-  it('returns an err result instead of throwing when findOne rejects', async () => {
-    // Arrange
-    const { repo } = setup({
-      findOne: vi.fn().mockRejectedValue(new Error('connection dropped')),
-    });
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('unknown');
-    expect(result.error.message).toContain('connection dropped');
-  });
-});
-
 // radashi's shake() drops only undefined keys, so an explicit null in a patch reaches $set and
 // clears the stored field. These tests pin that contract for every method that builds a $set.
-const NullableCollection = defineCollection({
-  name: 'nullable',
+const NullableCollection = defineCollection('nullable', {
   schema: z.object({ name: z.string(), deletedAt: z.string().nullable() }),
   idStrategy: 'uuid' as const,
 });
@@ -1463,5 +1356,120 @@ describe('update patches with an explicit null field', () => {
       { $set: { deletedAt: null } },
       expect.anything(),
     );
+  });
+});
+
+// Zod 4 applies `.default()` inside `.optional()`, so `.partial().parse()` fills in fields the
+// caller never sent; Zod 3 does not. Both must write only what the patch contains.
+describe.each([
+  {
+    version: 'Zod 3',
+    schemaWithDefaults: z.object({ name: z.string(), role: z.string().default('user') }),
+  },
+  {
+    version: 'Zod 4',
+    schemaWithDefaults: z4.object({ name: z4.string(), role: z4.string().default('user') }),
+  },
+])('update patches on a schema with defaults ($version)', ({ schemaWithDefaults }) => {
+  type DefaultsDoc = { _id: string; name: string; role: string };
+
+  const setupDefaults = () => {
+    const coll = makeCollection<DefaultsDoc>();
+    const collection = defineCollection('defaults-test', {
+      schema: schemaWithDefaults as ZodCompat<{ name: string; role: string }>,
+      idStrategy: 'uuid' as const,
+    });
+    return { coll, repo: createRepository(collection, makeDb(coll)) };
+  };
+
+  it('should leave defaulted fields untouched when updateById does not send them', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateById('uuid-1', { name: 'Ann' });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'uuid-1' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should leave defaulted fields untouched when updateOne does not send them', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateOne({ name: 'Bob' }, { name: 'Ann' });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { name: 'Bob' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should leave defaulted fields untouched when updateMany does not send them', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateMany({ name: 'Bob' }, { name: 'Ann' });
+
+    expect(coll.updateMany).toHaveBeenCalledWith(
+      { name: 'Bob' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should treat an explicit undefined as not sent when the field has a default', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateById('uuid-1', { name: 'Ann', role: undefined });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'uuid-1' },
+      { $set: { name: 'Ann' } },
+      expect.anything(),
+    );
+  });
+
+  it('should write a defaulted field when the patch sends it', async () => {
+    const { coll, repo } = setupDefaults();
+
+    await repo.updateById('uuid-1', { role: 'admin' });
+
+    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'uuid-1' },
+      { $set: { role: 'admin' } },
+      expect.anything(),
+    );
+  });
+});
+
+const setupThrowingPartial = () => {
+  const coll = makeCollection();
+  const schemaWithThrowingPartial = {
+    _output: { name: '' },
+    parse: (data: unknown) => schema.parse(data),
+    partial: () => {
+      throw new Error('.partial() cannot be used on object schemas containing refinements');
+    },
+  };
+  const collection = defineCollection('throwing-partial-test', {
+    schema: schemaWithThrowingPartial,
+    idStrategy: 'uuid' as const,
+  });
+  return { coll, repo: createRepository(collection, makeDb(coll)) };
+};
+
+// Zod 4.6.7 throws from `.partial()` itself when the object schema carries refinements.
+describe('update patches on a schema whose partial() throws', () => {
+  it('should return err without touching the driver when partial() throws', async () => {
+    const { coll, repo } = setupThrowingPartial();
+
+    const result = await repo.updateById('uuid-1', { name: 'Ann' });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { message: '.partial() cannot be used on object schemas containing refinements' },
+    });
+    expect(coll.findOneAndUpdate).not.toHaveBeenCalled();
   });
 });

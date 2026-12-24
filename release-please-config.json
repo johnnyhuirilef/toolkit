@@ -7,11 +7,12 @@
     },
     "packages/zod-mongo": {
       "release-type": "node",
-      "package-name": "@wenu/mongo"
+      "package-name": "@code-lovers/mongo",
+      "bump-minor-pre-major": true
     },
     "packages/nest-zod-mongo": {
       "release-type": "node",
-      "package-name": "@wenu/nest-mongo",
+      "package-name": "@code-lovers/nest-mongo",
       "bump-minor-pre-major": true
     }
   },

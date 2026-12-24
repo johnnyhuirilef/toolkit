@@ -1,0 +1,75 @@
+import type { Condition, Document, Filter, FindOptions, SortDirection } from 'mongodb';
+import { isEmpty, isNullish, isObject, shake } from 'radashi';
+
+import { InvalidQueryError } from './errors.js';
+
+/** The keys of every member of a union, where `keyof` keeps only the shared ones. */
+export type KeyOf<T> = T extends unknown ? keyof T & string : never;
+type NestedPath<T> = `${KeyOf<T>}.${string}`;
+
+type RootOperators<T> = {
+  readonly $and?: readonly Where<T>[];
+  readonly $or?: readonly Where<T>[];
+  readonly $nor?: readonly Where<T>[];
+  readonly $expr?: Document;
+  readonly $jsonSchema?: Document;
+} & Pick<Filter<T>, '$text' | '$where' | '$comment'>;
+
+// Distributes over Member so a union document accepts the fields of any of its variants, while
+// $and/$or/$nor keep accepting the whole union.
+type FieldConditions<Member> = Member extends unknown
+  ? { readonly [Key in keyof Member]?: Condition<Member[Key]> }
+  : never;
+
+/**
+ * The driver's `Filter`, minus its catch-all index signature: unknown top-level fields are
+ * compile errors. Dotted paths are checked up to their first segment.
+ */
+export type Where<T> = FieldConditions<T> &
+  RootOperators<T> &
+  Readonly<Partial<Record<NestedPath<T>, unknown>>>;
+
+export type Sort<T> = Readonly<Partial<Record<KeyOf<T> | NestedPath<T>, SortDirection>>>;
+
+export type FindQuery<T> = {
+  readonly where?: Where<T>;
+  readonly sort?: Sort<T>;
+  readonly limit?: number;
+  readonly skip?: number;
+  /** Any other driver option (projection, hint, collation...). */
+  readonly options?: FindOptions;
+};
+
+export type FindOneQuery<T> = Omit<FindQuery<T>, 'where' | 'limit'> & { readonly where: Where<T> };
+
+const QUERY_KEYS: ReadonlySet<string> = new Set(['where', 'sort', 'limit', 'skip', 'options']);
+
+// The guards below protect untyped callers: a missing filter, a bare filter or the 0.4 signature
+// would otherwise match every document.
+export const ensureFilter = <Value>(filter: Value): Value => {
+  if (!isObject(filter))
+    throw new InvalidQueryError('A filter object is required. Pass {} to match every document.');
+  return filter;
+};
+
+export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
+  query: Query,
+  extraArguments: readonly unknown[],
+): Query => {
+  if (!isObject(query) || !isEmpty(extraArguments.filter((extra) => !isNullish(extra))))
+    throw new InvalidQueryError(
+      'Pass a single query object: { where, sort, limit, skip, options }.',
+    );
+  const unknownKey = Object.keys(query).find((key) => !QUERY_KEYS.has(key));
+  if (!isNullish(unknownKey))
+    throw new InvalidQueryError(
+      `Unknown query key "${unknownKey}". Pass filters as { where: { ... } }.`,
+    );
+  if (query.where !== undefined) ensureFilter(query.where);
+  return query;
+};
+
+export const toFindOptions = <T>({ sort, limit, skip, options }: FindQuery<T>): object => ({
+  ...options,
+  ...shake({ sort, limit, skip }),
+});

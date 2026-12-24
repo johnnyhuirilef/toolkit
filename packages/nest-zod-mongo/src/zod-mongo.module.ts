@@ -1,6 +1,6 @@
+import type { CollectionDef } from '@code-lovers/mongo';
 import type { DynamicModule } from '@nestjs/common';
 import { Module } from '@nestjs/common';
-import type { CollectionDef, ZodCompat, IdStrategy } from '@wenu/mongo';
 
 import { MongoCoreModule } from './mongo-core.module';
 import type { MongoOptions, MongoAsyncOptions } from './zod-mongo.interfaces';
@@ -22,10 +22,7 @@ export class MongoModule {
     };
   }
 
-  static forFeature(
-    collections: readonly CollectionDef<ZodCompat, IdStrategy>[],
-    connectionName?: string,
-  ): DynamicModule {
+  static forFeature(collections: readonly CollectionDef[], connectionName?: string): DynamicModule {
     const providers = createRepositoryProviders(collections, connectionName);
     return {
       module: MongoModule,

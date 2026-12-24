@@ -1,0 +1,124 @@
+# Migrating from `@wenu/mongo` 0.4 to `@code-lovers/mongo` 0.5
+
+> **New name.** The package moved from `@wenu/mongo` to `@code-lovers/mongo`. `@wenu/mongo` stays on
+> npm at its last version and receives no new features, so nothing breaks until you decide to
+> migrate.
+
+0.5.0 is a breaking release with no compatibility layer. Stored documents, `_id` values and existing
+index names do not change, so there is no data migration.
+
+If you use `@code-lovers/nest-mongo`, upgrade both packages together and read
+[its guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/nest-zod-mongo/MIGRATION.md)
+after this one.
+
+## Quick reference
+
+| Before                                                | After                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------- |
+| `import ... from '@wenu/mongo'`                       | `import ... from '@code-lovers/mongo'`                |
+| `defineCollection({ name: 'users', schema })`         | `defineCollection('users', { schema })`               |
+| `id: 'uuid'` (deprecated in 0.4.3)                    | `idStrategy: 'uuid'`                                  |
+| `indexes: [index({ email: 1 }, { unique: true })]`    | `indexes: (f) => [uniqueIndex(f.email)]`              |
+| `index({ a: 1, b: -1 })`                              | `index([f.a, desc(f.b)])`                             |
+| `Doc<(typeof Users)['schema'], (typeof Users)['id']>` | `typeof Users.$inferSelect`                           |
+| `Repository<typeof Users.schema, 'objectid'>`         | `Repository<typeof Users>`                            |
+| `find(filter, { sort, limit })`                       | `find({ where: filter, sort, limit })`                |
+| `findOne(filter, { projection })`                     | `findOne({ where: filter, options: { projection } })` |
+| `query().filter(f).sort(s).limit(n).exec()`           | `find({ where: f, sort: s, limit: n })`               |
+
+Only the option is named `idStrategy`. The collection still exposes its value as `Users.id`.
+
+## Steps
+
+### 1. Switch the package and let TypeScript guide you
+
+```bash
+npm uninstall @wenu/mongo
+npm install @code-lovers/mongo@^0.5.0
+```
+
+Replace `@wenu/mongo` with `@code-lovers/mongo` in every import, then run your type check. It
+reports every call that must change. An old `defineCollection` or `find` call from plain JavaScript
+fails with an error that names the fix.
+
+### 2. Update the collection definitions
+
+```typescript
+// Before
+const Users = defineCollection({
+  name: 'users',
+  schema,
+  idStrategy: 'uuid',
+  indexes: [index({ email: 1 }, { unique: true }), index({ role: 1, createdAt: -1 })],
+});
+```
+
+```typescript
+// After
+import { defineCollection, desc, index, uniqueIndex } from '@code-lovers/mongo';
+import * as z from 'zod';
+
+export const Users = defineCollection('users', {
+  schema: z.object({
+    email: z.string().email(),
+    role: z.enum(['admin', 'user']).default('user'),
+    createdAt: z.date(),
+  }),
+  idStrategy: 'uuid',
+  indexes: (f) => [uniqueIndex(f.email), index([f.role, desc(f.createdAt)])],
+});
+```
+
+### 3. Replace the derived types
+
+```typescript
+// Before
+type User = Doc<(typeof Users)['schema'], (typeof Users)['id']>;
+type UserRepository = Repository<typeof Users.schema, 'uuid'>;
+```
+
+```typescript
+// After
+import type { Repository } from '@code-lovers/mongo';
+
+export type User = typeof Users.$inferSelect;
+export type NewUser = typeof Users.$inferInsert;
+export type UserRepository = Repository<typeof Users>;
+```
+
+### 4. Update the queries
+
+```typescript
+// Before
+await users.find({ role: 'admin' }, { sort: { createdAt: -1 }, limit: 10 });
+await users.findOne({ email }, { projection: { email: 1 } });
+await users.query().filter({ role: 'admin' }).sort({ createdAt: -1 }).limit(10).exec();
+```
+
+```typescript
+// After
+export const queries = async (users: UserRepository, email: string) => {
+  await users.find({ where: { role: 'admin' }, sort: { createdAt: -1 }, limit: 10 });
+  await users.findOne({ where: { email }, options: { projection: { email: 1 } } });
+};
+```
+
+`count`, `exists`, `updateOne`, `updateMany`, `updateRaw`, `upsertOne`, `deleteOne` and `deleteMany`
+still take the filter as their first argument.
+
+### 5. Check the behaviour changes
+
+- Writes take the schema **input** type. Fields with `.default()` are now optional, and fields with
+  `.transform()` take the value before the transform.
+- Unknown fields in filters and `sort` no longer compile.
+- A missing filter returns a `validation` error in every method that needs one. `deleteMany()` and
+  `exists()` called without a filter from JavaScript used to match every document.
+- `upsertOne` is now a single write, so simultaneous calls no longer fail with an `unknown` error.
+  It needs a MongoDB server 4.2 or later. When the filter is an `_id` that does not exist, the new
+  document takes that `_id`, even if the data carries another one.
+- An unknown id strategy throws in `defineCollection()`, no longer in `createRepository()`.
+- `CollectionDef.indexes` holds driver index descriptions (`{ key, ...options }`), no longer
+  `{ spec, options }`.
+- `Doc`, `IndexDef` and `QueryBuilder` are no longer exported.
+
+Pass `{}` when you do want to match every document.

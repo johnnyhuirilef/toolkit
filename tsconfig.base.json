@@ -21,8 +21,9 @@
     "customConditions": ["@org/source"],
     "paths": {
       "@ioni/nest-ts-valid-mongodb": ["packages/nest-ts-valid-mongodb/src/index.ts"],
-      "@wenu/nest-mongo": ["packages/nest-zod-mongo/src/index.ts"],
-      "@wenu/mongo": ["packages/zod-mongo/src/index.ts"]
+      "@code-lovers/nest-mongo/health": ["packages/nest-zod-mongo/src/health/index.ts"],
+      "@code-lovers/nest-mongo": ["packages/nest-zod-mongo/src/index.ts"],
+      "@code-lovers/mongo": ["packages/zod-mongo/src/index.ts"]
     },
     "resolveJsonModule": true,
     "esModuleInterop": true,

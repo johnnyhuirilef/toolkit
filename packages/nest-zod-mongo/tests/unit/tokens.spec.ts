@@ -5,6 +5,7 @@ import {
   getConnectionToken,
   getClientWrapperToken,
   getRepositoryToken,
+  getTransactionServiceToken,
   DEFAULT_CONNECTION_NAME,
 } from '../../src/zod-mongo.tokens';
 
@@ -67,8 +68,10 @@ describe('connection token kinds', () => {
     const connectionToken = getConnectionToken('orders');
     const clientWrapperToken = getClientWrapperToken('orders');
     const repositoryToken = getRepositoryToken('User', 'orders');
+    const transactionToken = getTransactionServiceToken('orders');
+    const tokens = [connectionToken, clientWrapperToken, repositoryToken, transactionToken];
 
-    expect(new Set([connectionToken, clientWrapperToken, repositoryToken]).size).toBe(3);
+    expect(new Set(tokens).size).toBe(tokens.length);
   });
 });
 

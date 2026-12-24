@@ -1,5 +1,5 @@
-import { defineCollection, createRepository } from '@wenu/mongo';
-import type { Repository } from '@wenu/mongo';
+import { defineCollection, createRepository } from '@code-lovers/mongo';
+import type { Repository } from '@code-lovers/mongo';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as z from 'zod';
@@ -8,13 +8,12 @@ import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { establishConnection, createRepositoryProviders } from '../../src/zod-mongo.providers';
 import { DEFAULT_CONNECTION_NAME } from '../../src/zod-mongo.tokens';
 
-const UserCollection = defineCollection({
-  name: 'users',
+const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
   idStrategy: 'objectid',
 });
 
-type UserRepo = Repository<typeof UserCollection.schema, 'objectid'>;
+type UserRepo = Repository<typeof UserCollection>;
 
 let database: Db;
 let repo: UserRepo;

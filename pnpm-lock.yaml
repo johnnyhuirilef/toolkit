@@ -301,7 +301,7 @@ importers:
         specifier: '>=6.0.0'
         version: 6.21.0(socks@2.8.7)
       radashi:
-        specifier: ^12.1.0
+        specifier: ^12.8.1
         version: 12.9.1
       zod:
         specifier: '>=3.0.0'
@@ -319,7 +319,7 @@ importers:
       '@testcontainers/mongodb':
         specifier: ^11.10.0
         version: 11.10.0
-      '@wenu/mongo':
+      '@code-lovers/mongo':
         specifier: workspace:*
         version: link:../zod-mongo
       jsonc-eslint-parser:
@@ -344,7 +344,7 @@ importers:
         specifier: '>=5.0.0'
         version: 6.21.0(socks@2.8.7)
       radashi:
-        specifier: ^12.1.0
+        specifier: ^12.8.1
         version: 12.9.1
       zod:
         specifier: '>=3.0.0'

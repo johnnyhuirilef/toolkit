@@ -1,6 +1,6 @@
 {
-  "name": "@wenu/mongo",
-  "version": "0.4.3",
+  "name": "@code-lovers/mongo",
+  "version": "0.5.0",
   "description": "Declarative, immutable, type-safe MongoDB repository layer with Zod validation. Zero throws, dual ESM/CJS, pluggable ID strategies.",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
@@ -25,6 +25,7 @@
     "dist/*.d.mts",
     "dist/*.map",
     "README.md",
+    "MIGRATION.md",
     "LICENSE",
     "CHANGELOG.md"
   ],
@@ -82,6 +83,6 @@
     "vitest": "^3.0.0"
   },
   "dependencies": {
-    "radashi": "^12.1.0"
+    "radashi": "^12.8.1"
   }
 }

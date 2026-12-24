@@ -1,7 +1,7 @@
+import { toDbError } from '@code-lovers/mongo';
 import { Injectable, Logger } from '@nestjs/common';
 import type { HealthIndicatorResult } from '@nestjs/terminus';
 import { HealthIndicatorService } from '@nestjs/terminus';
-import { toDbError } from '@wenu/mongo';
 import type { Db } from 'mongodb';
 import { tryit } from 'radashi';
 

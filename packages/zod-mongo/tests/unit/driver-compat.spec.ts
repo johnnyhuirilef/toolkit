@@ -104,3 +104,18 @@ describe('findOneAndModify() — delete path', () => {
     expect(mockFindOneAndUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe('findOneAndModify() — documents with a "value" field', () => {
+  it('should return the whole document when it has a field named "value"', async () => {
+    const stored = { _id: 'abc', value: 'mine' };
+    const collection = {
+      findOneAndUpdate: vi.fn(),
+      findOneAndReplace: vi.fn(),
+      findOneAndDelete: vi.fn().mockResolvedValue(findAndModifyResult(stored)),
+    };
+
+    const result = await findOneAndModify(collection, { _id: 'abc' }, { kind: 'delete' });
+
+    expect(result).toStrictEqual(stored);
+  });
+});
