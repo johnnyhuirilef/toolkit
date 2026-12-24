@@ -50,6 +50,8 @@ reports/mutation
 
 **/eslint-report.json
 .nx/polygraph
+.nx/self-healing
+.nx/migrate-runs
 .claude/worktrees
 .claude/settings.local.json
 
