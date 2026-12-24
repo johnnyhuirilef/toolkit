@@ -5,7 +5,7 @@ import * as z from 'zod';
 import type { CollectionLike, DatabaseLike } from '../../src/collection-like.js';
 import type { CollectionDef, Doc } from '../../src/collection.js';
 import { defineCollection } from '../../src/collection.js';
-import type { Infer } from '../../src/compat/zod.js';
+import type { Infer, ZodCompat } from '../../src/compat/zod.js';
 import type { InferIdType } from '../../src/id.js';
 import { desc, index, uniqueIndex } from '../../src/indexes.js';
 import type { IndexFields } from '../../src/indexes.js';
@@ -193,8 +193,22 @@ describe('query types', () => {
 });
 
 // Issue #82: structural types must accept the real driver classes unmodified — the whole
-// point of deriving them via Pick<Collection<T>, ...> / Pick<Db, ...> is that nominal Db and
-// Collection satisfy them implicitly, so consumer call sites compile unchanged.
+// point of describing only the methods in use is that nominal Db and Collection satisfy them
+// implicitly, so consumer call sites compile unchanged.
+const parseWith = <Schema extends ZodCompat>(schema: Schema) => schema.parse({ name: 'Ana' });
+
+describe('ZodCompat — type-level assertions', () => {
+  it('parse keeps the output type of a generic schema', () => {
+    expectTypeOf(parseWith(z.object({ name: z.string() }))).toEqualTypeOf<{ name: string }>();
+  });
+
+  it('accepts a hand-written schema', () => {
+    type HandWritten = { readonly _output: string; parse: (data: unknown) => string };
+
+    expectTypeOf<HandWritten>().toExtend<ZodCompat<string>>();
+  });
+});
+
 describe('structural driver types — type-level assertions', () => {
   it('a real Collection<T> is assignable to CollectionLike<T>', () => {
     type TestDoc = { _id: string; name: string };

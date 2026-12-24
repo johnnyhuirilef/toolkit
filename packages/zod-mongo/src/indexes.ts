@@ -42,6 +42,7 @@ const fieldAt = (path: string): object =>
     },
   );
 
+// The proxy answers any field name at runtime, which its own type cannot express.
 export const indexFields = <T>(): IndexFields<T> => fieldAt('') as IndexFields<T>;
 
 // Checks the symbol first: every other property of a field reference is another field reference,
@@ -63,7 +64,7 @@ export const index = (
   keys: IndexKey | readonly IndexKey[],
   options?: IndexOptions,
 ): IndexDescription => {
-  const list = Array.isArray(keys) ? (keys as readonly IndexKey[]) : [keys as IndexKey];
+  const list = [keys].flat();
   if (isEmpty(list)) throw new ConfigurationError('index() requires at least one field.');
   return { ...options, key: Object.fromEntries(list.map((key) => toKeyEntry(key))) };
 };

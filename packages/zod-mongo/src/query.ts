@@ -69,7 +69,7 @@ export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
   return query;
 };
 
-export const toFindOptions = <T>({ sort, limit, skip, options }: FindQuery<T>): FindOptions => ({
+export const toFindOptions = <T>({ sort, limit, skip, options }: FindQuery<T>): object => ({
   ...options,
-  ...(shake({ sort, limit, skip }) as FindOptions),
+  ...shake({ sort, limit, skip }),
 });
