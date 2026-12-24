@@ -1,29 +1,39 @@
-import type { Collection, Db, Document } from 'mongodb';
+import type { Db, Document } from 'mongodb';
 
-// ponytail: Pick'd from the driver's own Collection<T> — stays accurate across mongodb
-// v5/v6/v7 without hand-duplicating method signatures. CollectionLike is the full method
-// surface the repository exercises; it appears in no production signature (the repository
-// holds the driver's real Collection) and exists for test fixtures and the type tests that
-// pin driver assignability. Only DatabaseLike is public API.
-export type CollectionLike<T extends Document = Document> = Pick<
-  Collection<T>,
-  | 'findOne'
-  | 'find'
-  | 'findOneAndUpdate'
-  | 'findOneAndReplace'
-  | 'findOneAndDelete'
-  | 'insertOne'
-  | 'insertMany'
-  | 'updateMany'
-  | 'deleteMany'
-  | 'countDocuments'
-  | 'aggregate'
->;
+/** What `findOneAnd*` resolves to: the document, or a wrapper around it with driver 5. */
+export type FindOneAndResult<T> = T | { readonly value?: T | null } | null;
 
-// ponytail: compat/driver.ts's findOneAndModify() shim only calls the three findOneAnd*
-// methods — narrower than CollectionLike so its unit fixtures stub only what's exercised.
-export type FindOneAndModifyCollection<T extends Document = Document> = Pick<
-  Collection<T>,
+/**
+ * The part of the driver's `Collection` that the repository uses. `Collection<T>` satisfies it in
+ * every supported version, checked by the compiler where the repository opens the collection.
+ *
+ * Filters and updates are plain objects because the driver's own types cannot be resolved while
+ * the document type is generic. Callers are checked before this point, by `Where` and by the schema.
+ */
+export type CollectionLike<T> = {
+  findOne(filter: object, options?: object): Promise<T | null>;
+  find(filter: object, options?: object): { toArray(): Promise<T[]> };
+  countDocuments(filter: object, options?: object): Promise<number>;
+  aggregate(pipeline: Document[], options?: object): { toArray(): Promise<Document[]> };
+  insertOne(document: object, options?: object): Promise<unknown>;
+  insertMany(documents: readonly object[], options?: object): Promise<unknown>;
+  updateMany(
+    filter: object,
+    update: object,
+    options?: object,
+  ): Promise<{ readonly modifiedCount: number }>;
+  deleteMany(filter: object, options?: object): Promise<{ readonly deletedCount: number }>;
+  findOneAndUpdate(filter: object, update: object, options: object): Promise<FindOneAndResult<T>>;
+  findOneAndReplace(
+    filter: object,
+    replacement: object,
+    options: object,
+  ): Promise<FindOneAndResult<T>>;
+  findOneAndDelete(filter: object, options: object): Promise<FindOneAndResult<T>>;
+};
+
+export type FindOneAndModifyCollection<T> = Pick<
+  CollectionLike<T>,
   'findOneAndUpdate' | 'findOneAndReplace' | 'findOneAndDelete'
 >;
 

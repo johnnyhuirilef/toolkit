@@ -48,6 +48,7 @@ export const defineCollection = <
   ensureCollectionName(name);
   ensureCollectionConfig(config, name);
   const indexes = config.indexes?.(indexFields<Doc<Schema, Id>>()) ?? [];
+  // $inferSelect and $inferInsert exist only as types, so no value can provide them.
   return Object.freeze({
     name,
     schema: ensureZodCompatSchema(config.schema, name),

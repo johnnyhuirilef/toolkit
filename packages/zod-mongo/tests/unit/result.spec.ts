@@ -1,7 +1,7 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
 
 import type { DbError } from '../../src/errors.js';
-import { ok, err, isOk, isErr } from '../../src/result.js';
+import { ok, err, isOk, isErr, collectOk } from '../../src/result.js';
 import type { Err, Ok, Result } from '../../src/result.js';
 
 describe('ok()', () => {
@@ -110,5 +110,19 @@ describe('Result discriminated union', () => {
     if (isErr(result)) {
       expect(result.error.kind).toBe('unknown');
     }
+  });
+});
+
+describe('collectOk()', () => {
+  it('should return every value in order when all results are ok', () => {
+    expect(collectOk([ok(1), ok(2), ok(3)])).toStrictEqual(ok([1, 2, 3]));
+  });
+
+  it('should return an empty list when there are no results', () => {
+    expect(collectOk([])).toStrictEqual(ok([]));
+  });
+
+  it('should return the first error when several results failed', () => {
+    expect(collectOk([ok(1), err('first'), err('second')])).toStrictEqual(err('first'));
   });
 });
