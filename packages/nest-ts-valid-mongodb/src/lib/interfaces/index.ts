@@ -1,6 +1,6 @@
 import type { ModuleMetadata, InjectionToken } from '@nestjs/common';
 import type { IndexDescription, MongoClient, MongoClientOptions, IndexDirection } from 'mongodb';
-import type { ZodSchema } from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Re-exported types from ts-valid-mongodb for better developer experience.
@@ -279,7 +279,7 @@ export type TsValidMongoCollectionDefinition = {
    * Zod schema for runtime validation and TypeScript type inference.
    * All insert/update operations will be validated against this schema.
    */
-  schema: ZodSchema;
+  schema: ZodType;
 
   /**
    * Custom injection token for the model.

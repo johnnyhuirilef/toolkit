@@ -1,4 +1,3 @@
-import type { Filter, UpdateFilter } from 'mongodb';
 import { describe, it, expect, vi } from 'vitest';
 
 import { findAndModifyResult } from './driver-shape.js';
@@ -27,10 +26,14 @@ describe('findOneAndModify() — update path', () => {
       findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(mockDoc)),
     });
 
-    const result = await findOneAndModify(mockCollection, { _id: 'abc' } as Filter<TestDoc>, {
-      kind: 'update',
-      update: { $set: { name: 'updated' } } as UpdateFilter<TestDoc>,
-    });
+    const result = await findOneAndModify(
+      mockCollection,
+      { _id: 'abc' },
+      {
+        kind: 'update',
+        update: { $set: { name: 'updated' } },
+      },
+    );
 
     expect(result).toEqual(mockDoc);
   });
@@ -40,8 +43,8 @@ describe('findOneAndModify() — update path', () => {
 
     const result = await findOneAndModify(
       mockCollection,
-      { _id: 'nonexistent' } as Filter<TestDoc>,
-      { kind: 'update', update: { $set: { name: 'x' } } as UpdateFilter<TestDoc> },
+      { _id: 'nonexistent' },
+      { kind: 'update', update: { $set: { name: 'x' } } },
     );
 
     expect(result).toBeNull();
@@ -51,10 +54,14 @@ describe('findOneAndModify() — update path', () => {
     const mockFindOneAndUpdate = vi.fn().mockResolvedValue(null);
     const mockCollection = makeCollection({ findOneAndUpdate: mockFindOneAndUpdate });
 
-    await findOneAndModify(mockCollection, { _id: 'abc' } as Filter<TestDoc>, {
-      kind: 'update',
-      update: { $set: { name: 'updated' } } as UpdateFilter<TestDoc>,
-    });
+    await findOneAndModify(
+      mockCollection,
+      { _id: 'abc' },
+      {
+        kind: 'update',
+        update: { $set: { name: 'updated' } },
+      },
+    );
 
     expect(mockFindOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'abc' },
@@ -71,9 +78,13 @@ describe('findOneAndModify() — delete path', () => {
       findOneAndDelete: vi.fn().mockResolvedValue(findAndModifyResult(mockDoc)),
     });
 
-    const result = await findOneAndModify(mockCollection, { _id: 'abc' } as Filter<TestDoc>, {
-      kind: 'delete',
-    });
+    const result = await findOneAndModify(
+      mockCollection,
+      { _id: 'abc' },
+      {
+        kind: 'delete',
+      },
+    );
 
     expect(result).toEqual(mockDoc);
   });
@@ -83,7 +94,7 @@ describe('findOneAndModify() — delete path', () => {
 
     const result = await findOneAndModify(
       mockCollection,
-      { _id: 'nonexistent' } as Filter<TestDoc>,
+      { _id: 'nonexistent' },
       { kind: 'delete' },
     );
 
@@ -98,7 +109,7 @@ describe('findOneAndModify() — delete path', () => {
       findOneAndUpdate: mockFindOneAndUpdate,
     });
 
-    await findOneAndModify(mockCollection, { _id: 'abc' } as Filter<TestDoc>, { kind: 'delete' });
+    await findOneAndModify(mockCollection, { _id: 'abc' }, { kind: 'delete' });
 
     expect(mockFindOneAndDelete).toHaveBeenCalledTimes(1);
     expect(mockFindOneAndUpdate).not.toHaveBeenCalled();

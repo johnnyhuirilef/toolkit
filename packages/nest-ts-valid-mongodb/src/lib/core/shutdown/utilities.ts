@@ -30,7 +30,7 @@ export const isValidConnectionWrapper = (value: unknown): value is MongoDatabase
     typeof value === 'object' &&
     value !== null &&
     'close' in value &&
-    typeof (value as { close: unknown }).close === 'function' &&
+    typeof value.close === 'function' &&
     'client' in value
   );
 };

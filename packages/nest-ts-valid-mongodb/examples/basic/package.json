@@ -22,17 +22,18 @@
   "dependencies": {
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
+    "@nestjs/platform-express": "^11.2.15",
     "@nestjs/testing": "^11.0.1",
     "@ioni/nest-ts-valid-mongodb": "workspace:*",
-    "mongodb": "^6.0.0",
+    "mongodb": "^7.9.0",
     "supertest": "^7.0.0",
-    "zod": "^3.23.0"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^9.18.0",
-    "@nestjs/cli": "^11.0.0",
-    "@nestjs/schematics": "^11.0.0",
+    "@nestjs/cli": "^12.1.0",
+    "@nestjs/schematics": "^12.1.0",
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.10.7",

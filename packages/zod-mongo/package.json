@@ -75,12 +75,12 @@
     "url": "https://github.com/sponsors/johnnyhuirilef"
   },
   "devDependencies": {
-    "@nx/vite": "^22.0.0",
-    "@testcontainers/mongodb": "^11.10.0",
+    "@testcontainers/mongodb": "^12.2.3",
     "jsonc-eslint-parser": "^2.0.0",
     "tsdown": "^0.22.3",
     "tsx": "^4.0.0",
-    "vitest": "^3.0.0"
+    "typescript": "~5.9.2",
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "radashi": "^12.8.1"

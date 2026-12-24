@@ -1,6 +1,6 @@
 import type { DynamicModule, OnApplicationShutdown, Provider } from '@nestjs/common';
 import { Global, Inject, Logger, Module, Optional } from '@nestjs/common';
-import type { ModuleRef } from '@nestjs/core';
+import { ModuleRef } from '@nestjs/core';
 import type TsValidMongoDb from 'ts-valid-mongodb';
 import { Schema } from 'ts-valid-mongodb';
 
@@ -48,6 +48,7 @@ import { resolveShutdownConfig } from './shutdown/utilities';
 @Module({})
 export class TsValidMongoModule implements OnApplicationShutdown {
   constructor(
+    @Inject(ModuleRef)
     private readonly moduleReference: ModuleRef,
     @Optional()
     @Inject(TS_VALID_MONGO_CONNECTION_TOKENS)

@@ -52,7 +52,7 @@ export default [
             '{projectRoot}/vite.config.{js,ts,mjs,mts}',
             '{projectRoot}/vitest.config.{js,ts,mjs,mts}',
           ],
-          ignoredDependencies: ['vitest', '@nx/vite', '@testcontainers/mongodb', 'tsdown'],
+          ignoredDependencies: ['vitest', '@testcontainers/mongodb', 'tsdown'],
         },
       ],
     },

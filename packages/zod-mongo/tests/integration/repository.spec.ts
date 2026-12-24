@@ -8,6 +8,8 @@ import * as z from 'zod';
 
 import { createRepository, defineCollection, syncIndexes, uniqueIndex } from '../../src/index.js';
 
+// z.email() does not exist in Zod 3, which this suite also runs against.
+// eslint-disable-next-line @typescript-eslint/no-deprecated
 const schema = z.object({ name: z.string(), email: z.string().email() });
 
 const UserCollection = defineCollection('users', {
@@ -544,7 +546,7 @@ describe('compound _id strategy (ZodCompat object)', () => {
     await repo.insert({ _id: idAB, role: 'owner' });
 
     // Querying with same values but different key order returns null
-    const found = await repo.findById({ userId: 'y', tenantId: 'x' } as typeof idAB);
+    const found = await repo.findById({ userId: 'y', tenantId: 'x' });
     expect(found.ok).toBe(true);
     if (!found.ok) return;
     expect(found.value).toBeNull();

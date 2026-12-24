@@ -13,7 +13,6 @@
   },
   "ignore": ["packages/nest-ts-valid-mongodb/**"],
   "ignoreDependencies": [
-    "@nx/vite",
     "@cspell/dict-es-es",
     "jsonc-eslint-parser",
     "typedoc",

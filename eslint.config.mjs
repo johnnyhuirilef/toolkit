@@ -118,6 +118,8 @@ const createImportRules = () => [
   {
     files: ['**/*.ts', '**/*.tsx'],
     rules: {
+      // Reports Partial<> over a generic schema as `{}`, which it only is before instantiation.
+      '@typescript-eslint/no-generated-empty-object-type': 'off',
       'import/default': ['off'],
       'import/order': [
         'error',
@@ -132,7 +134,7 @@ const createImportRules = () => [
         {
           selector:
             "ImportDeclaration[source.value='zod']:not([importKind='type']) > ImportSpecifier[imported.name='z']:not([importKind='type'])",
-          message: "Use 'import * as z from \"zod\"' instead of the named import.",
+          message: 'Use \'import * as z from "zod"\' instead of the named import.',
         },
       ],
     },
@@ -271,6 +273,9 @@ const createTestingConfiguration = () => [
   {
     files: ['**/*.spec.ts', '**/*.test.ts', '**/tests/**/*.ts', '**/test/**/*.ts'],
     rules: {
+      // Driver classes are stubbed with plain objects, and `void x` marks compile-time assertions.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
+      '@typescript-eslint/no-meaningless-void-operator': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
@@ -289,7 +294,10 @@ const createSpellCheckRules = () => ({
   ...cspellConfigs.recommended,
   rules: {
     ...cspellConfigs.recommended.rules,
-    '@cspell/spellchecker': ['warn', { cspell: { words: ['ioni', 'Huirilef', 'radashi', 'tryit', 'forfeature', 'paramtypes'] } }],
+    '@cspell/spellchecker': [
+      'warn',
+      { cspell: { words: ['ioni', 'Huirilef', 'radashi', 'tryit', 'forfeature', 'paramtypes'] } },
+    ],
   },
 });
 
