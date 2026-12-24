@@ -3,6 +3,7 @@ import type {
   FindOneAndReplaceOptions,
   FindOneAndUpdateOptions,
 } from 'mongodb';
+import { isNullish } from 'radashi';
 
 import type { FindOneAndModifyCollection, FindOneAndResult } from '../collection-like.js';
 
@@ -20,11 +21,11 @@ type FindOneAndModifyOp =
   | { kind: 'upsert'; replacement: object; options?: FindOneAndReplaceOptions };
 
 // Decided by version, not by shape: a stored document may have a `value` field of its own.
-const isWrapped = <T>(raw: FindOneAndResult<T>): raw is { readonly value?: T | null } | null =>
-  MONGO_MAJOR <= 5;
+const isWrapped = <T>(raw: FindOneAndResult<T>): raw is { readonly value?: T | null } =>
+  !isNullish(raw) && MONGO_MAJOR <= 5;
 
 const unwrap = <T>(raw: FindOneAndResult<T>): T | null =>
-  isWrapped(raw) ? (raw?.value ?? null) : (raw ?? null);
+  (isWrapped(raw) ? raw.value : raw) ?? null;
 
 export const findOneAndModify = async <T>(
   collection: FindOneAndModifyCollection<T>,
