@@ -191,11 +191,12 @@ by one of the `imports`. Give exactly one of `useFactory`, `useClass` or `useExi
 
 ## Injection
 
-| Decorator                                   | Injects                                                       |
-| ------------------------------------------- | ------------------------------------------------------------- |
-| `@InjectRepository(Users, connectionName?)` | The `Repository<typeof Users>` registered with `forFeature`   |
-| `@InjectConnection(connectionName?)`        | The driver's `Db`, for anything the repository does not cover |
-| `@InjectClientWrapper(connectionName?)`     | `{ client, close }`, when you need the `MongoClient` itself   |
+| Decorator                                    | Injects                                                       |
+| -------------------------------------------- | ------------------------------------------------------------- |
+| `@InjectRepository(Users, connectionName?)`  | The `Repository<typeof Users>` registered with `forFeature`   |
+| `@InjectConnection(connectionName?)`         | The driver's `Db`, for anything the repository does not cover |
+| `@InjectClientWrapper(connectionName?)`      | `{ client, close }`, when you need the `MongoClient` itself   |
+| `@InjectTransactionService(connectionName?)` | The `MongoTransactionService` of that connection              |
 
 ## Handling errors
 
@@ -324,12 +325,19 @@ constructor(
 ) {}
 ```
 
-For transactions, use `MongoTransactionModule.forFeature({ connectionName: 'analytics' })`.
+For transactions, import `MongoTransactionModule.forFeature({ connectionName: 'analytics' })` and
+inject its service by the same name:
+
+```typescript
+constructor(
+  @InjectTransactionService('analytics') private readonly transactions: MongoTransactionService,
+) {}
+```
 
 > [!WARNING]
 >
-> **Import `MongoTransactionModule` only once per feature module.** Every connection shares the
-> `MongoTransactionService` token, so with two imports you get the service of only one of them.
+> **With several connections in one module, always use `@InjectTransactionService`.** Injecting
+> `MongoTransactionService` by its class gives you the first connection the module imports.
 
 ## Indexes at startup
 
@@ -458,6 +466,7 @@ the [security policy](https://github.com/johnnyhuirilef/toolkit/blob/main/SECURI
 | `getRepositoryToken(name, connectionName?)`       | Token behind `@InjectRepository`                            |
 | `getConnectionToken(connectionName?)`             | Token behind `@InjectConnection`                            |
 | `getClientWrapperToken(connectionName?)`          | Token behind `@InjectClientWrapper`                         |
+| `getTransactionServiceToken(connectionName?)`     | Token behind `@InjectTransactionService`                    |
 | `DEFAULT_CONNECTION_NAME`                         | `'default'`                                                 |
 | `MongoConnectionError`, `MongoConfigurationError` | Errors thrown at startup                                    |
 

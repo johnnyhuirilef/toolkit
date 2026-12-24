@@ -4,7 +4,12 @@ export const DEFAULT_CONNECTION_NAME = 'default';
 
 const TOKEN_NAMESPACE = '@code-lovers/nest-mongo';
 
-type ConnectionTokenKind = 'connection' | 'client-wrapper' | 'options' | 'repository';
+type ConnectionTokenKind =
+  | 'connection'
+  | 'client-wrapper'
+  | 'options'
+  | 'repository'
+  | 'transaction-service';
 
 const createConnectionScopedToken = (
   kind: ConnectionTokenKind,
@@ -22,6 +27,10 @@ export const getRepositoryToken = (
   collectionName: string,
   connectionName: string = DEFAULT_CONNECTION_NAME,
 ): string => createConnectionScopedToken('repository', connectionName, collectionName);
+
+export const getTransactionServiceToken = (
+  connectionName: string = DEFAULT_CONNECTION_NAME,
+): string => createConnectionScopedToken('transaction-service', connectionName);
 
 // Internal — resolves a registration's options for `forFeature` repository providers.
 // Not exported from index.ts.
