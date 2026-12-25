@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.5.2...nest-mongo-v0.6.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **nest-ts-valid-mongodb:** move to @code-lovers with its own model ([#114](https://github.com/johnnyhuirilef/toolkit/issues/114))
+* declarative collection API under the @code-lovers scope ([#112](https://github.com/johnnyhuirilef/toolkit/issues/112))
+* **nest-mongo:** connectionName accepts only strings; DEFAULT_CONNECTION symbol is replaced by DEFAULT_CONNECTION_NAME = 'default'; token string values changed.
+
+### Features
+
+* declarative collection API under the [@code-lovers](https://github.com/code-lovers) scope ([#112](https://github.com/johnnyhuirilef/toolkit/issues/112)) ([d106954](https://github.com/johnnyhuirilef/toolkit/commit/d106954de651fb91a558085b3ea70b825913beaa))
+* **nest-mongo:** per-connection core modules, useClass/useExisting and isolated shutdown ([#108](https://github.com/johnnyhuirilef/toolkit/issues/108)) ([71b20d1](https://github.com/johnnyhuirilef/toolkit/commit/71b20d18d6edb0266877f385e7da180dc2d92474))
+* **nest-ts-valid-mongodb:** move to [@code-lovers](https://github.com/code-lovers) with its own model ([#114](https://github.com/johnnyhuirilef/toolkit/issues/114)) ([5f1449b](https://github.com/johnnyhuirilef/toolkit/commit/5f1449b762ff0dcd614fbcb692e0a26da4eab356))
+* ship migration rules and an agent prompt with each package ([#115](https://github.com/johnnyhuirilef/toolkit/issues/115)) ([8b3e73e](https://github.com/johnnyhuirilef/toolkit/commit/8b3e73e4c32163b0f270ec830f65e0a9207c4017))
+
 ## [0.5.2](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.5.1...nest-mongo-v0.5.2) (2026-07-10)
 
 
