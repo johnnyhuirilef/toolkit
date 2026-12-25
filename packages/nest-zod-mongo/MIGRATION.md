@@ -5,7 +5,7 @@
 > breaks until you decide to migrate.
 
 0.6.0 is a breaking release with no compatibility layer. It requires `@code-lovers/mongo` 0.5 and
-`mongodb` 6 or later. Stored documents do not change.
+`mongodb` 5.9 or later. Stored documents do not change.
 
 ## Steps
 
