@@ -11,6 +11,7 @@ export default defineConfig(() => ({
     watch: false,
     globals: true,
     environment: 'node',
+    setupFiles: ['reflect-metadata'],
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],
     testTimeout: 30_000,
@@ -18,7 +19,7 @@ export default defineConfig(() => ({
     coverage: {
       reportsDirectory: '../../coverage/packages/nest-ts-valid-mongodb',
       provider: 'v8' as const,
-      reporter: ['text', 'json-summary', 'json'], // <--- ADDED JSON for coverage-final.json
+      reporter: ['text', 'json-summary', 'json'],
     },
   },
 }));

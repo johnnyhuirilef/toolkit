@@ -18,6 +18,8 @@ const createIgnoreRules = () => ({
   ignores: [
     '**/dist/**',
     '**/node_modules/**',
+    // Standalone applications that import the package by its name, as a consumer does.
+    '**/examples/**',
     '.github/instructions/**',
     '.agents/**',
     '.claude/**',
@@ -182,6 +184,7 @@ const createUnicornRules = () => ({
           // zod-mongo / nest-zod-mongo domain names — each package has these in its own allowList too
           Def: true,
           Db: true,
+          db: true,
           Doc: true,
           Err: true,
           err: true,

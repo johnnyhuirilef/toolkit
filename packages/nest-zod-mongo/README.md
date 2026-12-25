@@ -58,7 +58,7 @@ npm install @code-lovers/nest-mongo @code-lovers/mongo mongodb zod
 | ------------------ | ----------------------------------------------------- |
 | Node.js            | 22 or later                                           |
 | NestJS             | 10 and 11                                             |
-| `mongodb`          | 6 and 7                                               |
+| `mongodb`          | 5.9 or later, 6 and 7                                 |
 | `zod`              | 3 and 4                                               |
 | `@nestjs/terminus` | 10 or later, only for [health checks](#health-checks) |
 

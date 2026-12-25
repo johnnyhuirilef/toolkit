@@ -15,10 +15,10 @@ const setup = () => {
 };
 
 describe('package.json', () => {
-  // Shared clients rely on MongoClient.close() being idempotent, verified on the 6.x driver.
-  it('requires mongodb >=6.0.0 as a peer dependency', () => {
+  // Shared clients rely on MongoClient.close() being idempotent, verified from driver 5.9 on.
+  it('requires mongodb >=5.9.0 as a peer dependency', () => {
     const { manifest } = setup();
 
-    expect(manifest.peerDependencies.mongodb).toBe('>=6.0.0');
+    expect(manifest.peerDependencies.mongodb).toBe('>=5.9.0');
   });
 });

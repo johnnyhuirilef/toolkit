@@ -9,10 +9,14 @@
     },
     "packages/nest-zod-mongo": {
       "project": ["src/**/*.ts", "tests/**/*.ts"]
+    },
+    "packages/nest-ts-valid-mongodb": {
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
     }
   },
-  "ignore": ["packages/nest-ts-valid-mongodb/**"],
+  "ignoreWorkspaces": ["packages/nest-ts-valid-mongodb/examples/*"],
   "ignoreDependencies": [
+    "@stryker-mutator/api",
     "@cspell/dict-es-es",
     "jsonc-eslint-parser",
     "typedoc",
@@ -21,7 +25,6 @@
     "@nestjs/testing",
     "@testcontainers/mongodb",
     "mongodb",
-    "ts-valid-mongodb",
     "zod"
   ]
 }

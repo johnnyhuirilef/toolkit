@@ -1,6 +1,6 @@
 # Basic Example - NestJS + TS Valid MongoDB
 
-This is a basic example application demonstrating how to use `@ioni/nest-ts-valid-mongodb` with a standard NestJS application.
+This is a basic example application demonstrating how to use `@code-lovers/nest-ts-valid-mongodb` with a standard NestJS application.
 
 ## Prerequisites
 

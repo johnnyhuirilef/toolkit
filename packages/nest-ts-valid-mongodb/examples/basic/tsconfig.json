@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "paths": {
-      "@ioni/nest-ts-valid-mongodb": ["../../src/index.ts"]
+      "@code-lovers/nest-ts-valid-mongodb": ["../../src/index.ts"]
     },
     "module": "nodenext",
     "moduleResolution": "nodenext",

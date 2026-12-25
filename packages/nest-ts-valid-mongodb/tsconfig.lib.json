@@ -1,9 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "moduleResolution": "nodenext",
-    "outDir": "../../dist/out-tsc",
+    "outDir": "../../dist/out-tsc/nest-ts-valid-mongodb",
     "declaration": true,
     "types": ["node"]
   },
@@ -23,5 +22,13 @@
     "src/**/*.spec.jsx",
     "jest.config.ts",
     "jest.config.cts"
+  ],
+  "references": [
+    {
+      "path": "../nest-zod-mongo/tsconfig.lib.json"
+    },
+    {
+      "path": "../zod-mongo/tsconfig.lib.json"
+    }
   ]
 }

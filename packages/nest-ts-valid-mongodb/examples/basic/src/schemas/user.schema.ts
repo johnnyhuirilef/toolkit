@@ -1,8 +1,8 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const UserSchema = z.object({
   name: z.string(),
-  email: z.string().email(),
+  email: z.email(),
   age: z.number().int().min(0),
 });
 
