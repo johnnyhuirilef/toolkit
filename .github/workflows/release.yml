@@ -4,15 +4,14 @@ on:
     branches:
       - main
 
-permissions:
-  contents: write
-  pull-requests: write
-  packages: write
-  id-token: write # Required for npm provenance
+permissions: {}
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
       paths_released: ${{ steps.release.outputs.paths_released }}
@@ -30,6 +29,9 @@ jobs:
     if: needs.release-please.outputs.releases_created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
     strategy:
       fail-fast: false
       matrix:
@@ -51,18 +53,8 @@ jobs:
       - name: Enable corepack
         run: corepack enable pnpm
 
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - name: Setup pnpm cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
+      # No dependency cache in the job that publishes, so a poisoned cache
+      # cannot change the package.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
         env:
@@ -114,18 +106,18 @@ jobs:
           echo "Running publint..."
           cd "${{ matrix.path }}" && pnpm exec publint .
 
-      - name: Publish to NPM
-        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
-        with:
-          timeout_minutes: 5
-          max_attempts: 3
-          retry_wait_seconds: 30
-          command: |
-            cd ${{ matrix.path }}
-            pnpm publish --provenance --access public --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Install npm with staged publishing
+        run: npm install --global npm@11.21.0
+
+      # npm trusted publishing: npm exchanges the OIDC token of this job for a
+      # short-lived token, so the repository stores no npm token. The token can
+      # only stage the version. A maintainer approves it with 2FA.
+      # pnpm packs because npm does not resolve the workspace: ranges.
+      - name: Stage the version on npm
+        working-directory: ${{ matrix.path }}
+        run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP/package"
+          npm stage publish "$RUNNER_TEMP"/package/*.tgz --provenance --access public
 
   discord-notification:
     needs: [release-please, publish]
@@ -156,12 +148,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if [ "$PUBLISH_RESULT" = "success" ]; then
-            title="New Release Published!"
-            description="A new version of **${PACKAGE_NAME}** has been published to NPM."
+            title="Release waiting for approval"
+            description="A new version of **${PACKAGE_NAME}** is staged on npm. Approve it in Staged Packages to publish it."
             color=15418782
           else
             title="Release Failed!"
-            description="Failed to publish **${PACKAGE_NAME}**. Check the workflow logs."
+            description="Failed to stage **${PACKAGE_NAME}**. Check the workflow logs."
             color=15548997
           fi
 

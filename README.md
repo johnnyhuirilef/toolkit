@@ -82,7 +82,11 @@ npm install https://pkg.pr.new/@code-lovers/mongo@<commit>
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), and a Git hook
 checks them. [release-please](https://github.com/googleapis/release-please) reads them to open one
-release pull request per package. Merging that pull request publishes the package to npm.
+release pull request per package.
+
+Merging that pull request stages the version on npm, without publishing it. A maintainer then
+approves it with 2FA in **Staged Packages** on npm. When you release several packages, approve
+`mongo` first, then `nest-mongo`, then `nest-ts-valid-mongodb`: each one depends on the previous.
 
 ## Security
 
