@@ -12,6 +12,13 @@ severity: warning
 message: defineCollection takes the name as its first argument
 rule:
   pattern: 'defineCollection({ name: $NAME, $$$REST })'
+  # The edit would lose comments, and a spread can carry another name. Both are left as they are.
+  not:
+    has:
+      field: arguments
+      has:
+        kind: object
+        has: { any: [{ kind: comment }, { kind: spread_element }] }
   inside:
     kind: program
     stopBy: end
@@ -26,6 +33,13 @@ severity: warning
 message: defineCollection takes the name as its first argument
 rule:
   pattern: 'defineCollection({ $$$BEFORE, name: $NAME, $$$REST })'
+  # The edit would lose comments, and a spread can carry another name. Both are left as they are.
+  not:
+    has:
+      field: arguments
+      has:
+        kind: object
+        has: { any: [{ kind: comment }, { kind: spread_element }] }
   inside:
     kind: program
     stopBy: end
@@ -40,6 +54,13 @@ severity: warning
 message: defineCollection takes the name as its first argument
 rule:
   pattern: 'defineCollection({ $$$BEFORE, name: $NAME })'
+  # The edit would lose comments, and a spread can carry another name. Both are left as they are.
+  not:
+    has:
+      field: arguments
+      has:
+        kind: object
+        has: { any: [{ kind: comment }, { kind: spread_element }] }
   inside:
     kind: program
     stopBy: end

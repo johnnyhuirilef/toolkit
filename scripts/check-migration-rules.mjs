@@ -1,5 +1,5 @@
 // Applies the migration rules that each package publishes to its fixture, as a consumer does, and
-// compares the result. Pass --update to accept the current output.
+// compares the result. Files named untouched.txt must not change. Pass --update to accept the current output.
 import { execFileSync } from 'node:child_process';
 import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,11 @@ const failures = globSync('packages/*/migrations/*/rules.yml').flatMap((rules) =
   const after = `${fixture}after.txt`;
   const { migrated, isStable } = applyRules(rules, `${fixture}before.txt`);
   if (update) writeFileSync(after, migrated);
+  const untouched = `${fixture}untouched.txt`;
   return [
+    ...(applyRules(rules, untouched).migrated === read(untouched)
+      ? []
+      : [`${rules}: changes ${untouched}`]),
     ...(isStable ? [] : [`${rules}: still changes files after ${PASSES} passes`]),
     ...(read(after) === migrated ? [] : [`${rules}: the output differs from ${after}`]),
   ];

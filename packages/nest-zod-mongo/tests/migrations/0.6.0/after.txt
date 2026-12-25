@@ -11,3 +11,4 @@ export type { Health };
 export const mixed = import('@code-lovers/nest-mongo');
 import { MongoHealthModule as Mixed, MongoTransactionService } from '@code-lovers/nest-mongo';
 export { Mixed, MongoTransactionService };
+export { DEFAULT_CONNECTION };

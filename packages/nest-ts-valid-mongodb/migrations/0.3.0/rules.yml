@@ -10,6 +10,7 @@ id: shutdown-timeout
 language: TypeScript
 severity: warning
 message: shutdownTimeout is now shutdownTimeoutMs
+# Only next to databaseName, because other libraries have an option with the same name.
 rule:
   kind: property_identifier
   regex: '^shutdownTimeout$'
@@ -17,9 +18,13 @@ rule:
     kind: pair
     field: key
     inside:
-      kind: program
-      stopBy: end
-      has:
-        kind: import_statement
-        has: { field: source, regex: '@(ioni|code-lovers)/nest-ts-valid-mongodb.$' }
+      kind: object
+      has: { kind: pair, has: { field: key, regex: '^databaseName$' } }
+      not: { has: { kind: pair, has: { field: key, regex: '^shutdownTimeoutMs$' } } }
+      inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: import_statement
+          has: { field: source, regex: '@(ioni|code-lovers)/nest-ts-valid-mongodb.$' }
 fix: shutdownTimeoutMs

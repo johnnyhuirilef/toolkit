@@ -34,6 +34,7 @@ message: DEFAULT_CONNECTION is now DEFAULT_CONNECTION_NAME
 rule:
   kind: identifier
   regex: '^DEFAULT_CONNECTION$'
+  not: { inside: { kind: export_specifier } }
   inside:
     kind: program
     stopBy: end
@@ -41,5 +42,6 @@ rule:
       kind: import_statement
       all:
         - has: { field: source, regex: '@(wenu|code-lovers)/nest-mongo.$' }
-        - has: { stopBy: end, kind: import_specifier, regex: '^DEFAULT_CONNECTION(_NAME)?$' }
+        - has: { stopBy: end, kind: import_specifier, regex: '^DEFAULT_CONNECTION$' }
+        - not: { has: { stopBy: end, kind: import_specifier, regex: '^DEFAULT_CONNECTION_NAME$' } }
 fix: DEFAULT_CONNECTION_NAME

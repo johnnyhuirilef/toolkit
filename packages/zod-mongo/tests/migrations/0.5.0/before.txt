@@ -36,3 +36,11 @@ export const Indexed = defineCollection({
   indexes: [index({ email: 1 }, { unique: true })],
 });
 export const admins = (users: UserRepository) => users.find({ name: 'a' }, { limit: 10 });
+
+export const Commented = defineCollection({
+  // The name is part of the contract with the data team.
+  name: 'commented',
+  schema: z.object({ at: z.date() }), // no time zone
+});
+const base = { name: 'base', schema: z.object({ at: z.date() }) };
+export const Spread = defineCollection({ name: 'spread', ...base });
