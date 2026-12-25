@@ -53,12 +53,12 @@ Coming from `@wenu/mongo`? Read the
 npm install @code-lovers/mongo mongodb zod
 ```
 
-| Requirement | Supported versions           |
-| ----------- | ---------------------------- |
-| Node.js     | 22 or later                  |
-| `mongodb`   | 5, 6 and 7                   |
-| `zod`       | 3 and 4                      |
-| Modules     | ESM and CommonJS, both typed |
+| Requirement | Supported versions                             |
+| ----------- | ---------------------------------------------- |
+| Node.js     | 22 or later                                    |
+| `mongodb`   | 5, 6, 7 and 8 (8 needs Node.js 22.24 or later) |
+| `zod`       | 3 and 4                                        |
+| Modules     | ESM and CommonJS, both typed                   |
 
 ## Quick start
 

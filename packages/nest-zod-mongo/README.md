@@ -54,13 +54,13 @@ transactions behave differently.
 npm install @code-lovers/nest-mongo @code-lovers/mongo mongodb zod
 ```
 
-| Requirement        | Supported versions                                    |
-| ------------------ | ----------------------------------------------------- |
-| Node.js            | 22 or later                                           |
-| NestJS             | 10 and 11                                             |
-| `mongodb`          | 5.9 or later, 6 and 7                                 |
-| `zod`              | 3 and 4                                               |
-| `@nestjs/terminus` | 10 or later, only for [health checks](#health-checks) |
+| Requirement        | Supported versions                                        |
+| ------------------ | --------------------------------------------------------- |
+| Node.js            | 22 or later                                               |
+| NestJS             | 10 and 11                                                 |
+| `mongodb`          | 5.9 or later, 6, 7 and 8 (8 needs Node.js 22.24 or later) |
+| `zod`              | 3 and 4                                                   |
+| `@nestjs/terminus` | 10 or later, only for [health checks](#health-checks)     |
 
 ## Quick start
 

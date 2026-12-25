@@ -1,9 +1,9 @@
-# Ioni's Toolkit
+# Code Lovers Toolkit
 
 [![CI](https://github.com/johnnyhuirilef/toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/johnnyhuirilef/toolkit/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/johnnyhuirilef/toolkit)](LICENSE)
 
-TypeScript libraries for working with MongoDB: describe a collection once with Zod, and get typed
+Type-safe MongoDB for Node.js and NestJS. Describe a collection once with Zod, and get typed
 repositories that return errors instead of throwing them.
 
 ```typescript
@@ -31,6 +31,10 @@ npm install @code-lovers/mongo mongodb zod
 # With NestJS
 npm install @code-lovers/nest-mongo @code-lovers/mongo mongodb zod
 ```
+
+Already using `@ioni/nest-ts-valid-mongodb`? It continues as
+[`@code-lovers/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb), with injected models instead
+of repositories. For a new project, prefer `@code-lovers/nest-mongo`.
 
 Upgrading from an older package:
 
@@ -64,6 +68,17 @@ pnpm nx build nest-zod-mongo
 | `zod-mongo`             | `@code-lovers/mongo`                 | `packages/zod-mongo`             |
 | `nest-zod-mongo`        | `@code-lovers/nest-mongo`            | `packages/nest-zod-mongo`        |
 | `nest-ts-valid-mongodb` | `@code-lovers/nest-ts-valid-mongodb` | `packages/nest-ts-valid-mongodb` |
+
+### Try a change before its release
+
+Each pull request from a branch of this repository publishes its packages to
+[pkg.pr.new](https://pkg.pr.new). A comment on the pull request shows the command to install them:
+
+```bash
+npm install https://pkg.pr.new/@code-lovers/mongo@<commit>
+```
+
+### Releases
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), and a Git hook
 checks them. [release-please](https://github.com/googleapis/release-please) reads them to open one

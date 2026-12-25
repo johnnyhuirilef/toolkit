@@ -31,7 +31,7 @@ src/
   query.ts          — Where, Sort, FindQuery types and the find()/findOne() query guards
   compat/
     zod.ts          — ZodCompat structural type, Infer<T>, InferInput<T>
-    driver.ts       — findOneAndModify() shim for MongoDB v5/v6/v7 API differences
+    driver.ts       — findOneAndModify() shim for MongoDB v5/v6/v7/v8 API differences
 tests/
   unit/             — Vitest unit tests, no Docker
   integration/      — Vitest + @testcontainers/mongodb (requires Docker)
@@ -109,7 +109,7 @@ Maps any throwable to `DbError`. ZodError → `kind: 'validation'`, `NotFoundErr
 `MongoSystemError` → `MongoError`) sit on separate branches of the hierarchy — neither extends the
 other — so both need an explicit `instanceof` check. `MongoNetworkTimeoutError` extends
 `MongoNetworkError`, so it's covered without a separate branch. Verified identical across mongodb
-v5/v6/v7 (the peer range this package supports).
+v5/v6/v7/v8 (the peer range this package supports).
 
 ### ID strategies
 
@@ -125,10 +125,10 @@ end-to-end.
 
 ### MongoDB driver compat shim
 
-`src/compat/driver.ts` exports `findOneAndModify()`. It handles the v5/v6/v7 API difference:
+`src/compat/driver.ts` exports `findOneAndModify()`. It handles the v5/v6/v7/v8 API difference:
 
 - v5: `findOneAndUpdate`/`findOneAndDelete` return `ModifyResult<T>` (`{ value: WithId<T> | null }`)
-- v6/v7: return `WithId<T> | null` directly
+- v6/v7/v8: return `WithId<T> | null` directly
 
 `MONGO_MAJOR` is detected once at module load via `require('mongodb/package.json')`. It **cannot be
 mocked in Vitest ESM**. Tests for this shim must test observable contract (what the function
