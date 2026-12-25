@@ -1,0 +1,40 @@
+name: Preview packages
+
+# Publishes the packages of each PR to pkg.pr.new, so you can install them
+# before the release. It needs the pkg.pr.new GitHub App on the repository.
+# Only PRs from branches of this repository publish a preview.
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Enable corepack
+        run: corepack enable pnpm
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build publishable packages
+        run: pnpm nx run-many -t build -p zod-mongo,nest-zod-mongo,nest-ts-valid-mongodb
+
+      # One command for the three packages, so each preview depends on the
+      # previews of the others and not on the versions on npm.
+      - name: Publish the previews
+        run:
+          pnpm exec pkg-pr-new publish --pnpm --previewVersion --commentWithSha
+          './packages/zod-mongo' './packages/nest-zod-mongo' './packages/nest-ts-valid-mongodb'

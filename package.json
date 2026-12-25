@@ -52,6 +52,7 @@
     "lint-staged": "^16.2.7",
     "mongodb": "^7.9.0",
     "nx": "24.2.1",
+    "pkg-pr-new": "0.0.96",
     "prettier": "3.6.2",
     "publint": "0.3.21",
     "tslib": "^2.3.0",
