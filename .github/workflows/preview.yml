@@ -34,7 +34,9 @@ jobs:
 
       # One command for the three packages, so each preview depends on the
       # previews of the others and not on the versions on npm.
+      # --previewVersion does not update the peer ranges between them without
+      # --peerDeps, and npm then refuses to install nest-mongo.
       - name: Publish the previews
         run:
-          pnpm exec pkg-pr-new publish --pnpm --previewVersion --commentWithSha
+          pnpm exec pkg-pr-new publish --pnpm --previewVersion --peerDeps --commentWithSha
           './packages/zod-mongo' './packages/nest-zod-mongo' './packages/nest-ts-valid-mongodb'
