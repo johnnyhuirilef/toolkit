@@ -173,6 +173,10 @@ jobs:
       - name: Check workspace peer-dependency ranges
         run: node scripts/check-peer-ranges.mjs
 
+      # --- MIGRATION RULES SHIPPED TO CONSUMERS ---
+      - name: Check the migration rules against their fixtures
+        run: pnpm exec node scripts/check-migration-rules.mjs
+
   peer-dependency-matrix:
     runs-on: ubuntu-latest
     strategy:

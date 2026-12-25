@@ -1,0 +1,28 @@
+import { createRepository, defineCollection, index } from '@code-lovers/mongo';
+import type { Doc, Repository } from '@code-lovers/mongo';
+import * as z from 'zod';
+
+const NAME = 'audits';
+
+export const Users = defineCollection('users', { schema: z.object({ id: z.string(), name: z.string() }),
+idStrategy: 'uuid', });
+
+export const Orders = defineCollection('orders', { schema: z.object({ total: z.number() }), idStrategy: 'objectid', });
+
+export const Events = defineCollection('events', { schema: z.object({ kind: z.string() }) });
+
+export const Audits = defineCollection(NAME, { schema: z.object({ at: z.date() }) });
+
+export type User = typeof Users.$inferSelect;
+export type Order = typeof Orders.$inferSelect;
+export type UserRepository = Repository<typeof Users>;
+export type OrderRepository = Repository<typeof Orders>;
+
+export const other = { id: 'uuid', name: 'users' };
+
+// Left for the prompt: they need a decision or type information.
+const name = 'shorthand';
+export const Shorthand = defineCollection({ name, schema: z.object({ at: z.date() }) });
+export const Indexed = defineCollection('indexed', { schema: z.object({ email: z.string() }),
+indexes: [index({ email: 1 }, { unique: true })], });
+export const admins = (users: UserRepository) => users.find({ name: 'a' }, { limit: 10 });

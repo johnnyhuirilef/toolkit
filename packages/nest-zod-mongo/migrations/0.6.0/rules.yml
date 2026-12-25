@@ -1,0 +1,45 @@
+# Mechanical part of the migration to @code-lovers/nest-mongo 0.6. See ../../MIGRATION.md.
+id: package-name
+language: TypeScript
+severity: warning
+message: The package is now @code-lovers/nest-mongo
+rule: { kind: string_fragment, regex: '^@wenu/nest-mongo$' }
+fix: '@code-lovers/nest-mongo'
+---
+id: health-entry-point
+language: TypeScript
+severity: warning
+message: The health check has its own entry point
+# Only imports without other names. Mixed imports must be split by hand.
+rule:
+  kind: string_fragment
+  regex: '^@code-lovers/nest-mongo$'
+  inside:
+    kind: string
+    inside:
+      kind: import_statement
+      all:
+        - has: { stopBy: end, kind: import_specifier }
+        - not:
+            has:
+              stopBy: end
+              kind: import_specifier
+              not: { has: { field: name, regex: '^MongoHealth(Module|Indicator)$' } }
+fix: '@code-lovers/nest-mongo/health'
+---
+id: default-connection-name
+language: TypeScript
+severity: warning
+message: DEFAULT_CONNECTION is now DEFAULT_CONNECTION_NAME
+rule:
+  kind: identifier
+  regex: '^DEFAULT_CONNECTION$'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      all:
+        - has: { field: source, regex: '@(wenu|code-lovers)/nest-mongo.$' }
+        - has: { stopBy: end, kind: import_specifier, regex: '^DEFAULT_CONNECTION(_NAME)?$' }
+fix: DEFAULT_CONNECTION_NAME

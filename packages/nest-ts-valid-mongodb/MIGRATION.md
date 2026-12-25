@@ -5,6 +5,29 @@
 
 Stored documents and collection names do not change.
 
+## Automated migration
+
+Optional. The package includes [ast-grep](https://ast-grep.github.io) rules for the mechanical
+changes, and a prompt for your coding agent for the rest. Start without uncommitted changes, and
+install the new version as in step 1.
+
+```bash
+# Preview: prints the changes and writes nothing
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -r node_modules/@code-lovers/nest-ts-valid-mongodb/migrations/0.3.0/rules.yml src
+
+# Apply. Run it twice, because some changes depend on others, and then your formatter
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -U -r node_modules/@code-lovers/nest-ts-valid-mongodb/migrations/0.3.0/rules.yml src
+```
+
+Then ask your agent, with your own permissions and model:
+
+```text
+Read node_modules/@code-lovers/nest-ts-valid-mongodb/migrations/0.3.0/prompt.md and follow it.
+```
+
+The rules only change `.ts`, `.mts` and `.cts` files. Review the result as you would review any
+other change.
+
 ## Steps
 
 ### 1. Switch the package
@@ -28,7 +51,7 @@ the old name, the compiler may not report it, and the default of 10 seconds appl
 
 | Before                                              | After                                     |
 | --------------------------------------------------- | ----------------------------------------- |
-| `MongoDatabaseClientWrapper`                        | `Db`, from `mongodb`                      |
+| `MongoDbClientWrapper`                              | `Db`, from `mongodb`                      |
 | `wrapper.client.getDb()`                            | `db`                                      |
 | `wrapper.client.createModel(new Schema(name, zod))` | `await createModel(db, { name, schema })` |
 | `wrapper.close()`                                   | `@InjectClientWrapper()`, then `.close()` |

@@ -43,6 +43,7 @@
     "dist/*.map",
     "README.md",
     "MIGRATION.md",
+    "migrations",
     "LICENSE",
     "CHANGELOG.md"
   ],
