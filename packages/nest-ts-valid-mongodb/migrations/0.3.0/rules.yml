@@ -1,0 +1,30 @@
+# Mechanical part of the migration to @code-lovers/nest-ts-valid-mongodb 0.3. See ../../MIGRATION.md.
+id: package-name
+language: TypeScript
+severity: warning
+message: The package is now @code-lovers/nest-ts-valid-mongodb
+rule: { kind: string_fragment, regex: '^@ioni/nest-ts-valid-mongodb$' }
+fix: '@code-lovers/nest-ts-valid-mongodb'
+---
+id: shutdown-timeout
+language: TypeScript
+severity: warning
+message: shutdownTimeout is now shutdownTimeoutMs
+# Only next to databaseName, because other libraries have an option with the same name.
+rule:
+  kind: property_identifier
+  regex: '^shutdownTimeout$'
+  inside:
+    kind: pair
+    field: key
+    inside:
+      kind: object
+      has: { kind: pair, has: { field: key, regex: '^databaseName$' } }
+      not: { has: { kind: pair, has: { field: key, regex: '^shutdownTimeoutMs$' } } }
+      inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: import_statement
+          has: { field: source, regex: '@(ioni|code-lovers)/nest-ts-valid-mongodb.$' }
+fix: shutdownTimeoutMs

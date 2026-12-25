@@ -12,6 +12,7 @@
   "private": true,
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.4",
+    "@ast-grep/cli": "0.51.4",
     "@commitlint/cli": "^20.2.0",
     "@commitlint/config-conventional": "^20.2.0",
     "@cspell/dict-es-es": "^3.0.8",

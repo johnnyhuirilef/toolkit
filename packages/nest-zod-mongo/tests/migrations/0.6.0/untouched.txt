@@ -1,0 +1,3 @@
+import { DEFAULT_CONNECTION, MongoHealthModule } from './local';
+
+export const options = { connectionName: DEFAULT_CONNECTION, imports: [MongoHealthModule] };

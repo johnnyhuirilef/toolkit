@@ -1,0 +1,46 @@
+import { createRepository, defineCollection, index } from '@wenu/mongo';
+import type { Doc, Repository } from '@wenu/mongo';
+import * as z from 'zod';
+
+const NAME = 'audits';
+
+export const Users = defineCollection({
+  name: 'users',
+  schema: z.object({ id: z.string(), name: z.string() }),
+  id: 'uuid',
+});
+
+export const Orders = defineCollection({
+  schema: z.object({ total: z.number() }),
+  name: 'orders',
+  idStrategy: 'objectid',
+});
+
+export const Events = defineCollection({ schema: z.object({ kind: z.string() }), name: 'events' });
+
+export const Audits = defineCollection({ name: NAME, schema: z.object({ at: z.date() }) });
+
+export type User = Doc<(typeof Users)['schema'], (typeof Users)['id']>;
+export type Order = Doc<typeof Orders.schema, 'objectid'>;
+export type UserRepository = Repository<typeof Users.schema, 'uuid'>;
+export type OrderRepository = Repository<(typeof Orders)['schema'], 'objectid'>;
+
+export const other = { id: 'uuid', name: 'users' };
+
+// Left for the prompt: they need a decision or type information.
+const name = 'shorthand';
+export const Shorthand = defineCollection({ name, schema: z.object({ at: z.date() }) });
+export const Indexed = defineCollection({
+  name: 'indexed',
+  schema: z.object({ email: z.string() }),
+  indexes: [index({ email: 1 }, { unique: true })],
+});
+export const admins = (users: UserRepository) => users.find({ name: 'a' }, { limit: 10 });
+
+export const Commented = defineCollection({
+  // The name is part of the contract with the data team.
+  name: 'commented',
+  schema: z.object({ at: z.date() }), // no time zone
+});
+const base = { name: 'base', schema: z.object({ at: z.date() }) };
+export const Spread = defineCollection({ name: 'spread', ...base });

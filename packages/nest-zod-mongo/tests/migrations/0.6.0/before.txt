@@ -1,0 +1,14 @@
+import { DEFAULT_CONNECTION, InjectRepository, MongoModule } from '@wenu/nest-mongo';
+import { MongoHealthIndicator, MongoHealthModule } from '@wenu/nest-mongo';
+import type { MongoHealthIndicator as Health } from '@wenu/nest-mongo';
+
+export const connection = { connectionName: DEFAULT_CONNECTION };
+
+export { InjectRepository, MongoHealthIndicator, MongoHealthModule, MongoModule };
+export type { Health };
+
+// Left for the prompt: an import that mixes both entry points.
+export const mixed = import('@wenu/nest-mongo');
+import { MongoHealthModule as Mixed, MongoTransactionService } from '@wenu/nest-mongo';
+export { Mixed, MongoTransactionService };
+export { DEFAULT_CONNECTION };

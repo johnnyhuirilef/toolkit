@@ -1,0 +1,5 @@
+import { TsValidMongoModule } from '@code-lovers/nest-ts-valid-mongodb';
+import { createServer } from './local';
+
+export const server = createServer({ shutdownTimeout: 5000 });
+export { TsValidMongoModule };

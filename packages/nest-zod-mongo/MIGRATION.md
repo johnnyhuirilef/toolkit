@@ -7,6 +7,31 @@
 0.6.0 is a breaking release with no compatibility layer. It requires `@code-lovers/mongo` 0.5 and
 `mongodb` 5.9 or later. Stored documents do not change.
 
+## Automated migration
+
+Optional. The package includes [ast-grep](https://ast-grep.github.io) rules for the mechanical
+changes, and a prompt for your coding agent for the rest. Start without uncommitted changes, and
+install the new version as in step 1.
+
+```bash
+# Preview: prints the changes and writes nothing
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -r node_modules/@code-lovers/nest-mongo/migrations/0.6.0/rules.yml src
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -r node_modules/@code-lovers/mongo/migrations/0.5.0/rules.yml src
+
+# Apply. Run it twice, because some changes depend on others, and then your formatter
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -U -r node_modules/@code-lovers/nest-mongo/migrations/0.6.0/rules.yml src
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -U -r node_modules/@code-lovers/mongo/migrations/0.5.0/rules.yml src
+```
+
+Then ask your agent, with your own permissions and model:
+
+```text
+Read node_modules/@code-lovers/nest-mongo/migrations/0.6.0/prompt.md and follow it.
+```
+
+The rules only change `.ts`, `.mts` and `.cts` files. Review the result as you would review any
+other change.
+
 ## Steps
 
 ### 1. Switch both packages
@@ -79,7 +104,7 @@ registration now owns and closes its own connection independently.
 | Shutdown scope                          | One shared shutdown path; a second registration could silently take over the first one's bookkeeping              | Every registered connection closes independently on `app.close()`                                                                  | If a `mongoClient` you pass in must stay open after shutdown, set `autoCloseConnection: false` on that registration.                                                        |
 | `forRootAsync` factory invocation count | `useFactory` / `createMongoOptions` could run twice for one registration                                          | Runs exactly once per registration                                                                                                 | No action — side-effecting factories now behave correctly.                                                                                                                  |
 | `forRootAsync` options mechanism        | Only `useFactory` was supported                                                                                   | Exactly one of `useFactory`, `useClass`, or `useExisting` is required; the resolved options object never carries `connectionName`  | Pass `connectionName` on the `forRootAsync(...)` call itself, not inside the factory's/`createMongoOptions`'s return value.                                                 |
-| `mongodb` peer dependency               | `>=5.0.0`                                                                                                         | `>=6.0.0`                                                                                                                          | Upgrade the `mongodb` driver to `6.x` or later before upgrading `@code-lovers/nest-mongo`.                                                                                  |
+| `mongodb` peer dependency               | `>=5.0.0`                                                                                                         | `>=5.9.0`                                                                                                                          | Upgrade the `mongodb` driver to 5.9 or later before upgrading `@code-lovers/nest-mongo`.                                                                                    |
 | Connection name validation              | Any string (including empty or containing `/`) was accepted                                                       | An empty string or a name containing `/` throws `MongoConfigurationError`                                                          | Use a non-empty connection name without `/` everywhere a connection name is passed (`forRoot`, `forRootAsync`, `forFeature`, the `@Inject*` decorators, the token helpers). |
 | Connection options validation           | An empty `databaseName`, or a `mongoClient` that is not an instance of `MongoClient`, silently reached the driver | Both throw `MongoConfigurationError` before a connection is attempted                                                              | Pass a non-empty `databaseName`, and pass a `MongoClient` instance built from the same `mongodb` package your app depends on.                                               |
 | Collection API                          | `@wenu/mongo` 0.4                                                                                                 | `@code-lovers/mongo` 0.5 is required                                                                                               | Follow the [`@code-lovers/mongo` migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md). `Doc` is no longer re-exported.     |

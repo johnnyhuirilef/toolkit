@@ -1,0 +1,6 @@
+import { defineCollection } from 'astro:content';
+import type { Doc, Repository } from './local';
+
+export const blog = defineCollection({ name: 'blog', schema: {}, id: 'uuid' });
+export type Post = Doc<(typeof blog)['schema'], 'uuid'>;
+export type Posts = Repository<typeof blog.schema, 'uuid'>;

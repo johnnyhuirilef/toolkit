@@ -1,0 +1,14 @@
+import { InjectModel, TsValidMongoModule } from '@ioni/nest-ts-valid-mongodb';
+import type { Model } from '@ioni/nest-ts-valid-mongodb';
+
+export const database = TsValidMongoModule.forRootAsync({
+  useFactory: () => ({
+    uri: 'mongodb://localhost:27017',
+    databaseName: 'app',
+    shutdownTimeout: 5000,
+    forceShutdown: true,
+  }),
+});
+
+export { InjectModel };
+export type { Model };
