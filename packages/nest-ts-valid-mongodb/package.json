@@ -1,6 +1,6 @@
 {
   "name": "@code-lovers/nest-ts-valid-mongodb",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Zod-validated MongoDB models for NestJS, with a Mongoose-like API over the native driver",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
