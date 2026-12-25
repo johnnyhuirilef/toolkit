@@ -68,6 +68,8 @@ jobs:
       - name: Merge Coverage Reports
         id: check-coverage
         run: |
+          # The folder does not exist when the change affects no package.
+          mkdir -p coverage/packages
           SUMMARY_FILES=$(find coverage/packages -name "coverage-summary.json" 2>/dev/null)
           FINAL_FILES=$(find coverage/packages -name "coverage-final.json" 2>/dev/null)
           if [ -z "$SUMMARY_FILES" ]; then
