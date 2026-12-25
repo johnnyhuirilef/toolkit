@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.5.0...mongo-v0.5.1) (2026-12-25)
+
+
+### Documentation
+
+* document support for the MongoDB driver 8 ([ba82c35](https://github.com/johnnyhuirilef/toolkit/commit/ba82c35d8fb3e0c406f0d93f20eac324affb7d2c))
+
 ## [0.5.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.4.3...mongo-v0.5.0) (2026-12-25)
 
 
