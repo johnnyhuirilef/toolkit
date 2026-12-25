@@ -1,4 +1,4 @@
-import { TsValidMongoModule } from '@ioni/nest-ts-valid-mongodb';
+import { TsValidMongoModule } from '@code-lovers/nest-ts-valid-mongodb';
 import { Module } from '@nestjs/common';
 
 import { UsersController } from './users.controller';

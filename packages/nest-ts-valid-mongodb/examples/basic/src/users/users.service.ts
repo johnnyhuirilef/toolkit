@@ -1,4 +1,4 @@
-import { InjectModel, Model } from '@ioni/nest-ts-valid-mongodb';
+import { InjectModel, Model } from '@code-lovers/nest-ts-valid-mongodb';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ObjectId } from 'mongodb';
 

@@ -2,9 +2,35 @@ import baseConfig from '../../eslint.config.mjs';
 
 export default [
   {
-    ignores: ['**/README.md', 'examples/**', 'dist/**', 'tsdown.config.mts'],
+    ignores: ['**/README.md', '**/dist/**', 'examples/**', 'tsdown.config.mts'],
   },
   ...baseConfig,
+  {
+    files: ['**/*.ts', '**/*.tsx'],
+    rules: {
+      'unicorn/prevent-abbreviations': [
+        'error',
+        {
+          allowList: {
+            Props: true,
+            // Public API type names — stable exports re-exported from @code-lovers/mongo
+            DbError: true,
+            DbErrorKind: true,
+            toDbError: true,
+            isOk: true,
+            isErr: true,
+            CollectionDef: true,
+            Err: true,
+            err: true,
+            ok: true,
+            Doc: true,
+            db: true,
+            Db: true,
+          },
+        },
+      ],
+    },
+  },
   {
     files: ['**/*.json'],
     rules: {
@@ -13,32 +39,22 @@ export default [
         {
           ignoredFiles: [
             '{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}',
-            '{projectRoot}/tsdown.config.{js,ts,mjs,mts,cjs,cts}',
-            '{projectRoot}/vite.config.{js,ts,mjs,mts}',
             '{projectRoot}/vitest.config.{js,ts,mjs,mts}',
           ],
-          // mongodb and zod: pnpm.overrides installs patched majors that the peer ranges exclude.
-          ignoredDependencies: ['vitest', '@nestjs/testing', 'tsdown', 'mongodb', 'zod'],
+          ignoredDependencies: [
+            'vitest',
+            '@testcontainers/mongodb',
+            '@nestjs/testing',
+            'tsdown',
+            // Never imported directly, but @code-lovers/nest-mongo needs them as peers.
+            '@nestjs/core',
+            'zod',
+          ],
         },
       ],
     },
     languageOptions: {
       parser: await import('jsonc-eslint-parser'),
-    },
-  },
-  {
-    files: ['**/README.md/**'],
-    rules: {
-      // Markdown code blocks can have syntax that confuses parsers - disable all parsing
-      'no-undef': 'off',
-      'no-irregular-whitespace': 'off',
-    },
-  },
-  {
-    files: ['**/jest-e2e.json', '**/test/**/*.json'],
-    rules: {
-      // jest-e2e.json is a standard NestJS convention
-      'unicorn/prevent-abbreviations': 'off',
     },
   },
 ];

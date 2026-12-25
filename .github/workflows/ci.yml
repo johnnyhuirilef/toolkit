@@ -136,10 +136,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build publishable packages
-        run: pnpm nx run-many -t build -p zod-mongo,nest-zod-mongo
+        run: pnpm nx run-many -t build -p zod-mongo,nest-zod-mongo,nest-ts-valid-mongodb
 
       # --- PACKAGING GATES (publint + attw) ---
-      # Both packages already build ESM+CJS+types via tsdown; publint and attw
+      # The packages already build ESM+CJS+types via tsdown; publint and attw
       # lint the built dist/ output, so the build step above is shared with both.
       - name: publint (zod-mongo)
         working-directory: packages/zod-mongo
@@ -149,12 +149,20 @@ jobs:
         working-directory: packages/nest-zod-mongo
         run: pnpm exec publint .
 
+      - name: publint (nest-ts-valid-mongodb)
+        working-directory: packages/nest-ts-valid-mongodb
+        run: pnpm exec publint .
+
       - name: arethetypeswrong (zod-mongo)
         working-directory: packages/zod-mongo
         run: pnpm exec attw --pack .
 
       - name: arethetypeswrong (nest-zod-mongo)
         working-directory: packages/nest-zod-mongo
+        run: pnpm exec attw --pack .
+
+      - name: arethetypeswrong (nest-ts-valid-mongodb)
+        working-directory: packages/nest-ts-valid-mongodb
         run: pnpm exec attw --pack .
 
       # --- UNUSED EXPORT / DEPENDENCY DETECTION ---
@@ -200,16 +208,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Pins both peers to the matrix majors for zod-mongo only: the driver compat shim
-      # (src/compat/driver.ts) and the partial-update handling of Zod defaults live there. This
+      # Pins both peers to the matrix majors in every package, because the packages share clients and
+      # ObjectIds and each one resolves its own driver in the workspace. This
       # mutates the runner's local node_modules/ resolution only; the committed pnpm-lock.yaml is
       # never pushed from CI.
-      - name: Pin mongodb v${{ matrix.mongodb }} and zod v${{ matrix.zod }} for zod-mongo
+      - name: Pin mongodb v${{ matrix.mongodb }} and zod v${{ matrix.zod }}
         run:
-          pnpm --filter @code-lovers/mongo add -D mongodb@${{ matrix.mongodb }} zod@${{ matrix.zod
-          }}
+          pnpm --filter "@code-lovers/*" add -D mongodb@${{ matrix.mongodb }} zod@${{ matrix.zod }}
 
-      - name:
-          Typecheck and test zod-mongo against mongodb v${{ matrix.mongodb }} and zod v${{
-          matrix.zod }}
-        run: pnpm nx run-many -t typecheck test -p zod-mongo --skip-nx-cache
+      - name: Typecheck and test against mongodb v${{ matrix.mongodb }} and zod v${{ matrix.zod }}
+        run: pnpm nx run-many -t typecheck test --skip-nx-cache

@@ -34,11 +34,11 @@ npm install @code-lovers/nest-mongo @code-lovers/mongo mongodb zod
 
 Upgrading from an older package:
 
-| You have                                                        | Do this                                                                           |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `@wenu/mongo`                                                   | Follow the [migration guide to 0.5](packages/zod-mongo/MIGRATION.md)              |
-| `@wenu/nest-mongo`                                              | Follow the [migration guide to 0.6](packages/nest-zod-mongo/MIGRATION.md)         |
-| [`@ioni/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb) | Move to `@code-lovers/nest-mongo`. This package is no longer developed or patched |
+| You have                      | Do this                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| `@wenu/mongo`                 | Follow the [migration guide to 0.5](packages/zod-mongo/MIGRATION.md)             |
+| `@wenu/nest-mongo`            | Follow the [migration guide to 0.6](packages/nest-zod-mongo/MIGRATION.md)        |
+| `@ioni/nest-ts-valid-mongodb` | Follow the [migration guide to 0.3](packages/nest-ts-valid-mongodb/MIGRATION.md) |
 
 ## Development
 
@@ -59,11 +59,11 @@ pnpm nx test zod-mongo
 pnpm nx build nest-zod-mongo
 ```
 
-| Project                 | npm package                   | Folder                           |
-| ----------------------- | ----------------------------- | -------------------------------- |
-| `zod-mongo`             | `@code-lovers/mongo`          | `packages/zod-mongo`             |
-| `nest-zod-mongo`        | `@code-lovers/nest-mongo`     | `packages/nest-zod-mongo`        |
-| `nest-ts-valid-mongodb` | `@ioni/nest-ts-valid-mongodb` | `packages/nest-ts-valid-mongodb` |
+| Project                 | npm package                          | Folder                           |
+| ----------------------- | ------------------------------------ | -------------------------------- |
+| `zod-mongo`             | `@code-lovers/mongo`                 | `packages/zod-mongo`             |
+| `nest-zod-mongo`        | `@code-lovers/nest-mongo`            | `packages/nest-zod-mongo`        |
+| `nest-ts-valid-mongodb` | `@code-lovers/nest-ts-valid-mongodb` | `packages/nest-ts-valid-mongodb` |
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), and a Git hook
 checks them. [release-please](https://github.com/googleapis/release-please) reads them to open one

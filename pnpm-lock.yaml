@@ -5,12 +5,8 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@ioni/nest-ts-valid-mongodb>mongodb': ^7.9.0
-  '@ioni/nest-ts-valid-mongodb>zod': ^4.6.6
   glob@>=9.0.0 <14.0.6: ^14.0.6
   minimatch@>=7.0.0 <11.0.10: ^11.0.10
-  ts-valid-mongodb>mongodb: ^7.9.0
-  ts-valid-mongodb>zod: ^4.6.6
   typed-rest-client>qs: ^6.16.1
 
 importers:
@@ -142,9 +138,6 @@ importers:
       publint:
         specifier: 0.3.21
         version: 0.3.21
-      ts-valid-mongodb:
-        specifier: ^1.0.0
-        version: 1.0.0(socks@2.8.7)
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
@@ -175,28 +168,43 @@ importers:
 
   packages/nest-ts-valid-mongodb:
     dependencies:
+      '@code-lovers/mongo':
+        specifier: workspace:^
+        version: link:../zod-mongo
+      '@code-lovers/nest-mongo':
+        specifier: workspace:^
+        version: link:../nest-zod-mongo
       '@nestjs/common':
         specifier: ^10.0.0 || ^11.0.0
         version: 11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core':
         specifier: ^10.0.0 || ^11.0.0
         version: 11.2.15(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      inflection:
+        specifier: ^2.0.1
+        version: 2.0.1
       mongodb:
-        specifier: ^7.9.0
+        specifier: '>=5.9.0'
         version: 7.10.1(socks@2.8.7)
-      ts-valid-mongodb:
-        specifier: ^1.0.0
-        version: 1.0.0(socks@2.8.7)
+      radashi:
+        specifier: ^12.8.1
+        version: 12.9.1
       zod:
-        specifier: ^4.6.6
+        specifier: '>=3.0.0'
         version: 4.6.7
     devDependencies:
       '@nestjs/testing':
         specifier: ^11.0.0
         version: 11.2.15(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(@nestjs/platform-express@11.2.15)
+      '@testcontainers/mongodb':
+        specifier: ^12.2.3
+        version: 12.2.3(bare-buffer@3.7.4)
       jsonc-eslint-parser:
         specifier: ^2.0.0
         version: 2.4.2
+      reflect-metadata:
+        specifier: ^0.2.2
+        version: 0.2.2
       tsdown:
         specifier: ^0.22.3
         version: 0.22.3(@arethetypeswrong/core@0.18.4)(oxc-resolver@11.21.3)(publint@0.3.21)(tsx@4.21.0)(typescript@5.9.3)
@@ -212,7 +220,7 @@ importers:
 
   packages/nest-ts-valid-mongodb/examples/basic:
     dependencies:
-      '@ioni/nest-ts-valid-mongodb':
+      '@code-lovers/nest-ts-valid-mongodb':
         specifier: workspace:*
         version: link:../..
       '@nestjs/common':
@@ -310,7 +318,7 @@ importers:
         specifier: ^10.0.0 || ^11.0.0
         version: 11.2.15(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       mongodb:
-        specifier: '>=6.0.0'
+        specifier: '>=5.9.0'
         version: 7.10.1(socks@2.8.7)
       radashi:
         specifier: ^12.8.1
@@ -12949,12 +12957,6 @@ packages:
       '@swc/wasm':
         optional: true
 
-  ts-valid-mongodb@1.0.0:
-    resolution:
-      {
-        integrity: sha512-PCCrZZ+Dl6K23JyChl8AfgNONE3sWDyYfgZCW4V9vSHOZ7t8lGx67vSmYsDmwNLL5FZ0Ou4Vf+4XqKeeLwVPVw==,
-      }
-
   tsconfig-paths-webpack-plugin@4.2.0:
     resolution:
       {
@@ -22587,20 +22589,6 @@ snapshots:
       yn: 3.1.1
     optionalDependencies:
       '@swc/core': 1.16.32(@swc/helpers@0.5.17)
-
-  ts-valid-mongodb@1.0.0(socks@2.8.7):
-    dependencies:
-      inflection: 2.0.1
-      mongodb: 7.10.1(socks@2.8.7)
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - '@aws-sdk/credential-providers'
-      - '@mongodb-js/zstd'
-      - gcp-metadata
-      - kerberos
-      - mongodb-client-encryption
-      - snappy
-      - socks
 
   tsconfig-paths-webpack-plugin@4.2.0:
     dependencies:

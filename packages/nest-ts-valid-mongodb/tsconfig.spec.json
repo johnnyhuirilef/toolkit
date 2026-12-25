@@ -1,8 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
-    "outDir": "../../dist/out-tsc",
+    "outDir": "../../dist/out-tsc/nest-ts-valid-mongodb-spec",
     "types": ["vitest/globals", "vitest/importMeta", "vite/client", "node", "vitest"],
     "module": "esnext",
     "moduleResolution": "bundler",
@@ -27,5 +26,13 @@
     "tests/**/*.spec.ts",
     "tests/**/*.test.ts",
     "tests/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../nest-zod-mongo/tsconfig.lib.json"
+    },
+    {
+      "path": "../zod-mongo/tsconfig.lib.json"
+    }
   ]
 }

@@ -3,7 +3,8 @@
   "packages": {
     "packages/nest-ts-valid-mongodb": {
       "release-type": "node",
-      "package-name": "@ioni/nest-ts-valid-mongodb"
+      "package-name": "@code-lovers/nest-ts-valid-mongodb",
+      "bump-minor-pre-major": true
     },
     "packages/zod-mongo": {
       "release-type": "node",

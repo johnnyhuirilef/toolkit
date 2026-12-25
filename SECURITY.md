@@ -4,15 +4,16 @@
 
 Only the latest minor release of each package receives security fixes.
 
-| Package                   | Supported version |
-| ------------------------- | ----------------- |
-| `@code-lovers/mongo`      | 0.5.x             |
-| `@code-lovers/nest-mongo` | 0.6.x             |
+| Package                              | Supported version |
+| ------------------------------------ | ----------------- |
+| `@code-lovers/mongo`                 | 0.5.x             |
+| `@code-lovers/nest-mongo`            | 0.6.x             |
+| `@code-lovers/nest-ts-valid-mongodb` | 0.3.x             |
 
 Older minor versions are not patched — upgrade to the latest minor to receive fixes.
 
-`@ioni/nest-ts-valid-mongodb` is a legacy package, no longer actively developed, and is not covered
-by this policy.
+Packages under the old `@wenu` and `@ioni` scopes receive no fixes. Move to their `@code-lovers`
+names.
 
 ## Reporting a Vulnerability
 
@@ -30,7 +31,8 @@ requested).
 on every insert and update. It does **not** validate the shape of MongoDB **filters** or `updateRaw`
 operators — the filters passed to `find`, `findOne`, `count`, `exists`, `upsertOne`, `updateOne`,
 `updateMany`, `deleteOne` and `deleteMany`, and the filters and updates passed to `updateRaw`, are
-forwarded to the driver as-is.
+forwarded to the driver as-is. The same is true of the filters and `advanced` updates of
+`@code-lovers/nest-ts-valid-mongodb`.
 
 This is a deliberate design choice — validating arbitrary filter shapes would require a parallel
 schema system for MongoDB query operators. It also means that passing untrusted input (request
@@ -38,10 +40,11 @@ bodies, query strings) directly as a filter or update is a classic
 [NoSQL operator injection](https://owasp.org/www-community/Injection_Flaws) vector, for example
 `{ password: { $ne: null } }` or `$where` payloads.
 
-Both package READMEs document how to avoid this:
+The package READMEs document how to avoid this:
 
 - [`@code-lovers/mongo` — Security](packages/zod-mongo/README.md#security)
 - [`@code-lovers/nest-mongo` — Security](packages/nest-zod-mongo/README.md#security)
+- [`@code-lovers/nest-ts-valid-mongodb` — Security](packages/nest-ts-valid-mongodb/README.md#security)
 
 The short version: never spread request bodies or query params into a filter or update object —
 allow-list keys explicitly or build filters as code.
