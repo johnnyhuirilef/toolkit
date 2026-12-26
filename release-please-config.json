@@ -1,6 +1,7 @@
 {
-  "separate-pull-requests": true,
+  "separate-pull-requests": false,
   "always-update": true,
+  "plugins": ["node-workspace"],
   "packages": {
     "packages/nest-ts-valid-mongodb": {
       "release-type": "node",
