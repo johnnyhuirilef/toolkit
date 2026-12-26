@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.6.1...nest-mongo-v0.7.0) (2026-12-26)
+
+
+### Features
+
+* support NestJS 12 ([#121](https://github.com/johnnyhuirilef/toolkit/issues/121)) ([e09d1ae](https://github.com/johnnyhuirilef/toolkit/commit/e09d1ae51b051b4235e0990336a8199e7d52aa87))
+
 ## [0.6.1](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.6.0...nest-mongo-v0.6.1) (2026-12-25)
 
 
