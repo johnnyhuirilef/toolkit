@@ -186,6 +186,12 @@ jobs:
       matrix:
         mongodb: [5, 6, 7, 8]
         zod: [3, 4]
+        nestjs: [11]
+        include:
+          - { nestjs: 11, terminus: 11 }
+          # Terminus 10 lacks the HealthIndicatorService that the health check uses.
+          - { mongodb: 7, zod: 4, nestjs: 10, terminus: 11 }
+          - { mongodb: 8, zod: 4, nestjs: 12, terminus: 12 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -214,7 +220,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Pins both peers to the matrix majors in every package, because the packages share clients and
+      # Pins the peers to the matrix majors in every package, because the packages share clients and
       # ObjectIds and each one resolves its own driver in the workspace. This
       # mutates the runner's local node_modules/ resolution only; the committed pnpm-lock.yaml is
       # never pushed from CI.
@@ -222,5 +228,14 @@ jobs:
         run:
           pnpm --filter "@code-lovers/*" add -D mongodb@${{ matrix.mongodb }} zod@${{ matrix.zod }}
 
-      - name: Typecheck and test against mongodb v${{ matrix.mongodb }} and zod v${{ matrix.zod }}
+      - name: Pin NestJS v${{ matrix.nestjs }} and Terminus v${{ matrix.terminus }}
+        env:
+          NESTJS: ${{ matrix.nestjs }}
+          TERMINUS: ${{ matrix.terminus }}
+        run: |
+          pnpm --filter "@code-lovers/nest-*" add -D \
+            "@nestjs/common@$NESTJS" "@nestjs/core@$NESTJS" "@nestjs/testing@$NESTJS"
+          pnpm --filter @code-lovers/nest-mongo add -D "@nestjs/terminus@$TERMINUS"
+
+      - name: Typecheck and test against the pinned versions
         run: pnpm nx run-many -t typecheck test --skip-nx-cache
