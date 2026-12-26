@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.3.1...nest-ts-valid-mongodb-v0.4.0) (2026-12-26)
+
+
+### Features
+
+* support NestJS 12 ([#121](https://github.com/johnnyhuirilef/toolkit/issues/121)) ([e09d1ae](https://github.com/johnnyhuirilef/toolkit/commit/e09d1ae51b051b4235e0990336a8199e7d52aa87))
+
 ## [0.3.1](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.3.0...nest-ts-valid-mongodb-v0.3.1) (2026-12-25)
 
 
