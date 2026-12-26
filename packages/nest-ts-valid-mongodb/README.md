@@ -19,12 +19,12 @@ directly over the native driver.
 npm install @code-lovers/nest-ts-valid-mongodb mongodb zod
 ```
 
-| Requirement | Versions                                                  |
-| ----------- | --------------------------------------------------------- |
-| Node.js     | 22 or later                                               |
-| NestJS      | 10 and 11                                                 |
-| `mongodb`   | 5.9 or later, 6, 7 and 8 (8 needs Node.js 22.24 or later) |
-| `zod`       | 3 and 4                                                   |
+| Requirement | Versions                                                             |
+| ----------- | -------------------------------------------------------------------- |
+| Node.js     | 22 or later                                                          |
+| NestJS      | 10, 11 and 12 (12 needs Node.js 22.12 or later in CommonJS projects) |
+| `mongodb`   | 5.9 or later, 6, 7 and 8 (8 needs Node.js 22.24 or later)            |
+| `zod`       | 3 and 4                                                              |
 
 ## Quick start
 
