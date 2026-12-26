@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.4.0...nest-ts-valid-mongodb-v0.4.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **nest-ts-valid-mongodb:** release against nest-mongo 0.7.0 for NestJS 12 ([#124](https://github.com/johnnyhuirilef/toolkit/issues/124)) ([cab6671](https://github.com/johnnyhuirilef/toolkit/commit/cab6671a08166fb892038a9df95d76b1fc07f270))
+
 ## [0.4.0](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.3.1...nest-ts-valid-mongodb-v0.4.0) (2026-12-26)
 
 
