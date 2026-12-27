@@ -1,0 +1,26 @@
+{
+  "name": "benchmarks",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "benchmarks/src",
+  "projectType": "application",
+  "tags": [],
+  "targets": {
+    "bench": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "cache": false,
+      "options": {
+        "command": "pnpm tsx src/run.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm tsc -p tsconfig.json",
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
+}
