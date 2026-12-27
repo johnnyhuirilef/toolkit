@@ -78,6 +78,7 @@
   "devDependencies": {
     "@testcontainers/mongodb": "^12.2.3",
     "jsonc-eslint-parser": "^2.0.0",
+    "mongoose": "^9.13.6",
     "tsdown": "^0.22.3",
     "tsx": "^4.0.0",
     "typescript": "~5.9.2",

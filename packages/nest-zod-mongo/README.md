@@ -31,6 +31,9 @@ Coming from `@wenu/nest-mongo`? Read the
 [migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/nest-zod-mongo/MIGRATION.md):
 transactions behave differently.
 
+Coming from `@nestjs/mongoose`? Read
+[Migrating from Mongoose](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/docs/from-mongoose.md#nestjs).
+
 ## Contents
 
 - [Installation](#installation)

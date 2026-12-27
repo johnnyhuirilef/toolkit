@@ -31,6 +31,8 @@ Using NestJS? Install
 [`@code-lovers/nest-mongo`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-zod-mongo#readme).
 Coming from `@wenu/mongo`? Read the
 [migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md).
+Coming from Mongoose? Read
+[Migrating from Mongoose](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/docs/from-mongoose.md).
 
 ## Contents
 
