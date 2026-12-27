@@ -12,6 +12,10 @@
     },
     "packages/nest-ts-valid-mongodb": {
       "project": ["src/**/*.ts", "tests/**/*.ts"]
+    },
+    "benchmarks": {
+      "entry": ["src/run.ts"],
+      "project": ["src/**/*.ts"]
     }
   },
   "ignoreWorkspaces": ["packages/nest-ts-valid-mongodb/examples/*"],

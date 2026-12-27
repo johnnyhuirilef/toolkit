@@ -238,4 +238,4 @@ jobs:
           pnpm --filter @code-lovers/nest-mongo add -D "@nestjs/terminus@$TERMINUS"
 
       - name: Typecheck and test against the pinned versions
-        run: pnpm nx run-many -t typecheck test --skip-nx-cache
+        run: pnpm nx run-many -t typecheck test --skip-nx-cache --exclude=benchmarks

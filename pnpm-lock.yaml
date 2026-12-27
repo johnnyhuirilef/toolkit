@@ -172,6 +172,27 @@ importers:
         specifier: ^4.6.6
         version: 4.6.7
 
+  benchmarks:
+    dependencies:
+      '@code-lovers/mongo':
+        specifier: workspace:*
+        version: link:../packages/zod-mongo
+      '@testcontainers/mongodb':
+        specifier: ^12.2.3
+        version: 12.2.3(bare-buffer@3.7.4)
+      mongodb:
+        specifier: ~7.9.1
+        version: 7.9.1(socks@2.8.7)
+      mongoose:
+        specifier: ^9.13.6
+        version: 9.13.6(socks@2.8.7)
+      papr:
+        specifier: ^17.1.1
+        version: 17.1.1(mongodb@7.9.1(socks@2.8.7))
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
+
   packages/nest-ts-valid-mongodb:
     dependencies:
       '@code-lovers/mongo':
@@ -6798,17 +6819,6 @@ packages:
       bare-abort-controller:
         optional: true
 
-  bare-events@2.8.2:
-    resolution:
-      {
-        integrity: sha512-riJjyv1/mHLIPX4RwiK+oW9/4c3TEUeORHKefKAKnZ5kyslbN+HXowtbaVEqt4IMUB7OXlfixcs6gsFeo/jhiQ==,
-      }
-    peerDependencies:
-      bare-abort-controller: '*'
-    peerDependenciesMeta:
-      bare-abort-controller:
-        optional: true
-
   bare-fs@4.10.0:
     resolution:
       {
@@ -11381,6 +11391,15 @@ packages:
       {
         integrity: sha512-NUcwaKxUxWrZLpDG+z/xZaCgQITkA/Dv4V/T6bw7VON6l1Xz/VnrBqrYjZQ12TamKHzITTfOEIYUj48y2KXImA==,
       }
+
+  papr@17.1.1:
+    resolution:
+      {
+        integrity: sha512-5WL99VUNcbUqR+FCZk554iJRoB4vB32mNHAlZEJuBsZuTjBIQA/uJszWuJ8cEstGUIN0Ad7gjlB1RkZ4aA2hOw==,
+      }
+    engines: { node: '>=22.12.0' }
+    peerDependencies:
+      mongodb: ^7.0.0
 
   parent-module@1.0.1:
     resolution:
@@ -16176,7 +16195,7 @@ snapshots:
       chalk: 4.1.2
       ci-info: 4.3.1
       exit-x: 0.2.2
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       jest-changed-files: 30.2.0
       jest-config: 30.2.0(@types/node@22.19.3)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@swc/core@1.16.32(@swc/helpers@0.5.17))(@types/node@22.19.3)(typescript@5.9.3))
       jest-haste-map: 30.2.0
@@ -17986,7 +18005,7 @@ snapshots:
       obug: 2.1.3
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 4.1.12(@types/node@22.19.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(vite@6.4.6(@types/node@22.19.3)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))
+      vitest: 4.1.12(@types/node@20.19.9)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(vite@6.4.6(@types/node@20.19.9)(jiti@2.4.2)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -18040,7 +18059,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.1
-      vitest: 4.1.12(@types/node@22.19.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(vite@6.4.6(@types/node@22.19.3)(jiti@2.7.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))
+      vitest: 4.1.12(@types/node@20.19.9)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(vite@6.4.6(@types/node@20.19.9)(jiti@2.4.2)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.0))
 
   '@vitest/utils@4.1.12':
     dependencies:
@@ -18461,8 +18480,6 @@ snapshots:
   bare-buffer@3.7.4: {}
 
   bare-events@2.10.3: {}
-
-  bare-events@2.8.2: {}
 
   bare-fs@4.10.0(bare-buffer@3.7.4):
     dependencies:
@@ -19674,7 +19691,7 @@ snapshots:
 
   events-universal@1.0.1:
     dependencies:
-      bare-events: 2.8.2
+      bare-events: 2.10.3
     transitivePeerDependencies:
       - bare-abort-controller
 
@@ -20643,7 +20660,7 @@ snapshots:
       '@jest/types': 30.2.0
       '@types/stack-utils': 2.0.3
       chalk: 4.1.2
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       micromatch: 4.0.8
       pretty-format: 30.2.0
       slash: 3.0.0
@@ -20765,7 +20782,7 @@ snapshots:
       '@types/node': 22.19.3
       chalk: 4.1.2
       ci-info: 4.3.1
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       picomatch: 4.0.7
 
   jest-validate@30.2.0:
@@ -21704,6 +21721,10 @@ snapshots:
   package-manager-detector@1.7.0: {}
 
   pako@0.2.9: {}
+
+  papr@17.1.1(mongodb@7.9.1(socks@2.8.7)):
+    dependencies:
+      mongodb: 7.9.1(socks@2.8.7)
 
   parent-module@1.0.1:
     dependencies:
