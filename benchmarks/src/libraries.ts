@@ -131,9 +131,13 @@ const paprUser = paprSchema({
 
 export const createPapr = async (database: Db) => {
   const papr = new Papr();
-  const models = { User: papr.model('users', paprUser), Entry: papr.model('entries', paprUser) };
+  const models = {
+    User: papr.model('papr_users', paprUser),
+    Entry: papr.model('papr_entries', paprUser),
+  };
   papr.initialize(database);
-  // Papr validates in the server, with the JSON schema that this call installs.
+  // Papr validates in the server, with the JSON schema that this call installs. It has its own
+  // collections because the server would also validate the writes of the other libraries.
   await papr.updateSchemas();
   return models;
 };

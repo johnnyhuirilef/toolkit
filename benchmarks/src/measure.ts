@@ -30,12 +30,17 @@ export const toPlain = (value: unknown): unknown =>
   // eslint-disable-next-line unicorn/prefer-structured-clone -- it needs the toJSON() of each value
   JSON.parse(JSON.stringify(value));
 
+const isEmpty = (result: unknown): boolean =>
+  result === null || result === undefined || (Array.isArray(result) && result.length === 0);
+
 const ensureSameResults = async ({ name, variants }: Benchmark): Promise<void> => {
   const results = await Promise.all(
     variants.map(async ({ run, comparable = (result: unknown) => result }) =>
       toPlain(comparable((await run(0)) as never)),
     ),
   );
+  // Without data every library agrees, and the times mean nothing.
+  if (isEmpty(results[0])) throw new Error(`"${name}" returns no data`);
   const different = variants.find((_, index) => !isDeepStrictEqual(results[index], results[0]));
   if (different)
     throw new Error(`"${name}": ${different.library} returns other data than the first library`);

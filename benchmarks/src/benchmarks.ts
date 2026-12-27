@@ -39,7 +39,8 @@ const updated = {
 export const createWrites = ({ database, ours, mongoose, papr }: Libraries): Benchmark[] => {
   const entries = database.collection('entries');
   const users = database.collection('users');
-  const beforeRound = () => entries.deleteMany({});
+  const beforeRound = () =>
+    Promise.all([entries.deleteMany({}), database.collection('papr_entries').deleteMany({})]);
   return [
     {
       name: 'Insert 1 document',

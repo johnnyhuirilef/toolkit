@@ -53,17 +53,19 @@ export const seed = async (database: Db): Promise<void> => {
       createdAt: dateOf(offset),
     })),
   );
+  const users = range(USERS).map((position) => ({
+    _id: userId(position),
+    ...userFields(position),
+  }));
   await Promise.all([
-    database
-      .collection('users')
-      .insertMany(
-        range(USERS).map((position) => ({ _id: userId(position), ...userFields(position) })),
-      ),
+    database.collection('users').insertMany(users),
+    database.collection('papr_users').insertMany(users),
     database.collection('posts').insertMany(posts),
     database.collection('comments').insertMany(comments),
   ]);
   await Promise.all([
     database.collection('users').createIndex({ 'address.city': 1, 'createdAt': -1 }),
+    database.collection('papr_users').createIndex({ 'address.city': 1, 'createdAt': -1 }),
     database.collection('comments').createIndex({ postId: 1, createdAt: -1 }),
   ]);
 };

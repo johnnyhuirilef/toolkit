@@ -40,7 +40,10 @@ relation, and with `perDocumentLimit` one for each parent document.
 ## How they are measured
 
 - All libraries use the same version of the driver, the same documents and the same indexes.
-- Before it measures, each benchmark checks that every library returns the same data.
+- Papr has its own copy of the collections. Its validator runs in the server, so in a shared
+  collection it would slow down the writes of every library.
+- Before it measures, each benchmark checks that every library returns the same data, and that there
+  is some.
 - After a warm-up there are 15 rounds of at least 50 ms for each library. Each round starts with a
   different library.
 - Aggregations are not compared: `@code-lovers/mongo` leaves them to the driver.

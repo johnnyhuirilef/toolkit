@@ -85,10 +85,7 @@ const environment = (): string =>
     '',
   ].join('\n');
 
-const main = async (): Promise<void> => {
-  const container = await new MongoDBContainer(IMAGE).start();
-  const host = container.getHost();
-  const port = container.getMappedPort(27_017);
+const benchmarkAll = async (host: string, port: number): Promise<void> => {
   const local = await connectLibraries(host, port);
   await seed(local.libraries.database);
 
@@ -107,7 +104,15 @@ const main = async (): Promise<void> => {
 
   await Promise.all([local.close(), remote.close()]);
   proxy.close();
-  await container.stop();
+};
+
+const main = async (): Promise<void> => {
+  const container = await new MongoDBContainer(IMAGE).start();
+  try {
+    await benchmarkAll(container.getHost(), container.getMappedPort(27_017));
+  } finally {
+    await container.stop();
+  }
 };
 
 await main();
