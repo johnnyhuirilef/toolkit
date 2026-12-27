@@ -50,6 +50,9 @@ export default [
             // replaced facade-level resolution), but every NestJS app needs it to bootstrap,
             // so it stays a real peer dependency.
             '@nestjs/core',
+            // The peer range names the release that first has the API used here, and the version in
+            // the workspace only reaches it when release-please publishes that release.
+            '@code-lovers/mongo',
           ],
         },
       ],

@@ -35,9 +35,17 @@ export { MongoTransactionService } from './transaction/mongo-transaction.service
 export { MongoTransactionModule } from './transaction/mongo-transaction.module.js';
 
 // Re-exports from @code-lovers/mongo for DX
-export type { Repository, CollectionDef, Result, DbError } from '@code-lovers/mongo';
+export type {
+  Repository,
+  RelatedRepository,
+  Relations,
+  CollectionDef,
+  Result,
+  DbError,
+} from '@code-lovers/mongo';
 export {
   defineCollection,
+  defineRelations,
   index,
   uniqueIndex,
   desc,

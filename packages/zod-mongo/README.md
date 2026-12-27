@@ -331,7 +331,8 @@ if (latest.ok) {
 ```
 
 `createRepositories` returns a repository per collection, with every method described above. Only
-`find` and `findOne` accept `with`.
+`find` and `findOne` accept `with`. The type of one is
+`RelatedRepository<typeof relations, 'posts'>`.
 
 - Give only the side that holds the id: the other one is `_id`. To link two other fields, give both
   `from` and `to`. Fields inside subdocuments also work, such as `r.orders.customer.id`.

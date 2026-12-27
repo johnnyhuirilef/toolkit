@@ -1,4 +1,4 @@
-import type { CollectionDef } from '@code-lovers/mongo';
+import type { AnyRelations, CollectionDef } from '@code-lovers/mongo';
 import type { DynamicModule } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 
@@ -22,8 +22,12 @@ export class MongoModule {
     };
   }
 
-  static forFeature(collections: readonly CollectionDef[], connectionName?: string): DynamicModule {
-    const providers = createRepositoryProviders(collections, connectionName);
+  /** Registers a repository per collection. With relations, their reads accept `with`. */
+  static forFeature(
+    feature: readonly CollectionDef[] | AnyRelations,
+    connectionName?: string,
+  ): DynamicModule {
+    const providers = createRepositoryProviders(feature, connectionName);
     return {
       module: MongoModule,
       providers,

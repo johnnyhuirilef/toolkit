@@ -8,6 +8,7 @@ import { createRepository } from './mongo-repository.js';
 import { ensureFilter, ensureFindQuery } from './query.js';
 import type { FindQuery, Where } from './query.js';
 import type {
+  AnyRelations,
   Collections,
   ExactWith,
   Name,
@@ -32,12 +33,10 @@ type RelatedQuery<Definition extends CollectionDef, W, Exact> = Omit<
   readonly options?: keyof W extends never ? FindOptions : AggregateOptions;
 };
 
-/** A repository whose reads can load relations. */
-export type RelatedRepository<
-  C extends Collections,
-  R extends RelationMap<C>,
-  Key extends Name<C>,
-> = Omit<Repository<C[Key]>, 'find' | 'findOne' | 'session'> & {
+type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extends Name<C>> = Omit<
+  Repository<C[Key]>,
+  'find' | 'findOne' | 'session'
+> & {
   find<const W extends With<C, R, Key> = Record<never, never>>(
     query?: RelatedQuery<C[Key], W, ExactWith<C, R, Key, W>>,
   ): Promise<Result<WithRelations<C, R, Key, W>[]>>;
@@ -46,11 +45,22 @@ export type RelatedRepository<
       readonly where: Where<Select<C[Key]>>;
     },
   ): Promise<Result<WithRelations<C, R, Key, W> | null>>;
-  session(clientSession: ClientSession): RelatedRepository<C, R, Key>;
+  session(clientSession: ClientSession): BoundRepository<C, R, Key>;
 };
 
-export type Repositories<C extends Collections, R extends RelationMap<C>> = {
-  readonly [Key in Name<C>]: RelatedRepository<C, R, Key>;
+/** A repository whose reads can load relations: `RelatedRepository<typeof relations, 'posts'>`. */
+export type RelatedRepository<
+  Definition extends AnyRelations,
+  Key extends Name<Definition['collections']>,
+> =
+  Definition extends Relations<infer C, infer R>
+    ? Key extends Name<C>
+      ? BoundRepository<C, R, Key>
+      : never
+    : never;
+
+export type Repositories<Definition extends AnyRelations> = {
+  readonly [Key in Name<Definition['collections']>]: RelatedRepository<Definition, Key>;
 };
 
 type UntypedQuery = {
@@ -174,10 +184,10 @@ const ensureAggregateOptions = (options: object = {}): object => {
 };
 
 /** Creates one repository per collection of `relations`, whose reads accept `with`. */
-export const createRepositories = <C extends Collections, R extends RelationMap<C>>(
-  relations: Relations<C, R>,
+export const createRepositories = <Definition extends AnyRelations>(
+  relations: Definition,
   database: DatabaseLike,
-): Repositories<C, R> => {
+): Repositories<Definition> => {
   if (!isObject(relations) || !isObject(relations.relations))
     throw new ConfigurationError(
       'createRepositories() requires the object returned by defineRelations().',
@@ -221,6 +231,6 @@ export const createRepositories = <C extends Collections, R extends RelationMap<
 
   // Each repository is bound to the collection under its own key, which iteration cannot express.
   return Object.freeze(
-    mapValues(relations.collections, (definition, key) => bind(definition, String(key))),
-  ) as unknown as Repositories<C, R>;
+    mapValues(relations.collections, (definition, key) => bind(definition, key)),
+  ) as unknown as Repositories<Definition>;
 };

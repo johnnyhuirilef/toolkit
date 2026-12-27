@@ -4,7 +4,7 @@ import { describe, expectTypeOf, it } from 'vitest';
 import * as z from 'zod';
 
 import { createRepositories, defineCollection, defineRelations } from '../../src/index.js';
-import type { DatabaseLike } from '../../src/index.js';
+import type { DatabaseLike, RelatedRepository } from '../../src/index.js';
 import type { RelationMap } from '../../src/relations.js';
 
 const objectId = z.instanceof(ObjectId);
@@ -21,15 +21,16 @@ const collections = { users: Users, teams: Teams, posts: Posts };
 type User = typeof Users.$inferSelect;
 type Post = typeof Posts.$inferSelect;
 
+const relations = defineRelations(collections, (r) => ({
+  users: { posts: r.many.posts({ to: r.posts.authorId }) },
+  posts: {
+    author: r.one.users({ from: r.posts.authorId }),
+    team: r.one.teams({ from: r.posts.teamId }),
+  },
+  teams: { owners: r.many.users({ from: r.teams.ownerIds }) },
+}));
+
 const setup = () => {
-  const relations = defineRelations(collections, (r) => ({
-    users: { posts: r.many.posts({ to: r.posts.authorId }) },
-    posts: {
-      author: r.one.users({ from: r.posts.authorId }),
-      team: r.one.teams({ from: r.posts.teamId }),
-    },
-    teams: { owners: r.many.users({ from: r.teams.ownerIds }) },
-  }));
   const database = { collection: () => ({}) } as unknown as DatabaseLike;
   return createRepositories(relations, database);
 };
@@ -52,6 +53,13 @@ describe('relations — type-level assertions', () => {
       expectTypeOf(post.author.posts).toExtend<Post[]>();
       expectTypeOf(post.team?.ownerIds).toEqualTypeOf<ObjectId[] | undefined>();
     });
+  });
+
+  it('should name the type of a repository from its relations', () => {
+    type Related = ReturnType<typeof setup>;
+    expectTypeOf<RelatedRepository<typeof relations, 'posts'>>().toEqualTypeOf<Related['posts']>();
+    // @ts-expect-error there is no such collection
+    expectTypeOf<RelatedRepository<typeof relations, 'post'>>().toBeNever();
   });
 
   it('should make a single relation nullable, and leave out what was not requested', () => {
