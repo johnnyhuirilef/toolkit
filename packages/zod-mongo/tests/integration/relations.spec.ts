@@ -267,21 +267,20 @@ describe('relations', () => {
     // Arrange
     const { users, posts } = await setup();
     const session = client.startSession();
+    const query = { where: { title: 'Draft' }, with: { author: true } } as const;
+    session.startTransaction();
+    const carol = valueOf(await users.session(session).insert({ name: 'Carol' }));
+    valueOf(await posts.session(session).insert({ title: 'Draft', authorId: carol._id }));
 
     // Act
-    const seen = await session.withTransaction(async () => {
-      const carol = valueOf(await users.session(session).insert({ name: 'Carol' }));
-      const draft = { title: 'Draft', authorId: carol._id };
-      valueOf(await posts.session(session).insert(draft));
-      const query = { where: { title: 'Draft' }, with: { author: true } } as const;
-      const inside = valueOf(await posts.session(session).findOne(query));
-      const outside = valueOf(await posts.findOne(query));
-      return [inside?.author?.name, outside];
-    });
+    const inside = valueOf(await posts.session(session).findOne(query));
+    const outside = valueOf(await posts.findOne(query));
+    await session.abortTransaction();
     await session.endSession();
 
     // Assert
-    expect(seen).toStrictEqual(['Carol', null]);
+    expect(inside?.author?.name).toBe('Carol');
+    expect(outside).toBeNull();
   });
 
   it('should read without relations as a plain repository', async () => {
