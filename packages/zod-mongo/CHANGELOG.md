@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.5.1...mongo-v0.6.0) (2026-12-27)
+
+
+### Features
+
+* **nest-mongo:** register repositories that load relations ([#129](https://github.com/johnnyhuirilef/toolkit/issues/129)) ([181cb93](https://github.com/johnnyhuirilef/toolkit/commit/181cb9323fc19e0287bd67d23acfd6f9ee8669bc))
+* **zod-mongo:** load related documents with typed relations ([#127](https://github.com/johnnyhuirilef/toolkit/issues/127)) ([b68d17a](https://github.com/johnnyhuirilef/toolkit/commit/b68d17a679c83705990e8afe4c2174ab7365eda3))
+
+
+### Documentation
+
+* **zod-mongo:** add a guide to migrate from Mongoose ([#126](https://github.com/johnnyhuirilef/toolkit/issues/126)) ([c7e8f67](https://github.com/johnnyhuirilef/toolkit/commit/c7e8f6766af548d12c14c8a4828565367513a3f0))
+
 ## [0.5.1](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.5.0...mongo-v0.5.1) (2026-12-25)
 
 
