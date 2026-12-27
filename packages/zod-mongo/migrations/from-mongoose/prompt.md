@@ -47,6 +47,8 @@ Done when each path, option and index of the old schema is in the new one or is 
   open decision.
 - **Fields with a default:** old documents can lack them. Each read that needs one is an open
   decision: fill in the stored documents, or handle `undefined`.
+- **`populate()`:** declare the relation with `defineRelations` and load it with `with`. The id
+  keeps its name, so rename the uses of the loaded document. `refPath` is an open decision.
 - **Middleware:** move it to a function, and call it from every place where it ran before.
 
 Done when the type check passes with no new `any`, `as`, `@ts-ignore` or `@ts-expect-error`, and no

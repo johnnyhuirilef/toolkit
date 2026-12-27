@@ -5,14 +5,15 @@ database during the change, and stored documents stay as they are.
 
 ## Should you migrate?
 
-| You want                                                  | Recommendation                                               |
-| --------------------------------------------------------- | ------------------------------------------------------------ |
-| Types that come from one Zod schema                       | Migrate                                                      |
-| Database errors the compiler makes you handle             | Migrate                                                      |
-| Plain objects instead of documents with methods           | Migrate                                                      |
-| Middleware (`pre`, `post`), plugins or discriminators     | Stay, unless you can move that logic to your own functions   |
-| `populate()` in most of your queries                      | Stay for now. You would write each join [by hand](#populate) |
-| To keep the Mongoose style in NestJS, with Zod validation | See [`@code-lovers/nest-ts-valid-mongodb`][nest-ts-valid]    |
+| You want                                                  | Recommendation                                             |
+| --------------------------------------------------------- | ---------------------------------------------------------- |
+| Types that come from one Zod schema                       | Migrate                                                    |
+| Database errors the compiler makes you handle             | Migrate                                                    |
+| Plain objects instead of documents with methods           | Migrate                                                    |
+| Middleware (`pre`, `post`), plugins or discriminators     | Stay, unless you can move that logic to your own functions |
+| `populate()`                                              | Migrate. [Relations](#populate) replace it, with types     |
+| `refPath`                                                 | Stay, or write that query with `aggregate`                 |
+| To keep the Mongoose style in NestJS, with Zod validation | See [`@code-lovers/nest-ts-valid-mongodb`][nest-ts-valid]  |
 
 ## Quick reference
 
@@ -126,41 +127,43 @@ await users.updateMany({ role: { $exists: false } }, { role: 'member' });
 > `save()` uses that number to detect concurrent changes to arrays. Move all the writes of a
 > collection together.
 
+## populate
+
+[Relations](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#relations)
+replace `ref`, virtual populate and `populate()`. Declare them once:
+
+```typescript
+import { createRepositories, defineRelations } from '@code-lovers/mongo';
+
+const relations = defineRelations({ users: Users, posts: Posts }, (r) => ({
+  users: { posts: r.many.posts({ to: r.posts.authorId }) }, // was a virtual
+  posts: { author: r.one.users({ from: r.posts.authorId }) }, // was a ref
+}));
+
+const { users, posts } = createRepositories(relations, client.db('myapp'));
+```
+
+| Mongoose                                                | `@code-lovers/mongo`                          |
+| ------------------------------------------------------- | --------------------------------------------- |
+| `Post.find().populate('author')`                        | `posts.find({ with: { author: true } })`      |
+| `populate({ path: 'author', populate: 'posts' })`       | `with: { author: { with: { posts: true } } }` |
+| `populate({ path: 'posts', match, options: { sort } })` | `with: { posts: { where, sort } }`            |
+| `populate({ path: 'posts', perDocumentLimit: 3 })`      | `with: { posts: { limit: 3 } }`               |
+| `populate<{ author: User }>('author')`                  | Nothing: the type comes from the query        |
+
+What changes:
+
+- `populate()` replaces the id with the document. Here `post.authorId` stays, and `post.author` is
+  new. Rename the uses.
+- `limit` counts for each parent. In `populate()`, `limit` is shared between all of them.
+- It runs one `$lookup` aggregation instead of several queries, and needs MongoDB 5.0 or later. It
+  can be slower when many documents share a few related ones.
+- `refPath`, where each document chooses the collection, has no equivalent.
+
+As with `populate()`, a related document that no longer exists gives `null`, and an array of ids
+keeps its order.
+
 ## What has no direct equivalent
-
-### populate
-
-There is no `populate()` yet. For one relation, make a second query:
-
-```typescript
-const post = await posts.findById(postId);
-
-if (post.ok && post.value) {
-  const author = await users.findById(post.value.authorId);
-}
-```
-
-For a list, let MongoDB join them. `aggregate` checks the result with a schema and gives it a type:
-
-```typescript
-const PostWithAuthor = z.object({
-  _id: z.instanceof(ObjectId),
-  title: z.string(),
-  author: z.object({ name: z.string() }).nullable(),
-});
-
-const list = await posts.aggregate(
-  [
-    { $sort: { _id: -1 } },
-    { $limit: 20 },
-    { $lookup: { from: 'users', localField: 'authorId', foreignField: '_id', as: 'author' } },
-    { $set: { author: { $ifNull: [{ $first: '$author' }, null] } } },
-  ],
-  PostWithAuthor,
-);
-```
-
-Like `populate()`, both return `null` when the author no longer exists.
 
 ### Middleware, virtuals and methods
 

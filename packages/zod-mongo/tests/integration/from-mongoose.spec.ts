@@ -5,7 +5,14 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
-import { createRepository, defineCollection, isErr, uniqueIndex } from '../../src/index.js';
+import {
+  createRepositories,
+  createRepository,
+  defineCollection,
+  defineRelations,
+  isErr,
+  uniqueIndex,
+} from '../../src/index.js';
 import type { Result } from '../../src/index.js';
 
 // Pins every claim of docs/from-mongoose.md. If a test fails, change the guide too.
@@ -25,11 +32,10 @@ const Posts = defineCollection('posts', {
   schema: z.object({ title: z.string(), authorId: z.instanceof(ObjectId) }),
 });
 
-const PostWithAuthor = z.object({
-  _id: z.instanceof(ObjectId),
-  title: z.string(),
-  author: z.object({ name: z.string() }).nullable(),
-});
+const relations = defineRelations({ users: Users, posts: Posts }, (r) => ({
+  users: { posts: r.many.posts({ to: r.posts.authorId }) },
+  posts: { author: r.one.users({ from: r.posts.authorId }) },
+}));
 
 const userSchema = new mongoose.Schema(
   {
@@ -39,6 +45,13 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+userSchema.virtual('posts', { ref: 'Post', localField: '_id', foreignField: 'authorId' });
+
+const postSchema = new mongoose.Schema({
+  title: String,
+  authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+});
 
 const valueOf = <T>(result: Result<T>): T => {
   if (isErr(result)) throw new Error(result.error.message);
@@ -60,6 +73,7 @@ describe('migrating from Mongoose', () => {
       .createConnection(uri, { directConnection: true, dbName: 'from-mongoose' })
       .asPromise();
     connection.model('User', userSchema);
+    connection.model('Post', postSchema);
   }, 90_000);
 
   afterAll(async () => {
@@ -76,7 +90,7 @@ describe('migrating from Mongoose', () => {
   const setup = () => ({
     User: connection.model<mongoose.InferSchemaType<typeof userSchema>>('User'),
     users: createRepository(Users, database),
-    posts: createRepository(Posts, database),
+    Post: connection.model<mongoose.InferSchemaType<typeof postSchema>>('Post'),
     stored: database.collection('users'),
   });
 
@@ -221,33 +235,43 @@ describe('migrating from Mongoose', () => {
     expect(afterOurs).not.toHaveProperty('__v');
   });
 
-  it('should join a relation with aggregate, and give null when it is missing', async () => {
+  it('should load relations as populate does, and keep the stored id', async () => {
     // Arrange
-    const { users, posts } = setup();
-    const author = valueOf(await users.insert({ name: 'Alice' }));
+    const { User, Post } = setup();
+    const { users, posts } = createRepositories(relations, database);
+    const alice = valueOf(await users.insert({ name: 'Alice' }));
+    const bob = valueOf(await users.insert({ name: 'Bob' }));
     valueOf(
-      await posts.insertMany([
-        { title: 'With author', authorId: author._id },
-        { title: 'Without author', authorId: new ObjectId() },
-      ]),
+      await posts.insertMany(['A1', 'A2', 'A3'].map((title) => ({ title, authorId: alice._id }))),
     );
+    valueOf(await posts.insertMany([{ title: 'B1', authorId: bob._id }]));
+    valueOf(await posts.insert({ title: 'Orphan', authorId: new ObjectId() }));
 
     // Act
-    const list = valueOf(
-      await posts.aggregate(
-        [
-          { $sort: { title: 1 } },
-          { $lookup: { from: 'users', localField: 'authorId', foreignField: '_id', as: 'author' } },
-          { $set: { author: { $ifNull: [{ $first: '$author' }, null] } } },
-        ],
-        PostWithAuthor,
-      ),
+    const populated = await Post.find()
+      .sort({ title: 1 })
+      .populate<{ authorId: { name: string } | null }>('authorId');
+    const loaded = valueOf(await posts.find({ sort: { title: 1 }, with: { author: true } }));
+    const limited = valueOf(
+      await users.find({ sort: { name: 1 }, with: { posts: { sort: { title: 1 }, limit: 2 } } }),
     );
+    const perDocument = await User.find()
+      .sort({ name: 1 })
+      .populate<{ posts: { title: string }[] }>({
+        path: 'posts',
+        perDocumentLimit: 2,
+        options: { sort: { title: 1 } },
+      });
 
     // Assert
-    expect(list.map(({ title, author: joined }) => [title, joined?.name ?? null])).toStrictEqual([
-      ['With author', 'Alice'],
-      ['Without author', null],
-    ]);
+    expect(loaded.map(({ author }) => author?.name)).toStrictEqual(
+      populated.map(({ authorId }) => authorId?.name),
+    );
+    expect(loaded.at(-1)?.author).toBeNull();
+    expect(loaded[0]?.authorId).toStrictEqual(alice._id);
+    expect(limited.map((user) => user.posts.map(({ title }) => title))).toStrictEqual(
+      perDocument.map((user) => user.posts.map(({ title }) => title)),
+    );
+    expect(limited.map((user) => user.posts.length)).toStrictEqual([2, 1]);
   });
 });

@@ -331,12 +331,14 @@ if (latest.ok) {
 ```
 
 `createRepositories` returns a repository per collection, with every method described above. Only
-`find` and `findOne` accept `with`.
+`find` and `findOne` accept `with`. The type of one is
+`RelatedRepository<typeof relations, 'posts'>`.
 
 - Give only the side that holds the id: the other one is `_id`. To link two other fields, give both
   `from` and `to`. Fields inside subdocuments also work, such as `r.orders.customer.id`.
 - `one` gives a document or `null`, because MongoDB does not guarantee that it exists. `many` gives
-  an array, in the order of the stored ids if you do not pass `sort`.
+  an array, in the order of the stored ids if you do not pass `sort`. A repeated id then gives a
+  repeated document; with `sort`, each document comes once.
 - The stored id stays next to the relation: `post.authorId` and `post.author`.
 - `where`, `sort`, `limit` and `skip` inside a relation apply to the documents of each parent. They
   do not filter the parents.

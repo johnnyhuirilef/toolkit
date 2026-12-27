@@ -93,6 +93,9 @@ export type Relations<
   R extends RelationMap<C> = RelationMap<C>,
 > = { readonly collections: C; readonly relations: R };
 
+/** What `defineRelations()` returns, whatever its collections. Use it as a constraint. */
+export type AnyRelations = { readonly collections: Collections; readonly relations: object };
+
 type NestedQuery<
   C extends Collections,
   R extends RelationMap<C>,

@@ -40,6 +40,7 @@ Coming from `@nestjs/mongoose`? Read
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [Injection](#injection)
+- [Relations](#relations)
 - [Handling errors](#handling-errors)
 - [Transactions](#transactions)
 - [Several connections](#several-connections)
@@ -200,6 +201,50 @@ by one of the `imports`. Give exactly one of `useFactory`, `useClass` or `useExi
 | `@InjectConnection(connectionName?)`         | The driver's `Db`, for anything the repository does not cover |
 | `@InjectClientWrapper(connectionName?)`      | `{ client, close }`, when you need the `MongoClient` itself   |
 | `@InjectTransactionService(connectionName?)` | The `MongoTransactionService` of that connection              |
+
+## Relations
+
+To load related documents, describe the relations once and pass them to `forFeature` instead of the
+list of collections:
+
+```typescript
+// database/relations.ts
+import { defineRelations } from '@code-lovers/nest-mongo';
+import { Posts } from '../post/post.collection';
+import { Users } from '../user/user.collection';
+
+export const relations = defineRelations({ users: Users, posts: Posts }, (r) => ({
+  posts: { author: r.one.users({ from: r.posts.authorId }) },
+}));
+```
+
+```typescript
+// post/post.module.ts
+@Module({
+  imports: [MongoModule.forFeature(relations)],
+  providers: [PostService],
+})
+export class PostModule {}
+```
+
+```typescript
+// post/post.service.ts
+@Injectable()
+export class PostService {
+  constructor(
+    @InjectRepository(Posts) private readonly posts: RelatedRepository<typeof relations, 'posts'>,
+  ) {}
+
+  latest() {
+    return this.posts.find({ sort: { _id: -1 }, limit: 10, with: { author: true } });
+  }
+}
+```
+
+It registers a repository for every collection of `relations`, so do not also list them in another
+`forFeature` of the same module. How to link collections, and when a relation is slower than a
+second query, is in
+[Relations](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#relations).
 
 ## Handling errors
 
@@ -459,23 +504,25 @@ the [security policy](https://github.com/johnnyhuirilef/toolkit/blob/main/SECURI
 
 ## API reference
 
-| Export                                            | Purpose                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------- |
-| `MongoModule.forRoot(options)`                    | Open a connection                                           |
-| `MongoModule.forRootAsync(options)`               | Open a connection with options from other providers         |
-| `MongoModule.forFeature(collections, name?)`      | Register repositories in a module                           |
-| `MongoTransactionModule.forFeature(options?)`     | Provide `MongoTransactionService`. Accepts `connectionName` |
-| `MongoTransactionService.run(work)`               | Run `work(session)` in a transaction                        |
-| `getRepositoryToken(name, connectionName?)`       | Token behind `@InjectRepository`                            |
-| `getConnectionToken(connectionName?)`             | Token behind `@InjectConnection`                            |
-| `getClientWrapperToken(connectionName?)`          | Token behind `@InjectClientWrapper`                         |
-| `getTransactionServiceToken(connectionName?)`     | Token behind `@InjectTransactionService`                    |
-| `DEFAULT_CONNECTION_NAME`                         | `'default'`                                                 |
-| `MongoConnectionError`, `MongoConfigurationError` | Errors thrown at startup                                    |
+| Export                                            | Purpose                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------- |
+| `MongoModule.forRoot(options)`                    | Open a connection                                              |
+| `MongoModule.forRootAsync(options)`               | Open a connection with options from other providers            |
+| `MongoModule.forFeature(collections, name?)`      | Register repositories in a module                              |
+| `MongoModule.forFeature(relations, name?)`        | Register repositories whose reads load [relations](#relations) |
+| `MongoTransactionModule.forFeature(options?)`     | Provide `MongoTransactionService`. Accepts `connectionName`    |
+| `MongoTransactionService.run(work)`               | Run `work(session)` in a transaction                           |
+| `getRepositoryToken(name, connectionName?)`       | Token behind `@InjectRepository`                               |
+| `getConnectionToken(connectionName?)`             | Token behind `@InjectConnection`                               |
+| `getClientWrapperToken(connectionName?)`          | Token behind `@InjectClientWrapper`                            |
+| `getTransactionServiceToken(connectionName?)`     | Token behind `@InjectTransactionService`                       |
+| `DEFAULT_CONNECTION_NAME`                         | `'default'`                                                    |
+| `MongoConnectionError`, `MongoConfigurationError` | Errors thrown at startup                                       |
 
 From `@code-lovers/nest-mongo/health`: `MongoHealthModule` and
 `MongoHealthIndicator.isHealthy(key, db)`.
 
-Re-exported from `@code-lovers/mongo`: `defineCollection`, `index`, `uniqueIndex`, `desc`, `ok`,
-`err`, `isOk`, `isErr`, `NotFoundError`, and the types `Repository`, `CollectionDef`, `Result` and
-`DbError`. Import anything else, such as `toDbError` or `syncIndexes`, from `@code-lovers/mongo`.
+Re-exported from `@code-lovers/mongo`: `defineCollection`, `defineRelations`, `index`,
+`uniqueIndex`, `desc`, `ok`, `err`, `isOk`, `isErr`, `NotFoundError`, and the types `Repository`,
+`RelatedRepository`, `Relations`, `CollectionDef`, `Result` and `DbError`. Import anything else,
+such as `toDbError` or `syncIndexes`, from `@code-lovers/mongo`.
