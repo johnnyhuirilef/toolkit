@@ -21,6 +21,8 @@ src/
   index.ts          — re-exports only; no logic here
   collection.ts     — defineCollection(), CollectionDef<Schema, Id>, internal Doc<Schema, Id>
   repository.ts     — Repository<Definition> interface
+  relations.ts      — defineRelations() and the types of relations and `with`
+  related-repository.ts — createRepositories(); turns `with` into $lookup stages
   mongo-repository.ts — createRepository()
   result.ts         — Result<T, E>, Ok, Err, ok(), err(), isOk(), isErr()
   errors.ts         — DbError, DbErrorKind, toDbError(), ConfigurationError

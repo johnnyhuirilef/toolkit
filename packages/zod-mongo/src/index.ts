@@ -11,4 +11,8 @@ export { defineCollection } from './collection.js';
 export type { DatabaseLike } from './collection-like.js';
 export type { Repository } from './repository.js';
 export { createRepository } from './mongo-repository.js';
+export { defineRelations } from './relations.js';
+export type { Relations, With } from './relations.js';
+export { createRepositories } from './related-repository.js';
+export type { RelatedRepository, Repositories } from './related-repository.js';
 export type { FindOneQuery, FindQuery, Sort, Where } from './query.js';

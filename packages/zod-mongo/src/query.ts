@@ -54,13 +54,12 @@ export const ensureFilter = <Value>(filter: Value): Value => {
 
 export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
   query: Query,
-  extraArguments: readonly unknown[],
+  extraArguments: readonly unknown[] = [],
+  allowedKeys: ReadonlySet<string> = QUERY_KEYS,
 ): Query => {
   if (!isObject(query) || !isEmpty(extraArguments.filter((extra) => !isNullish(extra))))
-    throw new InvalidQueryError(
-      'Pass a single query object: { where, sort, limit, skip, options }.',
-    );
-  const unknownKey = Object.keys(query).find((key) => !QUERY_KEYS.has(key));
+    throw new InvalidQueryError(`Pass a single query object: { ${[...allowedKeys].join(', ')} }.`);
+  const unknownKey = Object.keys(query).find((key) => !allowedKeys.has(key));
   if (!isNullish(unknownKey))
     throw new InvalidQueryError(
       `Unknown query key "${unknownKey}". Pass filters as { where: { ... } }.`,
