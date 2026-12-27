@@ -3,9 +3,14 @@
 // sibling workspace package is satisfied by that sibling's current version.
 // Prevents the class of bug where package A ships peerDependencies["@code-lovers/mongo"]
 // pinned to a stale range after B bumps its version (see nest-mongo ^0.3.0 bug).
+//
+// A range may also name the sibling's next breaking version: a package that starts to use an
+// unreleased API needs it before release-please bumps the version. `--released` rejects that,
+// so nothing is published against a version that does not exist.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+const isReleased = process.argv.includes('--released');
 const packagesDir = join(import.meta.dirname, '..', 'packages');
 
 // Minimal semver comparator: handles the "^x.y.z", ">=x.y.z", and "a || b"
@@ -47,6 +52,11 @@ const satisfiesSimpleRange = (version, range) => {
 const satisfiesRange = (version, range) =>
   range.split('||').some((part) => satisfiesSimpleRange(version, part.trim()));
 
+const nextBreakingRange = (version) => {
+  const [major, minor] = parse(version);
+  return major === 0 ? `^0.${minor + 1}.0` : `^${major + 1}.0.0`;
+};
+
 const readPackageJson = (dir) =>
   JSON.parse(readFileSync(join(packagesDir, dir, 'package.json'), 'utf8'));
 
@@ -68,7 +78,14 @@ for (const pkg of packages) {
     if (declaredRange !== 'workspace:*') continue;
 
     const currentVersion = dependency.json.version;
-    if (!satisfiesRange(currentVersion, peerRange)) {
+    if (satisfiesRange(currentVersion, peerRange)) continue;
+
+    if (!isReleased && peerRange === nextBreakingRange(currentVersion)) {
+      console.log(
+        `NOTE: ${pkg.json.name} needs ${peerName} ${peerRange}, not released yet (${currentVersion}). ` +
+          `Release both together.`,
+      );
+    } else {
       console.error(
         `FAIL: ${pkg.json.name} declares peerDependencies["${peerName}"] = "${peerRange}", ` +
           `but ${peerName}'s current version is ${currentVersion}, which is outside that range.`,

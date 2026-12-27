@@ -106,6 +106,9 @@ jobs:
           echo "Running publint..."
           cd "${{ matrix.path }}" && pnpm exec publint .
 
+      - name: Check that the peer ranges match the released versions
+        run: node scripts/check-peer-ranges.mjs --released
+
       - name: Install npm with staged publishing
         run: npm install --global npm@11.21.0
 
