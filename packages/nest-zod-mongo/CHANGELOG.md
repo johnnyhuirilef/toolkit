@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.7.0...nest-mongo-v0.8.0) (2026-12-27)
+
+
+### Features
+
+* **nest-mongo:** register repositories that load relations ([#129](https://github.com/johnnyhuirilef/toolkit/issues/129)) ([181cb93](https://github.com/johnnyhuirilef/toolkit/commit/181cb9323fc19e0287bd67d23acfd6f9ee8669bc))
+
+
+### Documentation
+
+* **zod-mongo:** add a guide to migrate from Mongoose ([#126](https://github.com/johnnyhuirilef/toolkit/issues/126)) ([c7e8f67](https://github.com/johnnyhuirilef/toolkit/commit/c7e8f6766af548d12c14c8a4828565367513a3f0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @code-lovers/mongo bumped to 0.6.0
+
 ## [0.7.0](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.6.1...nest-mongo-v0.7.0) (2026-12-26)
 
 
