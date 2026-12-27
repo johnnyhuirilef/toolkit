@@ -25,7 +25,7 @@ const alice = await users.findOne({ where: { email: 'alice@example.com' } });
 - **Still MongoDB.** You write normal filters and pipelines, and `updateRaw` accepts any update
   operator.
 
-It is not an ODM: there are no document classes, hooks or populated references.
+It is not an ODM: there are no document classes or hooks.
 
 Using NestJS? Install
 [`@code-lovers/nest-mongo`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-zod-mongo#readme).
@@ -42,6 +42,7 @@ Coming from Mongoose? Read
 - [Results and errors](#results-and-errors)
 - [Reading](#reading)
 - [Writing](#writing)
+- [Relations](#relations)
 - [Transactions](#transactions)
 - [ID strategies](#id-strategies)
 - [Indexes](#indexes)
@@ -267,6 +268,93 @@ const purge = await users.deleteMany({ createdAt: { $lt: since } }); // { delete
 
 Filters are mandatory in `updateMany`, `updateRaw` and `deleteMany`. Pass `{}` to match everything.
 
+## Relations
+
+Declare how your collections are connected once, and load the related documents with `with`:
+
+```typescript
+import {
+  createRepositories,
+  defineCollection,
+  defineRelations,
+  desc,
+  index,
+} from '@code-lovers/mongo';
+import { ObjectId } from 'mongodb';
+
+const Authors = defineCollection('authors', { schema: z.object({ name: z.string() }) });
+const Tags = defineCollection('tags', { schema: z.object({ label: z.string() }) });
+const Posts = defineCollection('posts', {
+  schema: z.object({
+    title: z.string(),
+    authorId: z.instanceof(ObjectId),
+    tagIds: z.array(z.instanceof(ObjectId)).default([]),
+  }),
+});
+const Comments = defineCollection('comments', {
+  schema: z.object({
+    postId: z.instanceof(ObjectId),
+    authorId: z.instanceof(ObjectId),
+    text: z.string(),
+    createdAt: z.date(),
+  }),
+  indexes: (f) => [index([f.postId, desc(f.createdAt)])],
+});
+
+const relations = defineRelations(
+  { authors: Authors, tags: Tags, posts: Posts, comments: Comments },
+  (r) => ({
+    posts: {
+      author: r.one.authors({ from: r.posts.authorId }), // the id is here
+      tags: r.many.tags({ from: r.posts.tagIds }), // an array of ids is here
+      comments: r.many.comments({ to: r.comments.postId }), // the id is in the other collection
+    },
+    comments: { author: r.one.authors({ from: r.comments.authorId }) },
+  }),
+);
+
+const { posts } = createRepositories(relations, client.db('myapp'));
+
+const latest = await posts.find({
+  sort: { _id: -1 },
+  limit: 10,
+  with: {
+    author: true,
+    tags: true,
+    comments: { sort: { createdAt: -1 }, limit: 3, with: { author: true } },
+  },
+});
+
+if (latest.ok) {
+  for (const post of latest.value) console.log(post.title, post.author?.name, post.comments.length);
+}
+```
+
+`createRepositories` returns a repository per collection, with every method described above. Only
+`find` and `findOne` accept `with`.
+
+- Give only the side that holds the id: the other one is `_id`. To link two other fields, give both
+  `from` and `to`. Fields inside subdocuments also work, such as `r.orders.customer.id`.
+- `one` gives a document or `null`, because MongoDB does not guarantee that it exists. `many` gives
+  an array, in the order of the stored ids if you do not pass `sort`.
+- The stored id stays next to the relation: `post.authorId` and `post.author`.
+- `where`, `sort`, `limit` and `skip` inside a relation apply to the documents of each parent. They
+  do not filter the parents.
+- The compiler rejects links between different types of id, unknown relations, and names that would
+  hide a stored field.
+
+Everything loads in a single `$lookup` aggregation, which needs MongoDB 5.0 or later. Keep in mind:
+
+- **Index the field in `to`.** Without an index, MongoDB scans that collection for each parent.
+- MongoDB looks for the related document of every parent, even if it is the same one. To give a
+  thousand posts their few authors, a second query with `$in` can be faster.
+- With `with`, `options` are those of an aggregation. `projection`, `$where` and `$near` are not
+  available.
+- As in other reads, Zod does not parse the results.
+
+Declare as relations only what changes or grows on its own. Data that you always read together
+usually belongs inside the document.
+
 ## Transactions
 
 `session(clientSession)` returns a view of the repository that runs inside that session. The
@@ -433,18 +521,20 @@ To report a vulnerability, follow the
 
 ### Functions
 
-| Function                             | Returns                         | Purpose                                  |
-| ------------------------------------ | ------------------------------- | ---------------------------------------- |
-| `defineCollection(name, config)`     | `CollectionDef`                 | Describe a collection                    |
-| `createRepository(collection, db)`   | `Repository<typeof Collection>` | Bind a collection to a database          |
-| `index(fields, options?)`            | `IndexDescription`              | Declare an index on one field or several |
-| `uniqueIndex(fields, options?)`      | `IndexDescription`              | The same, with `unique: true`            |
-| `desc(field)`                        | `DirectedIndexField`            | Descending order inside an index         |
-| `syncIndexes(collection, db)`        | `Promise<Result<void>>`         | Create the declared indexes              |
-| `generateIndexMigration(collection)` | `string`                        | Source of a migrate-mongo file           |
-| `ok(value)`, `err(error)`            | `Ok<T>`, `Err<E>`               | Build a `Result`                         |
-| `isOk(result)`, `isErr(result)`      | `boolean`                       | Type guards for a `Result`               |
-| `toDbError(error)`                   | `DbError`                       | Map any thrown value to a `DbError`      |
+| Function                                 | Returns                         | Purpose                                  |
+| ---------------------------------------- | ------------------------------- | ---------------------------------------- |
+| `defineCollection(name, config)`         | `CollectionDef`                 | Describe a collection                    |
+| `createRepository(collection, db)`       | `Repository<typeof Collection>` | Bind a collection to a database          |
+| `defineRelations(collections, callback)` | `Relations`                     | Declare how collections are connected    |
+| `createRepositories(relations, db)`      | An object of repositories       | Repositories whose reads accept `with`   |
+| `index(fields, options?)`                | `IndexDescription`              | Declare an index on one field or several |
+| `uniqueIndex(fields, options?)`          | `IndexDescription`              | The same, with `unique: true`            |
+| `desc(field)`                            | `DirectedIndexField`            | Descending order inside an index         |
+| `syncIndexes(collection, db)`            | `Promise<Result<void>>`         | Create the declared indexes              |
+| `generateIndexMigration(collection)`     | `string`                        | Source of a migrate-mongo file           |
+| `ok(value)`, `err(error)`                | `Ok<T>`, `Err<E>`               | Build a `Result`                         |
+| `isOk(result)`, `isErr(result)`          | `boolean`                       | Type guards for a `Result`               |
+| `toDbError(error)`                       | `DbError`                       | Map any thrown value to a `DbError`      |
 
 `config` accepts `schema` (required), `idStrategy` and `indexes`. The exported error classes are
 `ConfigurationError` and `NotFoundError`.

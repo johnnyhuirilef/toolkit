@@ -10,7 +10,7 @@ import type { Result } from './result.js';
 
 type IndexOptions = Omit<IndexDescription, 'key'>;
 
-const FIELD_PATH = Symbol('fieldPath');
+export const FIELD_PATH = Symbol('fieldPath');
 
 export type IndexField = { readonly [FIELD_PATH]: string };
 export type DirectedIndexField = {
@@ -22,8 +22,12 @@ type IndexKey = IndexField | DirectedIndexField;
 type Leaf = string | number | bigint | boolean | null | undefined | Date | ObjectId | Binary;
 
 // The indexable objects inside T: skips leaves, looks through arrays, keeps every union member.
-type ObjectIn<T> = T extends Leaf ? never : T extends readonly (infer Item)[] ? ObjectIn<Item> : T;
-type ValueAt<T, Key> = T extends unknown ? (Key extends keyof T ? T[Key] : never) : never;
+export type ObjectIn<T> = T extends Leaf
+  ? never
+  : T extends readonly (infer Item)[]
+    ? ObjectIn<Item>
+    : T;
+export type ValueAt<T, Key> = T extends unknown ? (Key extends keyof T ? T[Key] : never) : never;
 
 /** A reference to every field of `T`, nested ones and those of any union member included. */
 export type IndexFields<T> = {

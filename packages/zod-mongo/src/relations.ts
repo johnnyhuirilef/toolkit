@@ -1,0 +1,255 @@
+import { isEmpty, isObject, mapValues } from 'radashi';
+
+import type { CollectionDef } from './collection.js';
+import { ConfigurationError } from './errors.js';
+import { FIELD_PATH, indexFields } from './indexes.js';
+import type { ObjectIn, ValueAt } from './indexes.js';
+import type { FindQuery, KeyOf, Sort, Where } from './query.js';
+
+export type Collections = Readonly<Record<string, CollectionDef>>;
+export type Select<Definition extends CollectionDef> = Definition['$inferSelect'];
+export type Name<C extends Collections> = keyof C & string;
+type Id<Definition extends CollectionDef> = Select<Definition>['_id'];
+
+declare const FIELD: unique symbol;
+declare const SOURCE: unique symbol;
+
+/** A reference to a field. `Value` is the type of one item when the field is, or is in, an array. */
+type Field<Owner, Value, Multiple extends boolean> = {
+  readonly [FIELD_PATH]: string;
+  readonly [FIELD]?: { readonly owner: Owner; readonly value: Value; readonly multiple: Multiple };
+};
+
+type ItemOf<Value> = Value extends null | undefined
+  ? never
+  : Value extends readonly (infer Item)[]
+    ? NonNullable<Item>
+    : Value;
+type IsArray<Value> = true extends (Value extends readonly unknown[] ? true : false) ? true : false;
+type Either<A extends boolean, B extends boolean> = A extends true ? true : B;
+
+type Fields<T, Owner, Multiple extends boolean = false> = {
+  readonly [Key in KeyOf<ObjectIn<T>>]: Field<
+    Owner,
+    ItemOf<ValueAt<ObjectIn<T>, Key>>,
+    Either<Multiple, IsArray<ValueAt<ObjectIn<T>, Key>>>
+  > &
+    Fields<ValueAt<ObjectIn<T>, Key>, Owner, Either<Multiple, IsArray<ValueAt<ObjectIn<T>, Key>>>>;
+};
+
+type Kind = 'one' | 'many';
+
+export type Relation<K extends Kind = Kind, Target extends string = string, Source = unknown> = {
+  readonly kind: K;
+  readonly target: Target;
+  readonly from: string;
+  readonly to: string;
+  readonly [SOURCE]?: Source;
+};
+
+// A relation that omits `from` starts at `_id`, so any collection whose id fits can own it.
+type FromField<Owner> = { readonly owner: Owner };
+type FromId<Value> = { readonly accepts: (id: Value) => void };
+
+type Link<K extends Kind, Target extends string, Definition extends CollectionDef> = {
+  <Value>(link: { readonly to: Field<Target, Value, boolean> }): Relation<K, Target, FromId<Value>>;
+  <Owner>(link: {
+    readonly from: Field<Owner, Id<Definition>, K extends 'one' ? false : boolean>;
+  }): Relation<K, Target, FromField<Owner>>;
+  <Owner, Value>(link: {
+    readonly from: Field<Owner, NoInfer<Value>, K extends 'one' ? false : boolean>;
+    readonly to: Field<Target, Value, boolean>;
+  }): Relation<K, Target, FromField<Owner>>;
+};
+
+export type RelationBuilder<C extends Collections> = {
+  readonly [Key in Name<C>]: Fields<Select<C[Key]>, Key>;
+} & {
+  /** One document, or `null`. The side you omit is `_id`. */
+  readonly one: { readonly [Target in Name<C>]: Link<'one', Target, C[Target]> };
+  /** An array of documents. The side you omit is `_id`. */
+  readonly many: { readonly [Target in Name<C>]: Link<'many', Target, C[Target]> };
+};
+
+export type RelationMap<C extends Collections> = {
+  readonly [Key in Name<C>]?: Readonly<
+    Record<string, Relation<Kind, Name<C>, FromField<Key> | FromId<Id<C[Key]>>>>
+  >;
+};
+
+/** Turns a relation that would hide a stored field, or an unknown collection, into an error. */
+type Checked<C extends Collections, R> = {
+  readonly [Key in keyof R]: Key extends Name<C>
+    ? {
+        readonly [Relation in keyof R[Key]]: Relation extends KeyOf<Select<C[Key]>>
+          ? never
+          : R[Key][Relation];
+      }
+    : never;
+};
+
+export type Relations<
+  C extends Collections = Collections,
+  R extends RelationMap<C> = RelationMap<C>,
+> = { readonly collections: C; readonly relations: R };
+
+type NestedQuery<
+  C extends Collections,
+  R extends RelationMap<C>,
+  K extends Kind,
+  Target extends Name<C>,
+> = Pick<
+  FindQuery<Select<C[Target]>>,
+  K extends 'one' ? 'where' : 'where' | 'sort' | 'limit' | 'skip'
+> & {
+  readonly with?: With<C, R, Target>;
+};
+
+/** The relations to load: `true`, or a query with its own `with`. */
+export type With<C extends Collections, R extends RelationMap<C>, Key extends Name<C>> = {
+  readonly [Requested in keyof R[Key]]?: R[Key][Requested] extends Relation<
+    infer K,
+    infer Target extends Name<C>
+  >
+    ? true | NestedQuery<C, R, K, Target>
+    : never;
+};
+
+type KeysOf<T> = T extends unknown ? keyof T : never;
+type OnlyKeys<Value, Allowed> = {
+  readonly [Key in keyof Value]: Key extends KeysOf<Allowed> ? Value[Key] : never;
+};
+
+type ExactQuery<
+  C extends Collections,
+  R extends RelationMap<C>,
+  K extends Kind,
+  Target extends Name<C>,
+  Query,
+> = Query extends object
+  ? {
+      readonly [Key in keyof Query]: Key extends keyof NestedQuery<C, R, K, Target>
+        ? Key extends 'with'
+          ? ExactWith<C, R, Target, Query[Key]>
+          : Key extends 'where'
+            ? OnlyKeys<Query[Key], Where<Select<C[Target]>>>
+            : Key extends 'sort'
+              ? OnlyKeys<Query[Key], Sort<Select<C[Target]>>>
+              : Query[Key]
+        : never;
+    }
+  : Query;
+
+/**
+ * Rejects unknown relations, options and fields at every level. TypeScript does not report an
+ * extra property of an inferred type on its own.
+ */
+export type ExactWith<C extends Collections, R extends RelationMap<C>, Key extends Name<C>, W> = {
+  readonly [Requested in keyof W]: Requested extends keyof R[Key]
+    ? R[Key][Requested] extends Relation<infer K, infer Target extends Name<C>>
+      ? ExactQuery<C, R, K, Target, W[Requested]>
+      : never
+    : never;
+};
+
+type NestedWith<Query> = Query extends { readonly with: infer Nested } ? Nested : unknown;
+
+/** A stored document with the relations that `W` asked for. */
+export type WithRelations<
+  C extends Collections,
+  R extends RelationMap<C>,
+  Key extends Name<C>,
+  W,
+> = Select<C[Key]> & {
+  readonly [Requested in keyof W & keyof R[Key]]: R[Key][Requested] extends Relation<
+    infer K,
+    infer Target extends Name<C>
+  >
+    ? K extends 'one'
+      ? WithRelations<C, R, Target, NestedWith<W[Requested]>> | null
+      : WithRelations<C, R, Target, NestedWith<W[Requested]>>[]
+    : never;
+};
+
+type UntypedField = { readonly [FIELD_PATH]?: unknown };
+type UntypedLink = { readonly from?: UntypedField; readonly to?: UntypedField };
+
+const ensurePath = (field: UntypedField | undefined, target: string): string => {
+  if (field === undefined) return '_id';
+  const path = isObject(field) ? field[FIELD_PATH] : undefined;
+  if (typeof path === 'string' && !isEmpty(path)) return path;
+  throw new ConfigurationError(
+    `defineRelations() requires fields from its callback to link "${target}", ` +
+      'for example (r) => ({ posts: { author: r.one.users({ from: r.posts.authorId }) } }).',
+  );
+};
+
+const linkTo =
+  (kind: Kind, target: string) =>
+  (link: UntypedLink): Relation => {
+    if (!isObject(link) || (link.from === undefined && link.to === undefined))
+      throw new ConfigurationError(`The relation to "${target}" requires "from", "to" or both.`);
+    return Object.freeze({
+      kind,
+      target,
+      from: ensurePath(link.from, target),
+      to: ensurePath(link.to, target),
+    });
+  };
+
+const RESERVED_NAMES: ReadonlySet<string> = new Set(['one', 'many']);
+
+const ensureCollections = <C extends Collections>(collections: C): C => {
+  if (!isObject(collections))
+    throw new ConfigurationError('defineRelations() requires an object of collections.');
+  const reserved = Object.keys(collections).find((name) => RESERVED_NAMES.has(name));
+  if (reserved !== undefined)
+    throw new ConfigurationError(`defineRelations() cannot name a collection "${reserved}".`);
+  return collections;
+};
+
+const validateRelation = (value: unknown): value is Relation =>
+  isObject(value) && 'kind' in value && 'target' in value && 'from' in value && 'to' in value;
+
+const ensureNamedRelations = (key: string, named: unknown): void => {
+  if (!isObject(named))
+    throw new ConfigurationError(
+      `The callback of defineRelations() must return an object of relations for "${key}".`,
+    );
+  for (const [name, relation] of Object.entries(named)) {
+    if (name === '' || name.startsWith('$') || name.includes('.'))
+      throw new ConfigurationError(
+        `"${name}" is not a valid relation name in "${key}": ` +
+          'it cannot be empty, contain "." or start with "$".',
+      );
+    if (!validateRelation(relation))
+      throw new ConfigurationError(`Build the relation "${key}.${name}" with r.one or r.many.`);
+  }
+};
+
+const ensureRelationMap = <Map>(relations: Map, collections: Collections): Map => {
+  if (!isObject(relations))
+    throw new ConfigurationError(
+      'The callback of defineRelations() must return an object of relations by collection.',
+    );
+  for (const [key, named] of Object.entries(relations)) {
+    if (!Object.hasOwn(collections, key))
+      throw new ConfigurationError(`defineRelations() received no collection named "${key}".`);
+    ensureNamedRelations(key, named);
+  }
+  return relations;
+};
+
+export const defineRelations = <const C extends Collections, const R extends RelationMap<C>>(
+  collections: C,
+  build: (r: RelationBuilder<C>) => R & Checked<C, R>,
+): Relations<C, R> => {
+  ensureCollections(collections);
+  // Keys and field paths come from C, which a value built by iteration cannot express.
+  const builder = {
+    ...mapValues(collections, () => indexFields()),
+    one: mapValues(collections, (_definition, target) => linkTo('one', String(target))),
+    many: mapValues(collections, (_definition, target) => linkTo('many', String(target))),
+  } as unknown as RelationBuilder<C>;
+  return Object.freeze({ collections, relations: ensureRelationMap(build(builder), collections) });
+};
