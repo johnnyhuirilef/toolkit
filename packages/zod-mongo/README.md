@@ -239,6 +239,11 @@ update.
 With Zod 4, an object schema that uses `.refine()` cannot be made partial, so these methods return
 an error for it. Use `updateRaw` there.
 
+The third argument takes the driver's options, except the ones that would break what the type
+promises: `upsert`, because `upsertOne` and `upsertById` validate the whole document, and
+`includeResultMetadata`, because the methods return the document itself. To build the options apart,
+type them as `PatchOneOptions`, or `PatchManyOptions` for `updateMany`.
+
 ### Update with operators
 
 `updateRaw` sends a MongoDB update as it is, for `$inc`, `$push`, `$unset` and the rest:
@@ -655,28 +660,29 @@ To report a vulnerability, follow the
 
 `Doc` is `$inferSelect`, `data` is `$inferInsert`, and `patch` is a partial of it.
 
-| Method                                              | Result value                | `options` type            |
-| --------------------------------------------------- | --------------------------- | ------------------------- |
-| `findById(id, options?)`                            | `Doc \| null`               | `FindOptions`             |
-| `findOne({ where, sort?, skip?, options? })`        | `Doc \| null`               | `FindOptions`             |
-| `find({ where?, sort?, limit?, skip?, options? }?)` | `Doc[]`                     | `FindOptions`             |
-| `count(filter?)`                                    | `number`                    |                           |
-| `exists(filter)`                                    | `boolean`                   |                           |
-| `insert(data)`                                      | `Doc`                       |                           |
-| `insertMany(data[])`                                | `Doc[]`                     |                           |
-| `upsertById(id, data)`                              | `Doc`                       |                           |
-| `upsertOne(filter, data)`                           | `Doc`                       |                           |
-| `updateById(id, patch, options?)`                   | `Doc \| null`               | `FindOneAndUpdateOptions` |
-| `updateOne(filter, patch, options?)`                | `Doc \| null`               | `FindOneAndUpdateOptions` |
-| `updateMany(filter, patch, options?)`               | `{ modifiedCount: number }` | `UpdateOptions`           |
-| `updateRaw(filter, update, options?)`               | `{ modifiedCount: number }` | `UpdateOptions`           |
-| `deleteById(id)`                                    | `Doc \| null`               |                           |
-| `deleteOne(filter)`                                 | `Doc \| null`               |                           |
-| `deleteMany(filter)`                                | `{ deletedCount: number }`  |                           |
-| `aggregate(pipeline, outputSchema)`                 | `Infer<Out>[]`              |                           |
+| Method                                              | Result value                | `options` type     |
+| --------------------------------------------------- | --------------------------- | ------------------ |
+| `findById(id, options?)`                            | `Doc \| null`               | `FindOptions`      |
+| `findOne({ where, sort?, skip?, options? })`        | `Doc \| null`               | `FindOptions`      |
+| `find({ where?, sort?, limit?, skip?, options? }?)` | `Doc[]`                     | `FindOptions`      |
+| `count(filter?)`                                    | `number`                    |                    |
+| `exists(filter)`                                    | `boolean`                   |                    |
+| `insert(data)`                                      | `Doc`                       |                    |
+| `insertMany(data[])`                                | `Doc[]`                     |                    |
+| `upsertById(id, data)`                              | `Doc`                       |                    |
+| `upsertOne(filter, data)`                           | `Doc`                       |                    |
+| `updateById(id, patch, options?)`                   | `Doc \| null`               | `PatchOneOptions`  |
+| `updateOne(filter, patch, options?)`                | `Doc \| null`               | `PatchOneOptions`  |
+| `updateMany(filter, patch, options?)`               | `{ modifiedCount: number }` | `PatchManyOptions` |
+| `updateRaw(filter, update, options?)`               | `{ modifiedCount: number }` | `UpdateOptions`    |
+| `deleteById(id)`                                    | `Doc \| null`               |                    |
+| `deleteOne(filter)`                                 | `Doc \| null`               |                    |
+| `deleteMany(filter)`                                | `{ deletedCount: number }`  |                    |
+| `aggregate(pipeline, outputSchema)`                 | `Infer<Out>[]`              |                    |
 
 Every method above returns `Promise<Result<value>>`. `session(clientSession)` returns a `Repository`
-directly. The option types come from `mongodb`.
+directly. The option types come from `mongodb`, except `PatchOneOptions` and `PatchManyOptions`,
+which are those of the driver without `upsert` and `includeResultMetadata`.
 
 ## Acknowledgements
 

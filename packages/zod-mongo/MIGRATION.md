@@ -155,6 +155,24 @@ If you already use `@code-lovers/mongo`, only this can need a change:
 | ------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | 0.6     | Nothing                                                                                                                       | [Relations][relations]: load related documents with `with`                        |
 | 0.7     | An operator that does not exist, such as `{ age: { $gtt: 18 } }`, no longer compiles. MongoDB already rejected it when it ran | [`some` and `none`][filters], `strategy: 'query'` and [`missingIndexes`][missing] |
+| 0.8     | `updateById`, `updateOne` and `updateMany` refuse `upsert` and `includeResultMetadata`                                        | See [below](#upsert-in-an-update)                                                 |
+
+### `upsert` in an update
+
+`updateOne(filter, patch, { upsert: true })` inserted a document made of the filter and the patch,
+even if it lacked required fields. Now it does not compile, and JavaScript code gets a `validation`
+error. Choose by what you want when nothing matches:
+
+- **Insert a complete document:** `upsertOne(filter, data)`. It also **replaces** the document when
+  one matches, so send every field.
+- **Change some fields, or insert:** `updateRaw(filter, { $set, $setOnInsert }, { upsert: true })`.
+  It does not validate, and changes every match.
+
+If you type the options as `FindOneAndUpdateOptions` or `UpdateOptions`, change them to
+`PatchOneOptions` or `PatchManyOptions`, from `@code-lovers/mongo`.
+
+To find documents that are already incomplete, look for a required field that is missing:
+`users.find({ where: { email: { $exists: false } } })`.
 
 [relations]: https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#relations
 [filters]:

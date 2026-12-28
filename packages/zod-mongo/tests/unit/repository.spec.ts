@@ -1,11 +1,4 @@
-import type {
-  ClientSession,
-  Document,
-  FindOneAndUpdateOptions,
-  FindOptions,
-  UpdateFilter,
-  UpdateOptions,
-} from 'mongodb';
+import type { ClientSession, Document, FindOptions, UpdateFilter, UpdateOptions } from 'mongodb';
 import { ObjectId } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
@@ -17,6 +10,7 @@ import { defineCollection } from '../../src/collection.js';
 import type { ZodCompat } from '../../src/compat/zod.js';
 import { ConfigurationError } from '../../src/errors.js';
 import { createRepository } from '../../src/mongo-repository.js';
+import type { PatchManyOptions, PatchOneOptions } from '../../src/patch-options.js';
 
 const schema = z.object({ name: z.string() });
 
@@ -658,7 +652,7 @@ describe('updateById', () => {
     const { coll, repo } = setup({
       findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
     });
-    const options: FindOneAndUpdateOptions = { comment: 'test-update' };
+    const options: PatchOneOptions = { comment: 'test-update' };
 
     // Act
     const result = await repo.updateById('uuid-3', { name: 'Dave' }, options);
@@ -698,7 +692,7 @@ describe('updateOne', () => {
     const { coll, repo } = setup({
       findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
     });
-    const options: FindOneAndUpdateOptions = { comment: 'test-update-one' };
+    const options: PatchOneOptions = { comment: 'test-update-one' };
 
     // Act
     const result = await repo.updateOne({ name: 'Frank' }, { name: 'Frank Updated' }, options);
@@ -719,7 +713,7 @@ describe('updateMany', () => {
     const { coll, repo } = setup({
       updateMany: vi.fn().mockResolvedValue({ modifiedCount: 2 }),
     });
-    const options: UpdateOptions = { comment: 'batch-update' };
+    const options: PatchManyOptions = { comment: 'batch-update' };
 
     // Act
     const result = await repo.updateMany({ name: 'Grace' }, { name: 'Grace Updated' }, options);
