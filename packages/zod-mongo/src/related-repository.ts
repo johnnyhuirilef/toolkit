@@ -7,6 +7,7 @@ import { ConfigurationError, InvalidQueryError } from './errors.js';
 import { toProjection, toSelection } from './fields.js';
 import type { EveryField, Fields, Selected, Selection } from './fields.js';
 import { createRepository } from './mongo-repository.js';
+import { toPage } from './page-after.js';
 import { LINKS, loadQueried, validateQueried } from './queried-relations.js';
 import type { Aggregate, RelationPlan } from './queried-relations.js';
 import {
@@ -16,7 +17,7 @@ import {
   SINGLE_BATCH,
   toFindOptions,
 } from './query.js';
-import type { FieldSelection, FindQuery, ReadOptions } from './query.js';
+import type { FieldSelection, FindQuery, Page, ReadOptions, Sort } from './query.js';
 import type { FilterPlan } from './relation-filters.js';
 import { planFilter, resolveFilter, validateRelated } from './relation-filters.js';
 import { findRelation } from './relations.js';
@@ -56,6 +57,17 @@ type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extend
   'find' | 'findOne' | 'count' | 'exists' | 'session'
 > & {
   find<
+    const S extends Sort<Select<C[Key]>>,
+    const W extends With<C, R, Key> = Record<never, never>,
+    const F extends Fields<Select<C[Key]>> = EveryField,
+  >(
+    query: Omit<
+      RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
+      'sort' | 'skip'
+    > &
+      Page<Select<C[Key]>, S>,
+  ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>>[]>>;
+  find<
     const W extends With<C, R, Key> = Record<never, never>,
     const F extends Fields<Select<C[Key]>> = EveryField,
   >(
@@ -91,6 +103,7 @@ export type Repositories<Definition extends AnyRelations> = {
 };
 
 type UntypedQuery = {
+  readonly after?: unknown;
   readonly fields?: unknown;
   readonly where?: object;
   readonly sort?: object;
@@ -104,6 +117,7 @@ type UntypedQuery = {
 const SHARED_KEYS = ['fields', 'where', 'sort', 'limit', 'skip', 'with'];
 const NESTED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'strategy']);
 const RELATED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'options']);
+const RELATED_PAGE_KEYS: ReadonlySet<string> = new Set([...RELATED_KEYS, 'after']);
 
 // MongoDB rejects `{ $limit: 0 }`, while find() reads 0 as "no limit".
 const page = ({ sort, skip, limit }: UntypedQuery): Document[] => [
@@ -416,7 +430,7 @@ export const createRepositories = <Definition extends AnyRelations>(
       deleteMany: storedOnly(base.deleteMany.bind(base)),
       find: (query: UntypedQuery = {}, ...extra: unknown[]) =>
         runSafe(async () => {
-          const { where, ...rest } = ensureFindQuery(query, extra, RELATED_KEYS);
+          const { where, ...rest } = toPage(ensureFindQuery(query, extra, RELATED_PAGE_KEYS));
           return read({ ...rest, ...shake({ where }) });
         }),
       findOne: (query: UntypedQuery, ...extra: unknown[]) =>

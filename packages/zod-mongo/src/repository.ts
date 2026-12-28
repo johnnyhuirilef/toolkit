@@ -5,7 +5,15 @@ import type { Infer, ZodCompat } from './compat/zod.js';
 import type { Patch } from './field-changes.js';
 import type { EveryField, Fields, Selected } from './fields.js';
 import type { PatchManyOptions, PatchOneOptions } from './patch-options.js';
-import type { FieldSelection, ReadOptions, SelectOneQuery, SelectQuery, Where } from './query.js';
+import type {
+  FieldSelection,
+  ReadOptions,
+  SelectOneQuery,
+  SelectQuery,
+  Sort,
+  PageQuery,
+  Where,
+} from './query.js';
 import type { Result } from './result.js';
 
 type Select<Definition extends CollectionDef> = Definition['$inferSelect'];
@@ -18,6 +26,12 @@ export type Repository<Definition extends CollectionDef> = {
   findOne<const F extends Fields<Select<Definition>> = EveryField>(
     query: SelectOneQuery<Select<Definition>, F>,
   ): Promise<Result<Selected<Select<Definition>, F> | null>>;
+  find<
+    const S extends Sort<Select<Definition>>,
+    const F extends Fields<Select<Definition>> = EveryField,
+  >(
+    query: PageQuery<Select<Definition>, F, S>,
+  ): Promise<Result<Selected<Select<Definition>, F>[]>>;
   find<const F extends Fields<Select<Definition>> = EveryField>(
     query?: SelectQuery<Select<Definition>, F>,
   ): Promise<Result<Selected<Select<Definition>, F>[]>>;

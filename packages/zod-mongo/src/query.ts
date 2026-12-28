@@ -11,6 +11,7 @@ import { isEmpty, isNullish, isObject, shake } from 'radashi';
 import { InvalidQueryError } from './errors.js';
 import { toProjection, toSelection } from './fields.js';
 import type { EveryField, ExactFields, Fields } from './fields.js';
+import type { After } from './page-after.js';
 
 /** The keys of every member of a union, where `keyof` keeps only the shared ones. */
 export type KeyOf<T> = T extends unknown ? keyof T & string : never;
@@ -65,6 +66,19 @@ export type FieldSelection<T, F> = {
   readonly fields?: F & ExactFields<T, F>;
 };
 
+type UnknownFields<T, S> = Exclude<KeyOf<S>, KeyOf<T> | NestedPath<T>>;
+
+// `sort` is here twice. With one `S & ...`, TypeScript can infer only the first member of a union.
+export type Page<T, S> = {
+  readonly sort: S;
+  readonly skip?: never;
+  /**
+   * Starts after this document, which is usually the last one of the previous page. It needs a sort
+   * that ends in `_id`. `undefined` gives the first page.
+   */
+  readonly after: After<T, S> | undefined;
+} & { readonly sort: Readonly<Partial<Record<UnknownFields<T, S>, never>>> };
+
 /** A query for whole documents. Pass `fields` to `find` itself, which infers the result from it. */
 export type FindQuery<T> = {
   readonly where?: Where<T>;
@@ -78,17 +92,19 @@ export type FindQuery<T> = {
 export type FindOneQuery<T> = Omit<FindQuery<T>, 'where' | 'limit'> & { readonly where: Where<T> };
 
 export type SelectQuery<T, F extends Fields<T> = EveryField> = FindQuery<T> & FieldSelection<T, F>;
+/** Apart from `SelectQuery`, because it infers its sort and the other reads only check it. */
+export type PageQuery<T, F extends Fields<T>, S extends Sort<T>> = Omit<
+  FindQuery<T>,
+  'sort' | 'skip'
+> &
+  FieldSelection<T, F> &
+  Page<T, S>;
 export type SelectOneQuery<T, F extends Fields<T> = EveryField> = FindOneQuery<T> &
   FieldSelection<T, F>;
 
-const QUERY_KEYS: ReadonlySet<string> = new Set([
-  'fields',
-  'where',
-  'sort',
-  'limit',
-  'skip',
-  'options',
-]);
+const QUERY_KEYS: readonly string[] = ['fields', 'where', 'sort', 'limit', 'skip', 'options'];
+const ONE_KEYS: ReadonlySet<string> = new Set(QUERY_KEYS);
+export const PAGE_KEYS: ReadonlySet<string> = new Set([...QUERY_KEYS, 'after']);
 
 // The guards below protect untyped callers: a missing filter, a bare filter or the 0.4 signature
 // would otherwise match every document.
@@ -101,7 +117,7 @@ export const ensureFilter = <Value>(filter: Value): Value & object => {
 export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
   query: Query,
   extraArguments: readonly unknown[] = [],
-  allowedKeys: ReadonlySet<string> = QUERY_KEYS,
+  allowedKeys: ReadonlySet<string> = ONE_KEYS,
 ): Query => {
   if (!isObject(query) || !isEmpty(extraArguments.filter((extra) => !isNullish(extra))))
     throw new InvalidQueryError(`Pass a single query object: { ${[...allowedKeys].join(', ')} }.`);

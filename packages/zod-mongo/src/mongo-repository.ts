@@ -10,8 +10,9 @@ import { toUpdate } from './field-changes.js';
 import type { Fields, Selected } from './fields.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
+import { toPage } from './page-after.js';
 import { ensurePatchOptions } from './patch-options.js';
-import { ensureFilter, ensureFindQuery, SINGLE_BATCH, toFindOptions } from './query.js';
+import { ensureFilter, ensureFindQuery, PAGE_KEYS, SINGLE_BATCH, toFindOptions } from './query.js';
 import type { SelectQuery } from './query.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
@@ -91,11 +92,11 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       }),
 
     find: <const F extends Fields<TDoc>>(
-      query: SelectQuery<TDoc, F> = {},
+      query: SelectQuery<TDoc, F> & { readonly after?: unknown } = {},
       ...extraArguments: unknown[]
     ) =>
       runSafe(async () => {
-        const { where, ...rest } = ensureFindQuery(query, extraArguments);
+        const { where, ...rest } = toPage(ensureFindQuery(query, extraArguments, PAGE_KEYS));
         const filter = where ? ensureFilter(where) : {};
         // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
         const cursor = coll.find<Selected<TDoc, F> & Document>(filter, {
