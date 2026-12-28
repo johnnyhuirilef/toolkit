@@ -79,8 +79,8 @@ In most applications the network and the indexes matter more than the library.
 - It has no hooks, virtuals or plugins. Put that logic in your own functions.
 - It does not validate what it reads. If other programs write to your collections, parse the result
   with your schema.
-- It does not filter documents by the fields of a relation. Use `aggregate` for that.
-- It has no `aggregate` method: you use the driver's.
+- It does not build aggregations for you. `aggregate` takes a pipeline of the driver, and a schema
+  for its result.
 
 Coming from Mongoose? Follow the [migration guide](../packages/zod-mongo/docs/from-mongoose.md),
 with code for each case.

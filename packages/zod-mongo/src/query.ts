@@ -7,10 +7,10 @@ import { InvalidQueryError } from './errors.js';
 export type KeyOf<T> = T extends unknown ? keyof T & string : never;
 type NestedPath<T> = `${KeyOf<T>}.${string}`;
 
-type RootOperators<T> = {
-  readonly $and?: readonly Where<T>[];
-  readonly $or?: readonly Where<T>[];
-  readonly $nor?: readonly Where<T>[];
+type RootOperators<T, Related> = {
+  readonly $and?: readonly Where<T, Related>[];
+  readonly $or?: readonly Where<T, Related>[];
+  readonly $nor?: readonly Where<T, Related>[];
   readonly $expr?: Document;
   readonly $jsonSchema?: Document;
 } & Pick<Filter<T>, '$text' | '$where' | '$comment'>;
@@ -23,10 +23,12 @@ type FieldConditions<Member> = Member extends unknown
 
 /**
  * The driver's `Filter`, minus its catch-all index signature: unknown top-level fields are
- * compile errors. Dotted paths are checked up to their first segment.
+ * compile errors. Dotted paths are checked up to their first segment. `Related` adds the conditions
+ * on relations, at every level of `$and`, `$or` and `$nor`.
  */
-export type Where<T> = FieldConditions<T> &
-  RootOperators<T> &
+export type Where<T, Related = unknown> = FieldConditions<T> &
+  Related &
+  RootOperators<T, Related> &
   Readonly<Partial<Record<NestedPath<T>, unknown>>>;
 
 export type Sort<T> = Readonly<Partial<Record<KeyOf<T> | NestedPath<T>, SortDirection>>>;
@@ -46,7 +48,7 @@ const QUERY_KEYS: ReadonlySet<string> = new Set(['where', 'sort', 'limit', 'skip
 
 // The guards below protect untyped callers: a missing filter, a bare filter or the 0.4 signature
 // would otherwise match every document.
-export const ensureFilter = <Value>(filter: Value): Value => {
+export const ensureFilter = <Value>(filter: Value): Value & object => {
   if (!isObject(filter))
     throw new InvalidQueryError('A filter object is required. Pass {} to match every document.');
   return filter;

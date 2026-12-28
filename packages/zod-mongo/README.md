@@ -345,7 +345,7 @@ if (latest.ok) {
   repeated document; with `sort`, each document comes once.
 - The stored id stays next to the relation: `post.authorId` and `post.author`.
 - `where`, `sort`, `limit` and `skip` inside a relation apply to the documents of each parent. They
-  do not filter the parents.
+  do not filter the parents: [`some` and `none`](#filter-by-a-relation) do.
 - The compiler rejects links between different types of id, unknown relations, and names that would
   hide a stored field.
 
@@ -358,6 +358,60 @@ Keep in mind:
 - With `with`, `options` are those of an aggregation. `projection`, `$where` and `$near` are not
   available.
 - As in other reads, Zod does not parse the results.
+
+### Filter by a relation
+
+A relation is one more condition of `where`. Say with `some` or `none` which related documents a
+parent must have:
+
+```typescript
+await posts.find({
+  where: {
+    author: { some: { name: 'Alice' } }, // its author is Alice
+    comments: { none: { text: /spam/ } }, // no comment is spam
+  },
+  sort: { _id: -1 },
+  limit: 20,
+});
+```
+
+| Condition               | The parent has                                               |
+| ----------------------- | ------------------------------------------------------------ |
+| `{ some: filter }`      | At least one related document that matches                   |
+| `{ none: filter }`      | No related document that matches, **or no related document** |
+| `{ some: {} }`          | At least one related document                                |
+| `{ none: {} }`          | No related document, even if it stores an id                 |
+| `{ some: {}, none: f }` | At least one related document, and none that matches `f`     |
+
+It works in `find`, `findOne`, `count` and `exists`, with or without `with`, and inside `$and`,
+`$or`, `$nor` and other relations:
+
+```typescript
+await posts.count({
+  $or: [
+    { title: 'Welcome' },
+    { comments: { some: { author: { some: { name: 'Alice' } } } } }, // Alice commented on it
+  ],
+});
+```
+
+- All the conditions of one `some` apply to the same related document. For different ones, use
+  `$and` with one `some` each.
+- `none: { name: 'Alice' }` and `some: { name: { $ne: 'Alice' } }` are different: only the first
+  includes posts without an author.
+- An empty or `undefined` condition is an error, because ignoring it would return more documents.
+- Writes, and the `where` inside `with`, do not accept these conditions: they give a `validation`
+  error.
+
+The library first asks for the related documents that match, and then filters the parents with their
+ids. Keep in mind:
+
+- **Index the fields of both filters, and the field that stores the id.**
+- The ids must fit in the 16 MB of a command: about 790,000 of type `ObjectId`. Above that you get
+  an error, never a partial result. Many thousands of ids already take a noticeable time.
+- The data can change between the queries. To read everything at the same point in time, use a
+  [transaction](#transactions) with the `snapshot` read concern.
+- If a `one` relation has several candidates, `some` accepts any of them, and `with` loads one.
 
 ### Load a relation with a second query
 
