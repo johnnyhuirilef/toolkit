@@ -747,7 +747,7 @@ describe('updateMany', () => {
   });
 });
 
-describe('updateRaw', () => {
+describe('unsafeUpdateMany', () => {
   it('should pass the update filter directly to the driver without $set wrapping', async () => {
     // Arrange
     const { coll, repo } = setup({
@@ -756,7 +756,7 @@ describe('updateRaw', () => {
     const update: UpdateFilter<{ _id: string; name: string }> = { $inc: { name: 1 } as never };
 
     // Act
-    const result = await repo.updateRaw({}, update);
+    const result = await repo.unsafeUpdateMany({}, update);
 
     // Assert
     expect(result.ok).toBe(true);
@@ -774,7 +774,7 @@ describe('updateRaw', () => {
     const options: UpdateOptions = { comment: 'raw-update' };
 
     // Act
-    await repo.updateRaw({ name: 'old' }, update, options);
+    await repo.unsafeUpdateMany({ name: 'old' }, update, options);
 
     // Assert
     expect(coll.updateMany).toHaveBeenCalledWith({ name: 'old' }, update, options);
@@ -787,7 +787,7 @@ describe('updateRaw', () => {
     });
 
     // Act
-    const result = await repo.updateRaw({ name: 'ghost' }, { $set: { name: 'x' } });
+    const result = await repo.unsafeUpdateMany({ name: 'ghost' }, { $set: { name: 'x' } });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -977,7 +977,7 @@ describe('session()', () => {
       'updateById',
       'updateOne',
       'updateMany',
-      'updateRaw',
+      'unsafeUpdateMany',
       'deleteById',
       'deleteOne',
       'deleteMany',
@@ -1167,12 +1167,12 @@ describe('session()', () => {
     );
   });
 
-  it('repo.session(s).updateRaw threads session', async () => {
+  it('repo.session(s).unsafeUpdateMany threads session', async () => {
     // Arrange
     const { coll, repo } = setup({ updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }) });
 
     // Act
-    await repo.session(session).updateRaw({}, { $set: { name: 'Bob' } });
+    await repo.session(session).unsafeUpdateMany({}, { $set: { name: 'Bob' } });
 
     // Assert
     expect(coll.updateMany).toHaveBeenCalledWith(

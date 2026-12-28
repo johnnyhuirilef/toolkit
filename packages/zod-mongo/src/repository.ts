@@ -2,6 +2,7 @@ import type { ClientSession, Document, FindOptions, UpdateFilter, UpdateOptions 
 
 import type { CollectionDef } from './collection.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
+import type { Patch } from './field-changes.js';
 import type { PatchManyOptions, PatchOneOptions } from './patch-options.js';
 import type { FindOneQuery, FindQuery, Where } from './query.js';
 import type { Result } from './result.js';
@@ -29,20 +30,20 @@ export type Repository<Definition extends CollectionDef> = {
   ): Promise<Result<Select<Definition>>>;
   updateById(
     id: Select<Definition>['_id'],
-    patch: Partial<Definition['$inferInsert']>,
+    patch: Patch<Definition>,
     options?: PatchOneOptions,
   ): Promise<Result<Select<Definition> | null>>;
   updateOne(
     filter: Where<Select<Definition>>,
-    patch: Partial<Definition['$inferInsert']>,
+    patch: Patch<Definition>,
     options?: PatchOneOptions,
   ): Promise<Result<Select<Definition> | null>>;
   updateMany(
     filter: Where<Select<Definition>>,
-    patch: Partial<Definition['$inferInsert']>,
+    patch: Patch<Definition>,
     options?: PatchManyOptions,
   ): Promise<Result<{ modifiedCount: number }>>;
-  updateRaw(
+  unsafeUpdateMany(
     filter: Where<Select<Definition>>,
     update: UpdateFilter<Select<Definition>>,
     options?: UpdateOptions,

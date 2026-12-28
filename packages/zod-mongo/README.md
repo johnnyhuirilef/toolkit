@@ -22,8 +22,8 @@ const alice = await users.findOne({ where: { email: 'alice@example.com' } });
 - **Errors as values.** Repository methods return `Result<T, DbError>`, so the compiler reminds you
   to handle the failure.
 - **Validated writes.** Zod parses inserts, upserts and patches before they reach the database.
-- **Still MongoDB.** You write normal filters and pipelines, and `updateRaw` accepts any update
-  operator.
+- **Still MongoDB.** You write normal filters and pipelines, and `unsafeUpdateMany` accepts any
+  update operator.
 
 It is not an ODM: there are no document classes or hooks.
 
@@ -236,23 +236,65 @@ const bulk = await users.updateMany({ role: 'admin' }, { tags: ['staff'] }); // 
 A patch writes only the fields you send. Schema defaults apply on insert and upsert, never on
 update.
 
-With Zod 4, an object schema that uses `.refine()` cannot be made partial, so these methods return
-an error for it. Use `updateRaw` there.
+If an object schema uses `.refine()` to compare its fields, an update does **not** check that rule:
+it only has the fields you send. Each field is still checked with its own rules. If the object
+schema uses `.overwrite()`, the update returns an error.
 
 The third argument takes the driver's options, except the ones that would break what the type
 promises: `upsert`, because `upsertOne` and `upsertById` validate the whole document, and
 `includeResultMetadata`, because the methods return the document itself. To build the options apart,
 type them as `PatchOneOptions`, or `PatchManyOptions` for `updateMany`.
 
-### Update with operators
+### Change the stored value
 
-`updateRaw` sends a MongoDB update as it is, for `$inc`, `$push`, `$unset` and the rest:
+Say what happens to a field, instead of its new value. MongoDB applies it in one step, so two
+requests at once do not lose a change:
 
 ```typescript
-await users.updateRaw({ _id: id }, { $inc: { loginCount: 1 }, $push: { tags: 'premium' } });
+import { append, increment, unset } from '@code-lovers/mongo';
+
+await users.updateById(id, {
+  name: 'Alice Smith',
+  loginCount: increment(1),
+  tags: append('premium'),
+  nickname: unset(),
+});
 ```
 
-It updates **every** match, like `updateMany`, and Zod does not validate the update. Read
+| Change              | For             | What it does                                        |
+| ------------------- | --------------- | --------------------------------------------------- |
+| `increment(by)`     | Numbers         | Adds `by`, which can be negative                    |
+| `append(...values)` | Arrays          | Adds the values at the end                          |
+| `remove(...values)` | Arrays          | Removes every element that equals one of the values |
+| `unset()`           | Optional fields | Removes the field                                   |
+
+They work in `updateById`, `updateOne` and `updateMany`, on the first level of the document. The
+types only offer the changes that fit each field, and the schema checks them before the write.
+
+Some rules need the stored value, so they are **not** checked: the limits of a number, its own
+`.refine()`, and the length and other rules of a whole array. `remove` does not check its values
+either: it only compares them with the stored ones. Put a limit in the filter:
+
+```typescript
+// Never leaves the stock under zero: the result is null if there are not enough
+await products.updateOne({ _id: id, stock: { $gte: 2 } }, { stock: increment(-2) });
+```
+
+These do not take changes, and `unsafeUpdateMany` is the way out: a field with a `.transform()` of
+the whole value, `z.custom()` or `z.intersection()`, and a collection whose schema is a union.
+MongoDB returns an error if the stored value is `null`, and if a field can hold two kinds of arrays,
+only you know which one is stored.
+
+### Update without validation
+
+`unsafeUpdateMany` sends a MongoDB update as it is. Use it for what the methods above do not cover,
+such as nested fields, `$setOnInsert` or an update with a pipeline:
+
+```typescript
+await users.unsafeUpdateMany({ _id: id }, { $set: { 'address.city': 'Lima' } });
+```
+
+It is unsafe in two ways: Zod does not validate the update, and it changes **every** match. Read
 [Security](#security) before building one from user input.
 
 ### Upsert
@@ -278,7 +320,8 @@ const removedOne = await users.deleteOne({ email: 'bob@example.com' });
 const purge = await users.deleteMany({ createdAt: { $lt: since } }); // { deletedCount }
 ```
 
-Filters are mandatory in `updateMany`, `updateRaw` and `deleteMany`. Pass `{}` to match everything.
+Filters are mandatory in `updateMany`, `unsafeUpdateMany` and `deleteMany`. Pass `{}` to match
+everything.
 
 ## Relations
 
@@ -611,7 +654,7 @@ if (report.ok) {
 
 ## Security
 
-Zod validates **documents**. It does not validate **filters**, **pipelines** or `updateRaw`
+Zod validates **documents**. It does not validate **filters**, **pipelines** or `unsafeUpdateMany`
 **updates**: they go to the driver as they are. If they come from a request, an attacker can send
 operators such as `$ne`, `$gt` or `$where`. Build them in code from the values you expect:
 
@@ -620,7 +663,7 @@ operators such as `$ne`, `$gt` or `$where`. Build them in code from the values y
 await users.findOne({ where: req.query });
 
 // ❌ { "$set": { "role": "admin" } } makes anyone an admin
-await users.updateRaw({ _id: id }, req.body.update);
+await users.unsafeUpdateMany({ _id: id }, req.body.update);
 
 // ✅ pick the keys and convert the values yourself
 await users.findOne({ where: { email: String(req.query.email) } });
@@ -649,6 +692,8 @@ To report a vulnerability, follow the
 | `desc(field)`                            | `DirectedIndexField`            | Descending order inside an index         |
 | `syncIndexes(collection, db)`            | `Promise<Result<void>>`         | Create the declared indexes              |
 | `generateIndexMigration(collection)`     | `string`                        | Source of a migrate-mongo file           |
+| `increment(by)`, `unset()`               | `Increment`, `Unset`            | Change a stored field in an update       |
+| `append(...values)`, `remove(...values)` | `Append`, `Remove`              | Change a stored array in an update       |
 | `ok(value)`, `err(error)`                | `Ok<T>`, `Err<E>`               | Build a `Result`                         |
 | `isOk(result)`, `isErr(result)`          | `boolean`                       | Type guards for a `Result`               |
 | `toDbError(error)`                       | `DbError`                       | Map any thrown value to a `DbError`      |
@@ -674,7 +719,7 @@ To report a vulnerability, follow the
 | `updateById(id, patch, options?)`                   | `Doc \| null`               | `PatchOneOptions`  |
 | `updateOne(filter, patch, options?)`                | `Doc \| null`               | `PatchOneOptions`  |
 | `updateMany(filter, patch, options?)`               | `{ modifiedCount: number }` | `PatchManyOptions` |
-| `updateRaw(filter, update, options?)`               | `{ modifiedCount: number }` | `UpdateOptions`    |
+| `unsafeUpdateMany(filter, update, options?)`        | `{ modifiedCount: number }` | `UpdateOptions`    |
 | `deleteById(id)`                                    | `Doc \| null`               |                    |
 | `deleteOne(filter)`                                 | `Doc \| null`               |                    |
 | `deleteMany(filter)`                                | `{ deletedCount: number }`  |                    |

@@ -41,12 +41,13 @@ Done when each field and index that the code uses is in the collection or is an 
 - **Results:** handle `ok: false` in each call. Where the old code let the error go up, throw
   `result.error.cause`. Inside a transaction, always throw it: without that, the transaction
   commits.
-- **`updateOne` with operators:** `updateRaw` changes every match. Use it only if the filter has a
-  unique field; if not, the call stays with the driver.
+- **`updateOne` with operators:** write `$inc`, `$push`, `$pullAll` and `$unset` as `increment`,
+  `append`, `remove` and `unset` in the patch. Any other operator stays with the driver, because
+  `unsafeUpdateMany` changes every match.
 - **`matchedCount` and `modifiedCount`:** a `null` document means that nothing matched. Code that
   needs to know if the document changed is an open decision.
 - **`undefined` in an update:** it used to store `null`. If the code relied on that to clear a
-  field, use `updateRaw` with `$unset`.
+  field, send `unset()`.
 - **Upserts with `$set`:** `upsertOne` replaces the whole document, so each one is an open decision.
 - **`$lookup`:** declare the relation with `defineRelations` and load it with `with`. A `$match` on
   the joined documents becomes `some` or `none` inside `where`.

@@ -27,8 +27,8 @@ documents stay as they are.
 | `insertMany(list)`                            | `users.insertMany(list)`                                    |
 | `updateOne(filter, { $set: patch })`          | `users.updateOne(filter, patch)`                            |
 | `updateMany(filter, { $set: patch })`         | `users.updateMany(filter, patch)`                           |
-| `updateMany(filter, { $inc })`                | `users.updateRaw(filter, { $inc })`                         |
-| `updateOne({ _id: id }, { $inc })`            | `users.updateRaw({ _id: id }, { $inc })`                    |
+| `updateMany(filter, { $inc })`                | `users.updateMany(filter, { visits: increment(1) })`        |
+| `updateOne({ _id: id }, { $inc })`            | `users.updateById(id, { visits: increment(1) })`            |
 | `replaceOne(filter, data, { upsert: true })`  | `users.upsertOne(filter, data)`                             |
 | `deleteOne(filter)`                           | `users.deleteOne(filter)`                                   |
 | `createIndex({ email: 1 }, { unique: true })` | `indexes: (f) => [uniqueIndex(f.email)]`                    |
@@ -88,16 +88,16 @@ collection in the meantime, but only the repository validates.
 
 Check these in each collection. The code compiles or runs, but the result is different.
 
-| Topic                    | Driver                                          | `@code-lovers/mongo`                                                                    |
-| ------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Operators in `updateOne` | Change one document                             | `updateRaw` changes **every** match. For one, filter by a unique field                  |
-| Fields not in the schema | Stored                                          | Left out of inserts, updates and upserts                                                |
-| An `_id` in the data     | Stored                                          | Replaced by a new one, with the default strategy and with `'uuid'`                      |
-| `undefined` in an update | Stores `null`, except with `ignoreUndefined`    | Leaves the field as it was. To remove it, use `updateRaw` with `$unset`                 |
-| Result of an update      | `matchedCount`, `modifiedCount`                 | `updateById` and `updateOne` return the new document, or `null` if nothing matched      |
-| Upserts                  | `updateOne` with `upsert` changes what you send | `upsertById` and `upsertOne` **replace** the document                                   |
-| `find`                   | A cursor, which can read little by little       | An array with every document. For very large reads, keep the cursor                     |
-| Errors in a transaction  | A failed write throws, and rolls back           | A failed write returns `ok: false`. Throw `error.cause`, or the transaction **commits** |
+| Topic                    | Driver                                          | `@code-lovers/mongo`                                                                                               |
+| ------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Operators in `updateOne` | Change one document                             | `unsafeUpdateMany` changes **every** match. For one, use `increment`, `append`, `remove` or `unset` in `updateOne` |
+| Fields not in the schema | Stored                                          | Left out of inserts, updates and upserts                                                                           |
+| An `_id` in the data     | Stored                                          | Replaced by a new one, with the default strategy and with `'uuid'`                                                 |
+| `undefined` in an update | Stores `null`, except with `ignoreUndefined`    | Leaves the field as it was. To remove it, send `unset()`                                                           |
+| Result of an update      | `matchedCount`, `modifiedCount`                 | `updateById` and `updateOne` return the new document, or `null` if nothing matched                                 |
+| Upserts                  | `updateOne` with `upsert` changes what you send | `upsertById` and `upsertOne` **replace** the document                                                              |
+| `find`                   | A cursor, which can read little by little       | An array with every document. For very large reads, keep the cursor                                                |
+| Errors in a transaction  | A failed write throws, and rolls back           | A failed write returns `ok: false`. Throw `error.cause`, or the transaction **commits**                            |
 
 ## $lookup
 

@@ -235,7 +235,7 @@ describe('migrating from Mongoose', () => {
     expect(afterOurs).not.toHaveProperty('__v');
   });
 
-  it('should change every match with updateRaw, where updateOne changes one', async () => {
+  it('should change every match with unsafeUpdateMany, where updateOne changes one', async () => {
     // Arrange
     const { User, users } = setup();
     valueOf(
@@ -247,7 +247,7 @@ describe('migrating from Mongoose', () => {
 
     // Act
     const fromMongoose = await User.updateOne({ role: 'member' }, { $inc: { age: 1 } });
-    const ours = valueOf(await users.updateRaw({ role: 'member' }, { $inc: { age: 1 } }));
+    const ours = valueOf(await users.unsafeUpdateMany({ role: 'member' }, { $inc: { age: 1 } }));
 
     // Assert
     expect(fromMongoose.modifiedCount).toBe(1);

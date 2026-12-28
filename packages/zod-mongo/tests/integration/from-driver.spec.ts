@@ -55,12 +55,12 @@ describe('differences with the driver', () => {
     return { users, stored, alice, bob };
   };
 
-  it('should change every match with updateRaw, where updateOne changes one', async () => {
+  it('should change every match with unsafeUpdateMany, where updateOne changes one', async () => {
     // Arrange
     const { users } = await setup();
 
     // Act
-    const result = await users.updateRaw({ role: 'member' }, { $inc: { visits: 1 } });
+    const result = await users.unsafeUpdateMany({ role: 'member' }, { $inc: { visits: 1 } });
 
     // Assert
     expect(valueOf(result)).toStrictEqual({ modifiedCount: 2 });
