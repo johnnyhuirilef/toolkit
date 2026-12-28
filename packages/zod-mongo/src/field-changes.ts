@@ -11,6 +11,7 @@ import {
   fieldSchema,
   numberSchemas,
   validateOptional,
+  validateOverwrites,
   withoutObjectRules,
 } from './schema-fields.js';
 
@@ -215,6 +216,11 @@ const hasPartial = (schema: ZodCompat): schema is ZodCompat & { partial(): ZodCo
   'partial' in schema && typeof schema.partial === 'function';
 
 const parseValues = (schema: ZodCompat, values: object): object => {
+  if (validateOverwrites(schema))
+    throw new InvalidQueryError(
+      'The schema changes the whole document with overwrite(), and an update only has some fields. ' +
+        'Use unsafeUpdateMany().',
+    );
   const plain = withoutObjectRules(schema);
   if (!hasPartial(plain)) return shake(new Object(schema.parse(values)));
   // ponytail: Zod 4 fills in `.default()` values for keys the patch never sent; writing them

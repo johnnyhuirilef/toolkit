@@ -1,6 +1,6 @@
 import type { ObjectId } from 'mongodb';
 import { describe, expectTypeOf, it } from 'vitest';
-import type * as z from 'zod';
+import type * as z from 'zod/v4';
 
 import { append, increment, remove, unset } from '../../src/index.js';
 import type { CollectionDef, Repository } from '../../src/index.js';

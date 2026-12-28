@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import * as z from 'zod';
 import * as z3 from 'zod/v3';
+import * as z from 'zod/v4';
 
 import type { DatabaseLike } from '../../src/collection-like.js';
 import {
@@ -154,6 +154,14 @@ describe.each(Object.entries(SCHEMAS))('changes of a field with %s', (_name, sch
   });
 });
 
+// The first versions of Zod 4 lack it: there, a plain optional has to behave in the same way.
+const exactOptionalText = (): z.ZodType => {
+  const create: unknown = Reflect.get(z, 'exactOptional');
+  const schema: unknown =
+    typeof create === 'function' ? Reflect.apply(create, undefined, [z.string()]) : undefined;
+  return schema instanceof z.ZodType ? schema : z.string().optional();
+};
+
 // Each version of Zod only takes fields of its own version.
 const schemaWith = (field: z.ZodType | z3.ZodTypeAny): ZodCompat =>
   field instanceof z3.ZodType ? z3.object({ field }) : z.object({ field });
@@ -190,9 +198,9 @@ describe('changes of a field', () => {
   });
 
   it.each([
-    { reason: 'nullable', field: z.exactOptional(z.string()).nullable() },
-    { reason: 'readonly', field: z.exactOptional(z.string()).readonly() },
-    { reason: 'lazy', field: z.lazy(() => z.exactOptional(z.string())) },
+    { reason: 'nullable', field: exactOptionalText().nullable() },
+    { reason: 'readonly', field: exactOptionalText().readonly() },
+    { reason: 'lazy', field: z.lazy(() => exactOptionalText()) },
   ])('should unset an exact optional that is also $reason', async ({ field }) => {
     // Arrange
     const { sent, update } = setup(schemaWith(field));
@@ -339,7 +347,7 @@ describe('changes of a field', () => {
     },
     {
       reason: 'an exact optional',
-      field: z.exactOptional(z.string()),
+      field: exactOptionalText(),
       change: unset(),
       update: { $unset: { field: '' } },
     },
@@ -386,7 +394,7 @@ describe('changes of a field', () => {
     const result = await update({ name: 'Ann' });
 
     // Assert
-    expect(result).toMatchObject({ ok: false });
+    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
     expect(sent).toStrictEqual([]);
   });
 

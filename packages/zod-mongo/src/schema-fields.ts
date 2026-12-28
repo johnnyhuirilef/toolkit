@@ -80,17 +80,22 @@ const validateCloneable = (
 ): schema is { readonly clone: (definition: object) => unknown } =>
   isObject(schema) && 'clone' in schema && typeof schema.clone === 'function';
 
-// It changes the value, so it is kept: partial() then refuses the schema instead of ignoring it.
-const validateOverwrite = (check: unknown): boolean => get(check, '_zod.def.check') === 'overwrite';
+const objectChecks = (schema: ZodCompat): readonly unknown[] => {
+  const checks = get(definitionOf(unwrap(schema)), 'checks');
+  return isArray(checks) ? checks : [];
+};
+
+/** Whether a rule of the object changes the document, instead of only checking it. */
+export const validateOverwrites = (schema: ZodCompat): boolean =>
+  objectChecks(schema).some((check) => get(check, '_zod.def.check') === 'overwrite');
 
 /** The object schema without the rules that compare its fields, which a patch cannot satisfy. */
 export const withoutObjectRules = (schema: ZodCompat): ZodCompat => {
   const object = unwrap(schema);
   const definition = definitionOf(object);
-  const checks = get(definition, 'checks');
   const plain =
-    isObject(definition) && isArray(checks) && !isEmpty(checks) && validateCloneable(object)
-      ? object.clone({ ...definition, checks: checks.filter((check) => validateOverwrite(check)) })
+    isObject(definition) && !isEmpty(objectChecks(schema)) && validateCloneable(object)
+      ? object.clone({ ...definition, checks: [] })
       : object;
   return validateZodCompat(plain) ? plain : schema;
 };
