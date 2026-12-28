@@ -47,19 +47,36 @@ const ensureQuantifiers = (
   );
 };
 
-// MongoDB reports the members that are not objects. The copy turns the holes of an array into
-// undefined, which every() would skip.
-const validateMembers = (value: unknown): value is readonly object[] =>
-  isArray(value) && [...value].every((member) => typeof member === 'object' && member !== null);
+// The driver also accepts a Map as a filter.
+const entriesOf = (where: object): readonly (readonly [string, unknown])[] =>
+  where instanceof Map
+    ? [...where].map(([name, value]: [unknown, unknown]) => [String(name), value])
+    : Object.entries(where);
+
+const validateMember = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
+
+// MongoDB reports most members that are not objects, but the driver leaves out functions and
+// symbols. Without them, a $nor could match every document.
+const planMembers = (
+  table: RelationTable,
+  key: string,
+  members: readonly unknown[],
+): readonly FilterPlan[] | undefined => {
+  const plans = members
+    .filter((member) => validateMember(member))
+    .map((member) => planFilter(table, key, member));
+  if (plans.length === members.length) return plans;
+  if (!plans.some((plan) => validateRelated(plan))) return undefined;
+  throw new InvalidQueryError('Every member of $and, $or and $nor must be a filter object.');
+};
 
 /** Separates the conditions on relations from those that MongoDB can apply on its own. */
 export const planFilter = (table: RelationTable, key: string, where: object): FilterPlan => ({
   where,
-  conditions: Object.entries(where).flatMap(([name, value]: [string, unknown]): Condition[] => {
-    if (GROUPS.has(name) && validateMembers(value)) {
-      const members = value.map((member) => planFilter(table, key, member));
-      return [{ kind: 'group', operator: name, members }];
-    }
+  conditions: entriesOf(where).flatMap(([name, value]): Condition[] => {
+    const members = GROUPS.has(name) && isArray(value) && planMembers(table, key, value);
+    if (members) return [{ kind: 'group', operator: name, members }];
     const found = findRelation(table, key, name);
     if (!found) return [{ kind: 'stored', filter: { [name]: value } }];
     const { relation, target } = found;

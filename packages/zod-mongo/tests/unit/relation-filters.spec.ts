@@ -29,12 +29,15 @@ const setup = (related: readonly Document[] = []) => {
     collection: (collection: string) => ({
       aggregate: (pipeline: unknown) => answer(`${collection}.aggregate`, pipeline, related),
       find: (where: unknown) => answer(`${collection}.find`, where, []),
+      deleteMany: (where: unknown) => answer(`${collection}.deleteMany`, where, []),
     }),
   } as unknown as DatabaseLike;
   const { posts } = createRepositories(relations, database);
   // Reflect.apply performs an untyped call, exactly like a plain JS caller.
-  const call = (method: 'find' | 'findOne' | 'count' | 'exists', input: unknown): unknown =>
-    Reflect.apply(posts[method], undefined, [input]);
+  const call = (
+    method: 'find' | 'findOne' | 'count' | 'exists' | 'deleteMany',
+    input: unknown,
+  ): unknown => Reflect.apply(posts[method], undefined, [input]);
   return { call, commands };
 };
 
@@ -89,6 +92,25 @@ describe('filters by relation', () => {
 
     // Assert
     expect(results).toMatchObject(results.map(() => ({ ok: false, error })));
+    expect(commands).toStrictEqual([]);
+  });
+
+  // The driver leaves out functions and symbols, so MongoDB would get a valid $nor that matches
+  // every document.
+  it.each([
+    { scenario: 'a function', members: [{ author: { some: {} } }, () => 0] },
+    { scenario: 'a symbol', members: [{ author: { some: {} } }, Symbol('x')] },
+    { scenario: 'null', members: [null, { author: { some: {} } }] },
+    { scenario: 'a Map', members: [new Map([['author', { some: {} }]])] },
+  ])('should not write when the relation comes with $scenario', async ({ members }) => {
+    // Arrange
+    const { call, commands } = setup();
+
+    // Act
+    const result = await call('deleteMany', { $nor: members });
+
+    // Assert
+    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
     expect(commands).toStrictEqual([]);
   });
 
