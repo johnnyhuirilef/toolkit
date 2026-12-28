@@ -1,6 +1,6 @@
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import type { Db } from 'mongodb';
-import { Binary, Long, MongoClient, ObjectId, UUID } from 'mongodb';
+import { Binary, Long, MongoClient, ObjectId } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
@@ -309,20 +309,19 @@ describe('filters by relation', () => {
     // Arrange
     const { posts, users, bob } = await setup();
     const session = client.startSession();
+    const where = { author: { some: { city: 'Cusco' } } };
 
     // Act
-    const inside = await session.withTransaction(async () => {
-      await users.session(session).updateById(bob._id, { city: 'Cusco' });
-      const where = { author: { some: { city: 'Cusco' } } };
-      return [
-        valueOf(await posts.session(session).count(where)),
-        valueOf(await posts.find({ where, options: { session } })).length,
-      ];
-    });
+    session.startTransaction();
+    await users.session(session).updateById(bob._id, { city: 'Cusco' });
+    const counted = await posts.session(session).count(where);
+    const found = await posts.find({ where, options: { session } });
+    await session.abortTransaction();
     await session.endSession();
 
     // Assert
-    expect(inside).toStrictEqual([1, 1]);
+    expect(valueOf(counted)).toBe(1);
+    expect(titlesOf(found)).toStrictEqual(['Quito']);
   });
 
   it('should not mix up two 64-bit ids that a number cannot tell apart', async () => {
@@ -353,7 +352,7 @@ describe('filters by relation', () => {
 
   it('should keep the type of binary ids when the driver converts them to buffers', async () => {
     // Arrange
-    const id = new UUID();
+    const id = new Binary(Buffer.alloc(16, 7), Binary.SUBTYPE_UUID);
     const binary = z.instanceof(Binary);
     const devices = defineCollection('devices', { schema: z.object({ _id: binary }) });
     const events = defineCollection('events', { schema: z.object({ deviceId: binary }) });
@@ -363,7 +362,7 @@ describe('filters by relation', () => {
       })),
       client.db('filters', { promoteBuffers: true }),
     );
-    await database.collection<{ _id: UUID }>('devices').insertOne({ _id: id });
+    await database.collection<{ _id: Binary }>('devices').insertOne({ _id: id });
     await database.collection('events').insertOne({ deviceId: id });
 
     // Act
