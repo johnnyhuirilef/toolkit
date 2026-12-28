@@ -131,6 +131,28 @@ describe('relations', () => {
     expect(commands).toStrictEqual(['aggregate']);
   });
 
+  it('should load relations for many documents in a single command', async () => {
+    // Arrange
+    const { posts, alice } = await setup();
+    valueOf(
+      await posts.insertMany(
+        Array.from({ length: 250 }, () => ({ title: 'Many', authorId: alice._id })),
+      ),
+    );
+    const commands: string[] = [];
+    client.on('commandStarted', ({ commandName }) => commands.push(commandName));
+
+    // Act
+    const loaded = valueOf(await posts.find({ where: { title: 'Many' }, with: { author: true } }));
+    const plain = valueOf(await posts.find({ where: { title: 'Many' } }));
+    client.removeAllListeners('commandStarted');
+
+    // Assert
+    expect(loaded).toHaveLength(250);
+    expect(plain).toHaveLength(250);
+    expect(commands).toStrictEqual(['aggregate', 'find']);
+  });
+
   it.each([
     { scenario: 'the stored id is null', authorId: null },
     { scenario: 'the stored id is missing', authorId: undefined },
