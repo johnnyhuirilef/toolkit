@@ -44,7 +44,10 @@ const relations = defineRelations(
       comments: r.many.comments({ to: r.comments.postId }),
     },
     tags: { posts: r.many.posts({ to: r.posts.tagIds }) },
-    comments: { author: r.one.users({ from: r.comments.authorId, to: r.users._id }) },
+    comments: {
+      author: r.one.users({ from: r.comments.authorId, to: r.users._id }),
+      writer: r.one.users({ from: r.comments.authorId }),
+    },
   }),
 );
 
@@ -285,25 +288,171 @@ describe('relations', () => {
     expect(loaded[0]?.comments.map(({ position }) => position)).toStrictEqual([2, 3]);
   });
 
-  it('should read inside a session', async () => {
+  it('should give the same documents with both strategies', async () => {
     // Arrange
-    const { users, posts } = await setup();
-    const session = client.startSession();
-    const query = { where: { title: 'Draft' }, with: { author: true } } as const;
-    session.startTransaction();
-    const carol = valueOf(await users.session(session).insert({ name: 'Carol' }));
-    valueOf(await posts.session(session).insert({ title: 'Draft', authorId: carol._id }));
+    const { posts, comments, alice, bob, post } = await setup();
+    const orphan = new ObjectId();
+    valueOf(
+      await posts.insertMany([
+        { title: 'Same author', authorId: alice._id, review: { editorId: alice._id } },
+        { title: 'Filtered out', authorId: bob._id },
+        { title: 'Null author', authorId: null },
+        { title: 'No author' },
+        { title: 'Lost author', authorId: orphan },
+      ]),
+    );
+    valueOf(await comments.insert({ postId: post._id, authorId: orphan, position: 4 }));
+    const load = async (strategy: 'lookup' | 'query') =>
+      valueOf(
+        await posts.find({
+          sort: { _id: 1 },
+          with: {
+            author: { strategy, where: { active: true }, with: { posts: { sort: { _id: 1 } } } },
+            editor: { strategy, with: { posts: { with: { author: { strategy } } } } },
+            comments: { sort: { position: -1 }, limit: 3, with: { writer: { strategy } } },
+          },
+        }),
+      );
 
     // Act
-    const inside = valueOf(await posts.session(session).findOne(query));
-    const outside = valueOf(await posts.findOne(query));
-    await session.abortTransaction();
-    await session.endSession();
+    const [looked, queried] = [await load('lookup'), await load('query')];
 
     // Assert
-    expect(inside?.author?.name).toBe('Carol');
-    expect(outside).toBeNull();
+    expect(queried).toStrictEqual(looked);
+    expect(queried.map(({ author }) => author?.name)).toStrictEqual([
+      'Alice',
+      'Alice',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(queried[0]?.comments.map(({ writer }) => writer?.name)).toStrictEqual([
+      undefined,
+      'Bob',
+      'Bob',
+    ]);
+    expect(queried[0]?.editor?.posts.map(({ author }) => author?.name)).toStrictEqual(['Bob']);
   });
+
+  it('should ask once for each related document, and give each parent its own copy', async () => {
+    // Arrange
+    const { posts, alice } = await setup();
+    valueOf(await posts.insert({ title: 'Second', authorId: alice._id }));
+    const hint = await database.collection('posts').createIndex({ title: 1 });
+    const sent: unknown[] = [];
+    client.on('commandStarted', ({ command }) =>
+      sent.push(command['aggregate'], command['pipeline']),
+    );
+
+    // Act
+    const [first, second] = valueOf(
+      await posts.find({ with: { author: { strategy: 'query' } }, options: { hint } }),
+    );
+    client.removeAllListeners('commandStarted');
+
+    // Assert
+    expect(sent).toStrictEqual([
+      'posts',
+      [{ $match: {} }],
+      'users',
+      [{ $match: { $and: [{ _id: { $in: [alice._id] } }] } }],
+    ]);
+    expect(first?.author).toStrictEqual(second?.author);
+    expect(first?.author).not.toBe(second?.author);
+  });
+
+  it('should copy every stored value of a shared document', async () => {
+    // Arrange
+    const { posts } = await setup();
+    const stored = {
+      _id: new ObjectId(),
+      name: 'Dana',
+      born: new Date(1),
+      scores: [1, { at: new Date(2) }],
+      nothing: null,
+
+      settings: JSON.parse('{ "__proto__": { "admin": true } }') as unknown,
+    };
+    await database.collection('users').insertOne(stored);
+    valueOf(
+      await posts.insertMany([
+        { title: 'Copy', authorId: stored._id },
+        { title: 'Copy', authorId: stored._id },
+      ]),
+    );
+    const load = async (strategy: 'lookup' | 'query') =>
+      valueOf(await posts.find({ where: { title: 'Copy' }, with: { author: { strategy } } }));
+
+    // Act
+    const [looked, queried] = [await load('lookup'), await load('query')];
+
+    // Assert
+    expect(queried).toStrictEqual(looked);
+    expect(queried[0]).toHaveProperty('author.born', stored.born);
+    expect(Object.keys(Reflect.get(queried[0]?.author ?? {}, 'settings') as object)).toStrictEqual([
+      '__proto__',
+    ]);
+    const [born, scores] = ['born', 'scores'].map(
+      (field) =>
+        Reflect.get(queried[0]?.author ?? {}, field) ===
+        Reflect.get(queried[1]?.author ?? {}, field),
+    );
+    expect({ born, scores }).toStrictEqual({ born: false, scores: false });
+  });
+
+  it('should match ids that are not ObjectIds', async () => {
+    // Arrange
+    const CountryId = z.union([z.string(), z.number(), z.object({ code: z.string() })]);
+    const Countries = defineCollection('countries', {
+      schema: z.object({ _id: CountryId, founded: z.date() }),
+      idStrategy: CountryId,
+    });
+    const Cities = defineCollection('cities', { schema: z.object({ countryId: CountryId }) });
+    const { cities, countries } = createRepositories(
+      defineRelations({ countries: Countries, cities: Cities }, (r) => ({
+        cities: { country: r.one.countries({ from: r.cities.countryId }) },
+      })),
+      database,
+    );
+    const ids = ['1', 1, { code: '1' }];
+    const founded = new Date(1);
+    valueOf(await countries.insertMany(ids.map((_id) => ({ _id, founded }))));
+    valueOf(await cities.insertMany(ids.map((countryId) => ({ countryId }))));
+
+    // Act
+    const loaded = valueOf(
+      await cities.find({ sort: { _id: 1 }, with: { country: { strategy: 'query' } } }),
+    );
+
+    // Assert
+    expect(loaded.map(({ country }) => country)).toStrictEqual(
+      ids.map((_id) => ({ _id, founded })),
+    );
+  });
+
+  it.each(['lookup', 'query'] as const)(
+    'should read inside a session with %s',
+    async (strategy) => {
+      // Arrange
+      const { users, posts } = await setup();
+      const session = client.startSession();
+      const query = { where: { title: 'Draft' }, with: { author: { strategy } } } as const;
+      session.startTransaction();
+      const carol = valueOf(await users.session(session).insert({ name: 'Carol' }));
+      valueOf(await posts.session(session).insert({ title: 'Draft', authorId: carol._id }));
+
+      // Act
+      const inside = valueOf(await posts.session(session).findOne(query));
+      const outside = valueOf(await posts.findOne(query));
+      await session.abortTransaction();
+      await session.endSession();
+
+      // Assert
+      expect(inside?.author?.name).toBe('Carol');
+      expect(outside).toBeNull();
+    },
+  );
 
   it('should read without relations as a plain repository', async () => {
     // Arrange

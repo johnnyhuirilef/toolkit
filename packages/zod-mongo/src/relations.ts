@@ -47,6 +47,15 @@ export type Relation<K extends Kind = Kind, Target extends string = string, Sour
   readonly [SOURCE]?: Source;
 };
 
+// The target is found by its `_id`, so a second query can match each document to its parents.
+type ById = { readonly byId: true };
+
+/**
+ * How to load a relation: `lookup` joins in the same command, and `query` sends another one that
+ * asks for each related document once.
+ */
+export type LoadStrategy = 'lookup' | 'query';
+
 // A relation that omits `from` starts at `_id`, so any collection whose id fits can own it.
 type FromField<Owner> = { readonly owner: Owner };
 type FromId<Value> = { readonly accepts: (id: Value) => void };
@@ -55,7 +64,7 @@ type Link<K extends Kind, Target extends string, Definition extends CollectionDe
   <Value>(link: { readonly to: Field<Target, Value, boolean> }): Relation<K, Target, FromId<Value>>;
   <Owner>(link: {
     readonly from: Field<Owner, Id<Definition>, K extends 'one' ? false : boolean>;
-  }): Relation<K, Target, FromField<Owner>>;
+  }): Relation<K, Target, FromField<Owner> & ById>;
   <Owner, Value>(link: {
     readonly from: Field<Owner, NoInfer<Value>, K extends 'one' ? false : boolean>;
     readonly to: Field<Target, Value, boolean>;
@@ -99,22 +108,24 @@ export type AnyRelations = { readonly collections: Collections; readonly relatio
 type NestedQuery<
   C extends Collections,
   R extends RelationMap<C>,
-  K extends Kind,
+  Requested,
   Target extends Name<C>,
 > = Pick<
   FindQuery<Select<C[Target]>>,
-  K extends 'one' ? 'where' : 'where' | 'sort' | 'limit' | 'skip'
+  Requested extends Relation<'one'> ? 'where' : 'where' | 'sort' | 'limit' | 'skip'
 > & {
   readonly with?: With<C, R, Target>;
-};
+} & (Requested extends Relation<'one', string, ById>
+    ? { readonly strategy?: LoadStrategy }
+    : unknown);
 
 /** The relations to load: `true`, or a query with its own `with`. */
 export type With<C extends Collections, R extends RelationMap<C>, Key extends Name<C>> = {
   readonly [Requested in keyof R[Key]]?: R[Key][Requested] extends Relation<
-    infer K,
+    Kind,
     infer Target extends Name<C>
   >
-    ? true | NestedQuery<C, R, K, Target>
+    ? true | NestedQuery<C, R, R[Key][Requested], Target>
     : never;
 };
 
@@ -126,12 +137,12 @@ type OnlyKeys<Value, Allowed> = {
 type ExactQuery<
   C extends Collections,
   R extends RelationMap<C>,
-  K extends Kind,
+  Requested,
   Target extends Name<C>,
   Query,
 > = Query extends object
   ? {
-      readonly [Key in keyof Query]: Key extends keyof NestedQuery<C, R, K, Target>
+      readonly [Key in keyof Query]: Key extends keyof NestedQuery<C, R, Requested, Target>
         ? Key extends 'with'
           ? ExactWith<C, R, Target, Query[Key]>
           : Key extends 'where'
@@ -149,8 +160,8 @@ type ExactQuery<
  */
 export type ExactWith<C extends Collections, R extends RelationMap<C>, Key extends Name<C>, W> = {
   readonly [Requested in keyof W]: Requested extends keyof R[Key]
-    ? R[Key][Requested] extends Relation<infer K, infer Target extends Name<C>>
-      ? ExactQuery<C, R, K, Target, W[Requested]>
+    ? R[Key][Requested] extends Relation<Kind, infer Target extends Name<C>>
+      ? ExactQuery<C, R, R[Key][Requested], Target, W[Requested]>
       : never
     : never;
 };
