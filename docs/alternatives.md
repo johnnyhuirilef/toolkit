@@ -27,7 +27,7 @@ If you need a stable API or a large community, choose the driver or Mongoose.
 | **Driver versions**      | 5.9 to 8                                          | It is the driver                                     | 7.9                                                                                           | 7                                    |
 | **Types**                | From the Zod schema                               | [Written by hand][driver-types]                      | [From its schema, or by hand][mongoose-types]                                                 | [From its schema][papr-schema]       |
 | **Validation of writes** | In your application, with Zod, except `updateRaw` | [In the server, if you set it up][server-validation] | [In your application; updates only if you ask][mongoose-validation]                           | [In the server][papr-validation]     |
-| **Relations**            | `with`, one query, typed from the query           | `$lookup` by hand                                    | [`populate()`][mongoose-populate], separate queries, [typed by hand][mongoose-populate-types] | [None][papr-features]                |
+| **Relations**            | `with`, one or two queries, typed from the query  | `$lookup` by hand                                    | [`populate()`][mongoose-populate], separate queries, [typed by hand][mongoose-populate-types] | [None][papr-features]                |
 | **Hooks**                | None                                              | None                                                 | [Yes][mongoose-hooks]                                                                         | [Yes][papr-hooks]                    |
 | **Transactions**         | Yes                                               | [Yes][driver-transactions]                           | [Yes][mongoose-transactions]                                                                  | [With driver sessions][papr-recipes] |
 | **Errors**               | Returned as a `Result`                            | Thrown                                               | Thrown                                                                                        | Thrown                               |
@@ -61,14 +61,16 @@ We only measured the four libraries that are close to the driver. All
 [repeat them](../benchmarks/README.md).
 
 - **Reads and inserts:** `@code-lovers/mongo` and Papr take about the same time as the driver. So
-  does Mongoose with `lean()`. Without it, Mongoose takes about 2.6 times as long to read 1,000
+  does Mongoose with `lean()`. Without it, Mongoose takes about 2.4 times as long to read 1,000
   documents.
-- **Updates by id:** `@code-lovers/mongo` and Mongoose take about 20% longer than the driver.
+- **Updates by id:** the median of `@code-lovers/mongo` is about 15% slower than the driver, but the
+  times of all the libraries overlap.
 - **Relations with a limit for each parent**, such as the 3 newest comments of each post: `with` is
   about 3 times faster than `populate()`.
-- **Many documents that share a few related ones**, with the database on the same machine: `with` is
-  about 4 times **slower** than `populate()` with `lean()`. With network latency they are about
-  equal.
+- **Many documents that share a few related ones**, such as 1,000 posts of 200 authors: the default
+  `with` is about 4 times **slower** than `populate()` with `lean()` when the database is on the
+  same machine. With `strategy: 'query'` it is about 25% faster than `populate()`. You choose the
+  strategy: for a page of 20 posts with network latency, the default takes half the time.
 
 In most applications the network and the indexes matter more than the library.
 
