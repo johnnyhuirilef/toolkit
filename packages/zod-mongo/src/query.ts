@@ -1,4 +1,11 @@
-import type { Condition, Document, Filter, FindOptions, SortDirection } from 'mongodb';
+import type {
+  AlternativeType,
+  Document,
+  Filter,
+  FilterOperators,
+  FindOptions,
+  SortDirection,
+} from 'mongodb';
 import { isEmpty, isNullish, isObject, shake } from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
@@ -6,6 +13,19 @@ import { InvalidQueryError } from './errors.js';
 /** The keys of every member of a union, where `keyof` keeps only the shared ones. */
 export type KeyOf<T> = T extends unknown ? keyof T & string : never;
 type NestedPath<T> = `${KeyOf<T>}.${string}`;
+
+// The driver's operators have an index signature, so on their own they accept `{ $gtt: 1 }`.
+// $minDistance is the one operator that only that signature allowed.
+type Operators<Value> = {
+  readonly [Key in keyof FilterOperators<Value> as string extends Key
+    ? never
+    : Exclude<Key, '$not'>]?: FilterOperators<Value>[Key];
+} & {
+  readonly $not?: Operators<Value> | (Value extends string ? RegExp : never);
+  readonly $minDistance?: number;
+};
+
+type Condition<Value> = AlternativeType<Value> | Operators<AlternativeType<Value>>;
 
 type RootOperators<T, Related> = {
   readonly $and?: readonly Where<T, Related>[];
