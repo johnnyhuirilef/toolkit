@@ -232,6 +232,32 @@ const cities = await users.find({ fields: { address: { city: true }, _id: false 
 - The driver's `projection` option is refused. For `$slice`, `$elemMatch` or computed fields, use
   `aggregate`. To type an `options` object that you build apart, use `ReadOptions`.
 
+### Read page by page
+
+`after` gives the documents that come after one you already have, which is usually the last one of
+the previous page:
+
+```typescript
+const newestFirst = { createdAt: -1, _id: -1 } as const;
+
+const page = await users.find({ sort: newestFirst, limit: 20 });
+
+if (page.ok) {
+  const next = await users.find({ sort: newestFirst, limit: 20, after: page.value.at(-1) });
+}
+```
+
+With `skip`, MongoDB reads every document before the page, and the pages repeat or miss documents
+when someone writes in between. `after` starts at the right place.
+
+- The sort ends in `_id`, which decides the order of documents with equal values. Declare an index
+  with the same fields, such as `index([desc(f.createdAt), desc(f._id)])`.
+- `after` takes a document, or only the values of the sort: `{ createdAt, _id }`. `undefined` gives
+  the first page.
+- Each field of the sort must always have one value, of one type. A field that can be missing,
+  `null` or a list does not compile, because MongoDB would leave documents out.
+- It does not work with `skip`, in `findOne`, or inside `with`.
+
 ## Writing
 
 ### Insert
@@ -730,25 +756,25 @@ To report a vulnerability, follow the
 
 `Doc` is `$inferSelect`, `data` is `$inferInsert`, and `patch` is a partial of it.
 
-| Method                                              | Result value                | `options` type     |
-| --------------------------------------------------- | --------------------------- | ------------------ |
-| `findById(id, options?)`                            | `Doc \| null`               | `FindOptions`      |
-| `findOne({ where, sort?, skip?, options? })`        | `Doc \| null`               | `FindOptions`      |
-| `find({ where?, sort?, limit?, skip?, options? }?)` | `Doc[]`                     | `FindOptions`      |
-| `count(filter?)`                                    | `number`                    |                    |
-| `exists(filter)`                                    | `boolean`                   |                    |
-| `insert(data)`                                      | `Doc`                       |                    |
-| `insertMany(data[])`                                | `Doc[]`                     |                    |
-| `upsertById(id, data)`                              | `Doc`                       |                    |
-| `upsertOne(filter, data)`                           | `Doc`                       |                    |
-| `updateById(id, patch, options?)`                   | `Doc \| null`               | `PatchOneOptions`  |
-| `updateOne(filter, patch, options?)`                | `Doc \| null`               | `PatchOneOptions`  |
-| `updateMany(filter, patch, options?)`               | `{ modifiedCount: number }` | `PatchManyOptions` |
-| `unsafeUpdateMany(filter, update, options?)`        | `{ modifiedCount: number }` | `UpdateOptions`    |
-| `deleteById(id)`                                    | `Doc \| null`               |                    |
-| `deleteOne(filter)`                                 | `Doc \| null`               |                    |
-| `deleteMany(filter)`                                | `{ deletedCount: number }`  |                    |
-| `aggregate(pipeline, outputSchema)`                 | `Infer<Out>[]`              |                    |
+| Method                                                      | Result value                | `options` type     |
+| ----------------------------------------------------------- | --------------------------- | ------------------ |
+| `findById(id, options?)`                                    | `Doc \| null`               | `FindOptions`      |
+| `findOne({ where, sort?, skip?, options? })`                | `Doc \| null`               | `FindOptions`      |
+| `find({ where?, sort?, limit?, skip?, after?, options? }?)` | `Doc[]`                     | `FindOptions`      |
+| `count(filter?)`                                            | `number`                    |                    |
+| `exists(filter)`                                            | `boolean`                   |                    |
+| `insert(data)`                                              | `Doc`                       |                    |
+| `insertMany(data[])`                                        | `Doc[]`                     |                    |
+| `upsertById(id, data)`                                      | `Doc`                       |                    |
+| `upsertOne(filter, data)`                                   | `Doc`                       |                    |
+| `updateById(id, patch, options?)`                           | `Doc \| null`               | `PatchOneOptions`  |
+| `updateOne(filter, patch, options?)`                        | `Doc \| null`               | `PatchOneOptions`  |
+| `updateMany(filter, patch, options?)`                       | `{ modifiedCount: number }` | `PatchManyOptions` |
+| `unsafeUpdateMany(filter, update, options?)`                | `{ modifiedCount: number }` | `UpdateOptions`    |
+| `deleteById(id)`                                            | `Doc \| null`               |                    |
+| `deleteOne(filter)`                                         | `Doc \| null`               |                    |
+| `deleteMany(filter)`                                        | `{ deletedCount: number }`  |                    |
+| `aggregate(pipeline, outputSchema)`                         | `Infer<Out>[]`              |                    |
 
 Every method above returns `Promise<Result<value>>`. `session(clientSession)` returns a `Repository`
 directly. The option types come from `mongodb`, except `PatchOneOptions` and `PatchManyOptions`,

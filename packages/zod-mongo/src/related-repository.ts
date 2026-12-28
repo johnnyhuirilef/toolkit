@@ -7,6 +7,7 @@ import { ConfigurationError, InvalidQueryError } from './errors.js';
 import { toProjection, toSelection } from './fields.js';
 import type { EveryField, Fields, Selected, Selection } from './fields.js';
 import { createRepository } from './mongo-repository.js';
+import { toPage } from './page-after.js';
 import { LINKS, loadQueried, validateQueried } from './queried-relations.js';
 import type { Aggregate, RelationPlan } from './queried-relations.js';
 import {
@@ -16,7 +17,14 @@ import {
   SINGLE_BATCH,
   toFindOptions,
 } from './query.js';
-import type { FieldSelection, FindQuery, ReadOptions } from './query.js';
+import type {
+  FieldSelection,
+  FindQuery,
+  PageSelection,
+  ReadOptions,
+  Sort,
+  Unsorted,
+} from './query.js';
 import type { FilterPlan } from './relation-filters.js';
 import { planFilter, resolveFilter, validateRelated } from './relation-filters.js';
 import { findRelation } from './relations.js';
@@ -41,7 +49,7 @@ import { attempt, runSafe } from './run-safe.js';
 
 type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact, F> = Omit<
   FindQuery<Select<Definition>>,
-  'where' | 'options'
+  'where' | 'options' | 'sort'
 > &
   FieldSelection<Select<Definition>, F> & {
     readonly where?: Filter;
@@ -58,8 +66,10 @@ type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extend
   find<
     const W extends With<C, R, Key> = Record<never, never>,
     const F extends Fields<Select<C[Key]>> = EveryField,
+    const S extends Sort<Select<C[Key]>> = Unsorted,
   >(
-    query?: RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
+    query?: RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F> &
+      PageSelection<Select<C[Key]>, S>,
   ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>>[]>>;
   findOne<
     const W extends With<C, R, Key> = Record<never, never>,
@@ -68,7 +78,8 @@ type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extend
     query: Omit<
       RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
       'where' | 'limit'
-    > & { readonly where: RelatedWhere<C, R, Key> },
+    > &
+      Pick<FindQuery<Select<C[Key]>>, 'sort'> & { readonly where: RelatedWhere<C, R, Key> },
   ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>> | null>>;
   count(filter?: RelatedWhere<C, R, Key>): Promise<Result<number>>;
   exists(filter: RelatedWhere<C, R, Key>): Promise<Result<boolean>>;
@@ -91,6 +102,7 @@ export type Repositories<Definition extends AnyRelations> = {
 };
 
 type UntypedQuery = {
+  readonly after?: unknown;
   readonly fields?: unknown;
   readonly where?: object;
   readonly sort?: object;
@@ -104,6 +116,7 @@ type UntypedQuery = {
 const SHARED_KEYS = ['fields', 'where', 'sort', 'limit', 'skip', 'with'];
 const NESTED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'strategy']);
 const RELATED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'options']);
+const RELATED_PAGE_KEYS: ReadonlySet<string> = new Set([...RELATED_KEYS, 'after']);
 
 // MongoDB rejects `{ $limit: 0 }`, while find() reads 0 as "no limit".
 const page = ({ sort, skip, limit }: UntypedQuery): Document[] => [
@@ -416,7 +429,7 @@ export const createRepositories = <Definition extends AnyRelations>(
       deleteMany: storedOnly(base.deleteMany.bind(base)),
       find: (query: UntypedQuery = {}, ...extra: unknown[]) =>
         runSafe(async () => {
-          const { where, ...rest } = ensureFindQuery(query, extra, RELATED_KEYS);
+          const { where, ...rest } = toPage(ensureFindQuery(query, extra, RELATED_PAGE_KEYS));
           return read({ ...rest, ...shake({ where }) });
         }),
       findOne: (query: UntypedQuery, ...extra: unknown[]) =>
