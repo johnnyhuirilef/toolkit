@@ -298,6 +298,7 @@ Then run the work through `MongoTransactionService`:
 
 ```typescript
 import { Injectable } from '@nestjs/common';
+import { increment } from '@code-lovers/mongo';
 import { err, InjectRepository, MongoTransactionService } from '@code-lovers/nest-mongo';
 import type { Repository } from '@code-lovers/nest-mongo';
 import type { ObjectId } from 'mongodb';
@@ -316,16 +317,16 @@ export class TransferService {
     return this.transactions.run(async (session) => {
       const accounts = this.accounts.session(session);
 
-      const debit = await accounts.updateRaw(
+      const debit = await accounts.updateOne(
         { _id: fromId, balance: { $gte: amount } },
-        { $inc: { balance: -amount } },
+        { balance: increment(-amount) },
       );
       if (!debit.ok) return debit;
-      if (debit.value.modifiedCount === 0) return err('insufficient-funds' as const);
+      if (debit.value === null) return err('insufficient-funds' as const);
 
-      const credit = await accounts.updateRaw({ _id: toId }, { $inc: { balance: amount } });
+      const credit = await accounts.updateById(toId, { balance: increment(amount) });
       if (!credit.ok) return credit;
-      if (credit.value.modifiedCount === 0) return err('unknown-account' as const);
+      if (credit.value === null) return err('unknown-account' as const);
 
       return this.ledger.session(session).insert({ fromId, toId, amount, createdAt: new Date() });
     });
@@ -490,12 +491,12 @@ shows the port, the adapter and the wiring.
 
 ## Security
 
-Zod validates documents, not filters or `updateRaw` updates. Never pass `req.query` or `req.body` to
-them directly:
+Zod validates documents, not filters or `unsafeUpdateMany` updates. Never pass `req.query` or
+`req.body` to them directly:
 
 ```typescript
 // ❌ the client controls the operators
-await this.users.updateRaw({ _id: id }, req.body.update);
+await this.users.unsafeUpdateMany({ _id: id }, req.body.update);
 
 // ✅ pick the keys and convert the values yourself
 await this.users.updateOne({ _id: id }, { name: String(req.body.name) });
