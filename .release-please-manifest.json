@@ -1,5 +1,5 @@
 {
-  "packages/nest-ts-valid-mongodb": "0.4.3",
-  "packages/zod-mongo": "0.7.0",
-  "packages/nest-zod-mongo": "0.8.1"
+  "packages/nest-ts-valid-mongodb": "0.4.4",
+  "packages/zod-mongo": "0.8.0",
+  "packages/nest-zod-mongo": "0.8.2"
 }

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.7.0...mongo-v0.8.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mongo:** reads refuse the projection option. Use fields: { name: true } instead.
+* **mongo:** updateRaw is now unsafeUpdateMany.
+* **mongo:** updateById, updateOne and updateMany no longer accept `upsert` or `includeResultMetadata`. Use upsertOne, upsertById or updateRaw.
+
+### Features
+
+* **mongo:** choose the fields of a read, and type the result ([#145](https://github.com/johnnyhuirilef/toolkit/issues/145)) ([54f2824](https://github.com/johnnyhuirilef/toolkit/commit/54f2824ae12a6d380bfc4acc5319c17b2fb0d4ec))
+* **mongo:** describe the change of a field inside an update ([#142](https://github.com/johnnyhuirilef/toolkit/issues/142)) ([b0e6af3](https://github.com/johnnyhuirilef/toolkit/commit/b0e6af3229277a214d056477207d92c75b16db71))
+
+
+### Bug Fixes
+
+* **mongo:** refuse options that break the result of an update ([#141](https://github.com/johnnyhuirilef/toolkit/issues/141)) ([51be536](https://github.com/johnnyhuirilef/toolkit/commit/51be5369077d32b26329a86ad9f2ce2fbbb878e1))
+
 ## [0.7.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.6.0...mongo-v0.7.0) (2026-12-28)
 
 
