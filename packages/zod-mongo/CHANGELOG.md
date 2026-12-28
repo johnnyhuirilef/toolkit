@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.7.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.6.0...mongo-v0.7.0) (2026-12-28)
+
+
+### Features
+
+* **mongo:** filter documents by their relations ([#136](https://github.com/johnnyhuirilef/toolkit/issues/136)) ([34ab4cd](https://github.com/johnnyhuirilef/toolkit/commit/34ab4cd14137e2badcd1184c0f111853dcc335a8))
+* **mongo:** list the relations without a declared index ([#138](https://github.com/johnnyhuirilef/toolkit/issues/138)) ([4961667](https://github.com/johnnyhuirilef/toolkit/commit/4961667a137d3eed803bd453d1440511f052c6b6))
+* **mongo:** load a relation with a second query ([#133](https://github.com/johnnyhuirilef/toolkit/issues/133)) ([745072c](https://github.com/johnnyhuirilef/toolkit/commit/745072c50c187480aa831141c67ffb3edb68346a))
+
+
+### Bug Fixes
+
+* **mongo:** load documents whose array of ids also has a null ([#135](https://github.com/johnnyhuirilef/toolkit/issues/135)) ([d2cd49b](https://github.com/johnnyhuirilef/toolkit/commit/d2cd49bb7bd0db05220713cc0611c1df5177b5e9))
+* **mongo:** reject filter operators that do not exist ([#137](https://github.com/johnnyhuirilef/toolkit/issues/137)) ([e7a89aa](https://github.com/johnnyhuirilef/toolkit/commit/e7a89aae007df2295465602fded05c09daffb895))
+
+
+### Documentation
+
+* compare the library with its alternatives ([#131](https://github.com/johnnyhuirilef/toolkit/issues/131)) ([e782c6d](https://github.com/johnnyhuirilef/toolkit/commit/e782c6dc9e733af87863b887a7bffb962fb1b492))
+* update the migration guides and add one from the driver ([#140](https://github.com/johnnyhuirilef/toolkit/issues/140)) ([d70999b](https://github.com/johnnyhuirilef/toolkit/commit/d70999bad0fef461cc99aa997b7d0dcae99562bd))
+
+
+### Performance Improvements
+
+* **mongo:** read every document in a single batch ([#132](https://github.com/johnnyhuirilef/toolkit/issues/132)) ([ffe6b5e](https://github.com/johnnyhuirilef/toolkit/commit/ffe6b5e5aeb990fbef7fd67fbec3880d761150a8))
+
 ## [0.6.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.5.1...mongo-v0.6.0) (2026-12-27)
 
 

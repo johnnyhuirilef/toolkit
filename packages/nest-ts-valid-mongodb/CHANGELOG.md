@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.3](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.4.2...nest-ts-valid-mongodb-v0.4.3) (2026-12-28)
+
+
+### Documentation
+
+* update the migration guides and add one from the driver ([#140](https://github.com/johnnyhuirilef/toolkit/issues/140)) ([d70999b](https://github.com/johnnyhuirilef/toolkit/commit/d70999bad0fef461cc99aa997b7d0dcae99562bd))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @code-lovers/mongo bumped to 0.7.0
+    * @code-lovers/nest-mongo bumped to 0.8.1
+
 ## [0.4.2](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.4.1...nest-ts-valid-mongodb-v0.4.2) (2026-12-27)
 
 
