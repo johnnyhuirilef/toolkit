@@ -2,6 +2,7 @@ import type { Document, ObjectId } from 'mongodb';
 import { BSON } from 'mongodb';
 import { cluster, isArray, isDate, isNullish, isObject, isPlainObject, map, unique } from 'radashi';
 
+import { InvalidQueryError } from './errors.js';
 import type { LoadStrategy } from './relations.js';
 
 /** One requested relation, already checked, with the relations requested inside it. */
@@ -22,16 +23,21 @@ export type Aggregate = (
   pipeline: readonly Document[],
 ) => Promise<readonly Document[]>;
 
-// A command cannot exceed 16 MB. This leaves room for more than 300 bytes for each id.
-const IDS_PER_QUERY = 50_000;
+// A command cannot exceed 16 MB. This leaves room for about 1,600 bytes for each id.
+const IDS_PER_QUERY = 10_000;
 
 // Not `instanceof`: an application can hold two copies of the driver, each with its own class.
 const validateObjectId = (id: unknown): id is ObjectId =>
   typeof id === 'object' && id !== null && '_bsontype' in id && id._bsontype === 'ObjectId';
 
-// Two equal ids are different objects, so they are compared as text that includes their type.
-const keyOf = (id: unknown): string =>
-  validateObjectId(id) ? id.toHexString() : BSON.EJSON.stringify(id);
+// Two equal ids are different objects, so they are compared as text that includes their type. The
+// canonical format matters: the relaxed one rounds 64-bit integers, and would mix up two ids.
+const keyOf = (id: unknown): string => {
+  if (validateObjectId(id)) return id.toHexString();
+  if (typeof id === 'bigint' || (typeof id === 'number' && Number.isInteger(id)))
+    return BigInt(id).toString();
+  return BSON.EJSON.stringify(id, { relaxed: false });
+};
 
 const valueAt = (document: Document, path: string): unknown =>
   path
@@ -40,6 +46,20 @@ const valueAt = (document: Document, path: string): unknown =>
       (value, key) => (isObject(value) ? Reflect.get(value, key) : undefined),
       document,
     );
+
+// MongoDB also matches ids that are written differently, such as a Decimal128 and a number, or two
+// texts under a collation. A parent would silently get null, so this fails instead.
+const ensureRequested = (
+  documents: readonly Document[],
+  keys: ReadonlySet<string>,
+  name: string,
+): readonly Document[] => {
+  if (documents.every((document) => keys.has(keyOf(document['_id'])))) return documents;
+  throw new InvalidQueryError(
+    `The stored ids of "${name}" have another type or collation than the _id they match. ` +
+      'Load it with the "lookup" strategy.',
+  );
+};
 
 // Object.fromEntries, unlike an assignment, keeps a stored field called `__proto__` as plain data.
 const copyOf = (value: unknown): unknown => {
@@ -65,7 +85,8 @@ const loadTarget = async (
       ...stages,
     ]),
   );
-  const found = await loadQueried(aggregate, batches.flat(), nested);
+  const matched = ensureRequested(batches.flat(), new Set(ids.map((id) => keyOf(id))), name);
+  const found = await loadQueried(aggregate, matched, nested);
   const byId = new Map(found.map((document) => [keyOf(document['_id']), document]));
   return parents.map((parent) => {
     const match = byId.get(keyOf(valueAt(parent, from) ?? null));

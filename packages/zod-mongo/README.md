@@ -366,8 +366,9 @@ the related documents in a second query, each one once:
 await posts.find({ limit: 1000, with: { author: { strategy: 'query' } } });
 ```
 
-The result is the same, and each post has its own copy of the author. Choose by the number of
-documents, and measure with your own data:
+Each post has its own copy of the objects, arrays and dates of the author. Values such as an
+`ObjectId` or a `Binary` are shared. Choose by the number of documents, and measure with your own
+data:
 
 | You load                          | Strategy             | Why                                               |
 | --------------------------------- | -------------------- | ------------------------------------------------- |
@@ -375,12 +376,14 @@ documents, and measure with your own data:
 | About a thousand parents, or more | `'query'`            | The search for each parent costs more than a trip |
 
 In [our benchmark](https://github.com/johnnyhuirilef/toolkit/blob/main/benchmarks/results.md), a
-thousand posts with their author take 2.6 ms instead of 13.4 ms on the same machine. With 6 ms of
-network they are almost equal, and 20 posts take twice as long.
+thousand posts with their author take 2.8 ms instead of 12.2 ms on the same machine, and 18.5 ms
+instead of 23.2 ms with 5.5 ms of network. There, 20 posts take almost twice as long.
 
 - The data can change between the two queries. To read both at the same point in time, use a
   [transaction](#transactions) with the `snapshot` read concern.
 - Declare the relation without `to`. The `query` strategy does not accept a `collation`.
+- The library matches the ids itself, so both sides must store the same type. Use `'lookup'` for
+  collections with a default collation, for `Decimal128` ids, and with `promoteBuffers`.
 - Other `options` apply to both queries, except `hint`. A `maxTimeMS` limits each one on its own.
 
 Declare as relations only what changes or grows on its own. Data that you always read together

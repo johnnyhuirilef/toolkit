@@ -209,7 +209,7 @@ describe('createRepositories()', () => {
   });
 
   it('should split a long list of ids into several queries, one after another', async () => {
-    const authorIds = Array.from({ length: 50_001 }, () => new ObjectId());
+    const authorIds = Array.from({ length: 20_001 }, () => new ObjectId());
     const stored: Record<string, readonly object[]> = {
       posts: authorIds.map((authorId) => ({ authorId })),
       users: authorIds.map((_id) => ({ _id })),
@@ -229,7 +229,7 @@ describe('createRepositories()', () => {
 
     const result = await posts.find({ with: { author: { strategy: 'query' } } });
 
-    expect(sizes).toStrictEqual([0, 50_000, 1]);
+    expect(sizes).toStrictEqual([0, 10_000, 10_000, 1]);
     expect(result.ok && result.value.every(({ author }) => author !== null)).toBe(true);
   });
 

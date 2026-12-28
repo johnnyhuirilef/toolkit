@@ -1,6 +1,6 @@
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import type { Db } from 'mongodb';
-import { MongoClient, ObjectId } from 'mongodb';
+import { Decimal128, Int32, Long, MongoClient, ObjectId } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
@@ -399,6 +399,70 @@ describe('relations', () => {
         Reflect.get(queried[1]?.author ?? {}, field),
     );
     expect({ born, scores }).toStrictEqual({ born: false, scores: false });
+  });
+
+  describe('ids that the application compares', () => {
+    const Id = z.unknown();
+    const Targets = defineCollection('targets', { schema: z.object({ _id: Id }), idStrategy: Id });
+    const Sources = defineCollection('sources', { schema: z.object({ targetId: Id }) });
+
+    const link = async (targetIds: readonly unknown[], ids: readonly unknown[]) => {
+      const { sources } = createRepositories(
+        defineRelations({ targets: Targets, sources: Sources }, (r) => ({
+          sources: { target: r.one.targets({ from: r.sources.targetId }) },
+        })),
+        database,
+      );
+      await database
+        .collection<{ _id: unknown }>('targets')
+        .insertMany(ids.map((_id) => ({ _id })));
+      await database.collection('sources').insertMany(targetIds.map((targetId) => ({ targetId })));
+      return (strategy: 'lookup' | 'query', options = {}) =>
+        sources.find({ sort: { _id: 1 }, with: { target: { strategy } }, options });
+    };
+
+    it.each([
+      { scenario: 'by default', options: {} },
+      { scenario: 'as bigint', options: { useBigInt64: true } },
+      { scenario: 'as Long', options: { promoteLongs: false } },
+    ])('should not confuse 64-bit ids that are almost equal, read $scenario', async (options) => {
+      // Arrange
+      const ids = [Long.fromString('9007199254740992'), Long.fromString('9007199254740993')];
+      const load = await link(ids, ids);
+
+      // Act
+      const looked = valueOf(await load('lookup', options.options));
+      const queried = valueOf(await load('query', options.options));
+
+      // Assert
+      expect(queried).toStrictEqual(looked);
+      expect(queried.map(({ target }) => String(target?._id))).toStrictEqual(ids.map(String));
+    });
+
+    it('should match numbers of different types when bigint is on', async () => {
+      // Arrange
+      const load = await link([Long.fromNumber(5)], [new Int32(5)]);
+
+      // Act
+      const [source] = valueOf(await load('query', { useBigInt64: true }));
+
+      // Assert
+      expect(source?.target).toStrictEqual({ _id: 5 });
+    });
+
+    it('should fail, not give null, when only MongoDB sees two ids as equal', async () => {
+      // Arrange
+      const load = await link([Decimal128.fromString('1')], [1]);
+
+      // Act
+      const result = await load('query');
+
+      // Assert
+      expect(result).toMatchObject({
+        ok: false,
+        error: { kind: 'validation', message: expect.stringContaining('"lookup"') as string },
+      });
+    });
   });
 
   it('should match ids that are not ObjectIds', async () => {
