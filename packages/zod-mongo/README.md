@@ -194,7 +194,8 @@ const hasAdmin = await users.exists({ role: 'admin' });
 ```
 
 - `where` and `sort` only accept fields of the document. A dotted path such as `'address.city'` is
-  checked up to its first segment.
+  checked up to its first segment. An operator that does not exist, such as `$gtt`, does not
+  compile.
 - `find` and `findOne` reject unknown keys with a `validation` error. A filter passed without
   `where` therefore fails instead of matching every document.
 - Reads are typed but **not** parsed by Zod. Documents written by other tools, or before a schema
