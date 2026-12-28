@@ -165,8 +165,9 @@ const toLookup = (
   const isOne = kind === 'one';
   const byIdOrder = !isOne && to === '_id' && !query.sort;
   const conditions = [
-    // $lookup treats a missing value as null, and would match every document that lacks `to`.
-    ...(to === '_id' ? [] : [{ [to]: { $ne: null } }]),
+    // $lookup treats a missing value as null, and would match every document that lacks `to`. An
+    // _id is never null. There, the condition would only hide arrays that also have a null.
+    ...(from === '_id' || to === '_id' ? [] : [{ [to]: { $ne: null } }]),
     ...(where ? [where] : []),
   ];
   const lookup = {

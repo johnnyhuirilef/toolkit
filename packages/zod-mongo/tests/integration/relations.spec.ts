@@ -267,6 +267,20 @@ describe('relations', () => {
     ]);
   });
 
+  it('should load a document whose array of ids also has a null', async () => {
+    // Arrange
+    const { tags, green } = await setup();
+    await database.collection('posts').insertOne({ title: 'Null tag', tagIds: [null, green._id] });
+
+    // Act
+    const loaded = valueOf(
+      await tags.findOne({ where: { _id: green._id }, with: { posts: true } }),
+    );
+
+    // Assert
+    expect(loaded?.posts.map(({ title }) => title)).toStrictEqual(['Null tag']);
+  });
+
   it('should filter the loaded documents, not the parents', async () => {
     // Arrange
     const { posts, post } = await setup();
