@@ -1,6 +1,5 @@
 import { MongoNetworkError, MongoServerSelectionError } from 'mongodb';
-import { isError, getErrorMessage } from 'radashi';
-import { ZodError } from 'zod';
+import { get, isArray, isError, getErrorMessage } from 'radashi';
 
 export type DbErrorKind = 'validation' | 'not-found' | 'duplicate-key' | 'connection' | 'unknown';
 
@@ -22,6 +21,27 @@ export class InvalidQueryError extends Error {
   override readonly name = 'InvalidQueryError';
 }
 
+/** What Zod 3 and Zod 4 have in common when they describe an invalid value. */
+export type Issue = {
+  readonly code: string;
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+};
+
+/** Has the `issues` of a Zod error, with the path from the document and not from the field. */
+export class InvalidFieldError extends Error {
+  override readonly name = 'InvalidFieldError';
+
+  constructor(readonly issues: readonly Issue[]) {
+    super(issues.map(({ path, message }) => `"${path.join('.')}": ${message}`).join('; '));
+  }
+}
+
+// Compared by shape: with two copies of Zod, or with its /v3 and /v4 entry points, the class of the
+// error is not the one this package would import.
+export const validateIssues = (error: unknown): error is { readonly issues: readonly Issue[] } =>
+  isArray(get(error, 'issues'));
+
 // Thrown synchronously by defineCollection() and createRepository() for a malformed argument —
 // a programmer/configuration mistake caught at setup time, not a runtime data error, so it never
 // flows through toDbError() or Result.
@@ -32,7 +52,7 @@ export class ConfigurationError extends Error {
 const MONGO_DUPLICATE_KEY_CODE = 11_000;
 
 export const toDbError = (error: unknown): DbError => {
-  if (error instanceof ZodError)
+  if (validateIssues(error))
     return { kind: 'validation', message: getErrorMessage(error), cause: error };
   if (error instanceof NotFoundError)
     return { kind: 'not-found', message: getErrorMessage(error), cause: error };

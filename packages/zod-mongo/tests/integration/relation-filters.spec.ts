@@ -282,7 +282,7 @@ describe('filters by relation', () => {
       await posts.deleteMany(where),
       await posts.updateOne(where, { title: 'x' }),
       await posts.updateMany(where, { title: 'x' }),
-      await posts.updateRaw(where, { $set: { title: 'x' } }),
+      await posts.unsafeUpdateMany(where, { $set: { title: 'x' } }),
       await posts.upsertOne(where, { title: 'x' }),
     ];
 

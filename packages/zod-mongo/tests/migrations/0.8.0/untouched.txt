@@ -1,0 +1,3 @@
+const updateRaw = (text: string) => text;
+updateRaw('updateRaw');
+await users.updateOne({ _id: id }, { name: 'Alice' });

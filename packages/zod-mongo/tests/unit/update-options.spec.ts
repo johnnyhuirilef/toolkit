@@ -86,12 +86,12 @@ describe('options that a patch cannot take', () => {
     expect(reached[0]?.options).toMatchObject({ comment: 'audit' });
   });
 
-  it('should still let updateRaw insert, because it has no patch to validate', async () => {
+  it('should still let unsafeUpdateMany insert, because it has no patch to validate', async () => {
     // Arrange
     const { reached, users } = setup();
 
     // Act
-    const result = await users.updateRaw({}, { $set: PATCH }, { upsert: true });
+    const result = await users.unsafeUpdateMany({}, { $set: PATCH }, { upsert: true });
 
     // Assert
     expect(result).toStrictEqual({ ok: true, value: { modifiedCount: 1 } });

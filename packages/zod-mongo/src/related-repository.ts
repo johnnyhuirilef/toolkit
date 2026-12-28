@@ -354,7 +354,7 @@ export const createRepositories = <Definition extends AnyRelations>(
       upsertOne: storedOnly(base.upsertOne.bind(base)),
       updateOne: storedOnly(base.updateOne.bind(base)),
       updateMany: storedOnly(base.updateMany.bind(base)),
-      updateRaw: storedOnly(base.updateRaw.bind(base)),
+      unsafeUpdateMany: storedOnly(base.unsafeUpdateMany.bind(base)),
       deleteOne: storedOnly(base.deleteOne.bind(base)),
       deleteMany: storedOnly(base.deleteMany.bind(base)),
       find: (query: UntypedQuery = {}, ...extra: unknown[]) =>

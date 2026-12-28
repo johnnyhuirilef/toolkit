@@ -1,11 +1,12 @@
 import type { ClientSession, Document } from 'mongodb';
-import { isNullish, pick, shake } from 'radashi';
+import { isNullish, shake } from 'radashi';
 
 import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import type { CollectionDef, Doc } from './collection.js';
 import { findOneAndModify } from './compat/driver.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
+import { toUpdate } from './field-changes.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
 import { ensurePatchOptions } from './patch-options.js';
@@ -32,10 +33,6 @@ const replaceKeepingId = (replacement: Readonly<object>, newId: unknown): readon
   },
 ];
 
-// `partial()` is optional in ZodCompat, so that schemas without it keep working.
-const hasPartial = (schema: ZodCompat): schema is ZodCompat & { partial(): ZodCompat<object> } =>
-  'partial' in schema && typeof schema.partial === 'function';
-
 export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy>(
   collection: CollectionDef<Schema, Id>,
   database: DatabaseLike,
@@ -53,15 +50,6 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
   const parse = (data: unknown) => schema.parse(data) as Infer<Schema> & object;
 
   const parseSchema = (data: unknown) => attempt(() => parse(data));
-
-  const parsePartialSchema = (data: object) =>
-    attempt(() => {
-      if (!hasPartial(schema)) return shake(parse(data));
-      // ponytail: Zod 4 fills in `.default()` values for keys the patch never sent; writing them
-      // would reset stored fields, so only keys the caller supplied survive.
-      const sent = shake(data);
-      return shake(pick(schema.partial().parse(data), (_value, key) => Object.hasOwn(sent, key)));
-    });
 
   const chooseId = (validated: object): unknown => {
     if (idStrategy === 'objectid' || idStrategy === 'uuid') return generateId(idStrategy);
@@ -183,15 +171,15 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     },
 
     updateById: async (id, patch, options?) => {
-      const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed;
+      const update = attempt(() => toUpdate(schema, patch));
+      if (!update.ok) return update;
       return runSafe(() =>
         findOneAndModify(
           coll,
           { _id: id },
           {
             kind: 'update',
-            update: { $set: parsed.value },
+            update: update.value,
             options: { ...sessionOptions, ...ensurePatchOptions(options) },
           },
         ),
@@ -199,35 +187,31 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     },
 
     updateOne: async (filter, patch, options?) => {
-      const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed;
+      const update = attempt(() => toUpdate(schema, patch));
+      if (!update.ok) return update;
       return runSafe(() =>
         findOneAndModify(coll, ensureFilter(filter), {
           kind: 'update',
-          update: { $set: parsed.value },
+          update: update.value,
           options: { ...sessionOptions, ...ensurePatchOptions(options) },
         }),
       );
     },
 
     updateMany: async (filter, patch, options?) => {
-      const parsed = parsePartialSchema(patch);
-      if (!parsed.ok) return parsed;
+      const update = attempt(() => toUpdate(schema, patch));
+      if (!update.ok) return update;
       return runSafe(() =>
         coll
-          .updateMany(
-            ensureFilter(filter),
-            { $set: parsed.value },
-            {
-              ...sessionOptions,
-              ...ensurePatchOptions(options),
-            },
-          )
+          .updateMany(ensureFilter(filter), update.value, {
+            ...sessionOptions,
+            ...ensurePatchOptions(options),
+          })
           .then((result) => ({ modifiedCount: result.modifiedCount })),
       );
     },
 
-    updateRaw: (filter, update, options?) =>
+    unsafeUpdateMany: (filter, update, options?) =>
       runSafe(() =>
         coll
           .updateMany(ensureFilter(filter), update, { ...sessionOptions, ...options })

@@ -52,8 +52,10 @@ Done when each path, option and index of the old schema is in the new one or is 
 - **Parents removed after `populate()`:** code that loads documents and then drops those whose
   populated field is `null` becomes `some` inside `where`. Check that the page size and the total
   still mean the same; if they change, it is an open decision.
-- **`updateOne` with operators such as `$inc`:** `updateRaw` changes every match. Use it only if the
-  filter has a unique field. If not, it is an open decision.
+- **`updateOne` with operators such as `$inc`:** write `$inc`, `$push`, `$pullAll` and `$unset` as
+  `increment`, `append`, `remove` and `unset` in the patch. `unsafeUpdateMany` accepts any operator
+  but changes every match, so use it only if the filter has a unique field. If not, it is an open
+  decision.
 - **NestJS:** replace `MongooseModule` and `@InjectModel` as the last section of the guide shows,
   only for this model.
 - **Middleware:** move it to a function, and call it from every place where it ran before.

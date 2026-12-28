@@ -32,7 +32,7 @@ describe('options of a patch — type-level assertions', () => {
       users.updateById(id, { name: 'a' }, { returnDocument: 'before', maxTimeMS: 100 }),
       users.updateOne({}, { name: 'a' }, { sort: { name: 1 } }),
       users.updateMany({}, { name: 'a' }, { comment: 'audit' }),
-      users.updateRaw({}, { $set: { name: 'a' } }, { upsert: true }),
+      users.unsafeUpdateMany({}, { $set: { name: 'a' } }, { upsert: true }),
     ]);
   });
 

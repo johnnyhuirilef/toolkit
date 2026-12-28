@@ -1,0 +1,11 @@
+export class Visits {
+  constructor(private readonly users: UserRepository) {}
+
+  add(id: string) {
+    // One more visit
+    return this.users.updateRaw({ _id: id }, { $inc: { visits: 1 } });
+  }
+}
+
+const usersFake = { updateRaw: () => ok({ modifiedCount: 1 }) };
+await users.session(session).updateRaw({}, { $set: { a: 1 } }, { upsert: true });

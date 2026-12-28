@@ -17,22 +17,22 @@ database during the change, and stored documents stay as they are.
 
 ## Quick reference
 
-| Mongoose                                  | `@code-lovers/mongo`                                |
-| ----------------------------------------- | --------------------------------------------------- |
-| `new Schema({ ... })` and `model('User')` | `defineCollection('users', { schema })`             |
-| `InferSchemaType<typeof schema>`          | `typeof Users.$inferSelect`                         |
-| `User.create(data)`                       | `users.insert(data)`                                |
-| `User.insertMany(list)`                   | `users.insertMany(list)`                            |
-| `User.findById(id)`                       | `users.findById(new ObjectId(id))`                  |
-| `User.findOne(filter)`                    | `users.findOne({ where: filter })`                  |
-| `User.find(filter).sort(s).limit(n)`      | `users.find({ where: filter, sort: s, limit: n })`  |
-| `User.countDocuments(filter)`             | `users.count(filter)`                               |
-| `User.exists(filter)`                     | `users.exists(filter)`, which returns a boolean     |
-| `User.findByIdAndUpdate(id, patch)`       | `users.updateById(id, patch)`                       |
-| `User.updateMany(filter, { $inc })`       | `users.updateRaw(filter, { $inc })`                 |
-| `User.updateOne({ _id }, { $inc })`       | `users.updateRaw({ _id }, { $inc })`                |
-| `User.findByIdAndDelete(id)`              | `users.deleteById(id)`                              |
-| `User.syncIndexes()`                      | `syncIndexes(Users, db)`, which never drops indexes |
+| Mongoose                                  | `@code-lovers/mongo`                                 |
+| ----------------------------------------- | ---------------------------------------------------- |
+| `new Schema({ ... })` and `model('User')` | `defineCollection('users', { schema })`              |
+| `InferSchemaType<typeof schema>`          | `typeof Users.$inferSelect`                          |
+| `User.create(data)`                       | `users.insert(data)`                                 |
+| `User.insertMany(list)`                   | `users.insertMany(list)`                             |
+| `User.findById(id)`                       | `users.findById(new ObjectId(id))`                   |
+| `User.findOne(filter)`                    | `users.findOne({ where: filter })`                   |
+| `User.find(filter).sort(s).limit(n)`      | `users.find({ where: filter, sort: s, limit: n })`   |
+| `User.countDocuments(filter)`             | `users.count(filter)`                                |
+| `User.exists(filter)`                     | `users.exists(filter)`, which returns a boolean      |
+| `User.findByIdAndUpdate(id, patch)`       | `users.updateById(id, patch)`                        |
+| `User.updateMany(filter, { $inc })`       | `users.updateMany(filter, { visits: increment(1) })` |
+| `User.updateOne({ _id }, { $inc })`       | `users.updateById(id, { visits: increment(1) })`     |
+| `User.findByIdAndDelete(id)`              | `users.deleteById(id)`                               |
+| `User.syncIndexes()`                      | `syncIndexes(Users, db)`, which never drops indexes  |
 
 ## Migrate one collection
 
@@ -105,18 +105,18 @@ repeat with the next collection.
 
 Check these in each collection. The code compiles or runs, but the result is different.
 
-| Topic                    | Mongoose                                                      | `@code-lovers/mongo`                                                             |
-| ------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Text ids in filters      | Converts them to `ObjectId`                                   | Does not convert. TypeScript rejects text, and JavaScript code gets `null`       |
-| Wrong types on write     | Converts `'30'` to `30`                                       | Returns a `validation` error. Use `z.coerce.number()` to convert                 |
-| Defaults on read         | Fills in fields missing in the database, except with `lean()` | Returns the document as stored, so the field is `undefined`                      |
-| `updatedAt`              | Changes on each update                                        | You send it: `updateById(id, { ...patch, updatedAt: new Date() })`               |
-| Result of an update      | `findByIdAndUpdate` returns the **old** document              | `updateById` and `updateOne` return the **new** document                         |
-| Validation of updates    | Only with `runValidators`                                     | Always, except in `updateRaw`                                                    |
-| `__v`                    | Added to each document and used by `save()`                   | Not added or changed. Reads return it if it is stored, but it is not in the type |
-| Operators in one update  | `updateOne` with `$inc` or `$push` changes one document       | `updateRaw` changes **every** match. For one, filter by `_id`                    |
-| Fields not in the schema | Left out, except with `strict: false`                         | Left out                                                                         |
-| Upserts                  | `findOneAndUpdate` with `upsert` changes the fields you send  | `upsertById` and `upsertOne` **replace** the document, `__v` included            |
+| Topic                    | Mongoose                                                      | `@code-lovers/mongo`                                                                                               |
+| ------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Text ids in filters      | Converts them to `ObjectId`                                   | Does not convert. TypeScript rejects text, and JavaScript code gets `null`                                         |
+| Wrong types on write     | Converts `'30'` to `30`                                       | Returns a `validation` error. Use `z.coerce.number()` to convert                                                   |
+| Defaults on read         | Fills in fields missing in the database, except with `lean()` | Returns the document as stored, so the field is `undefined`                                                        |
+| `updatedAt`              | Changes on each update                                        | You send it: `updateById(id, { ...patch, updatedAt: new Date() })`                                                 |
+| Result of an update      | `findByIdAndUpdate` returns the **old** document              | `updateById` and `updateOne` return the **new** document                                                           |
+| Validation of updates    | Only with `runValidators`                                     | Always, except in `unsafeUpdateMany`                                                                               |
+| `__v`                    | Added to each document and used by `save()`                   | Not added or changed. Reads return it if it is stored, but it is not in the type                                   |
+| Operators in one update  | `updateOne` with `$inc` or `$push` changes one document       | `unsafeUpdateMany` changes **every** match. For one, use `increment`, `append`, `remove` or `unset` in `updateOne` |
+| Fields not in the schema | Left out, except with `strict: false`                         | Left out                                                                                                           |
+| Upserts                  | `findOneAndUpdate` with `upsert` changes the fields you send  | `upsertById` and `upsertOne` **replace** the document, `__v` included                                              |
 
 Before you rely on a new default, write it in the old documents:
 
@@ -203,7 +203,7 @@ Send only what changes, instead of loading, changing and saving a document:
 
 ```typescript
 await users.updateById(id, { name: 'Alice Smith', updatedAt: new Date() });
-await users.updateRaw({ _id: id }, { $inc: { loginCount: 1 } }); // atomic
+await users.updateById(id, { loginCount: increment(1) }); // atomic
 ```
 
 ## NestJS

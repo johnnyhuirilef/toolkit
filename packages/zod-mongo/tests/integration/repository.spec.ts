@@ -833,7 +833,7 @@ describe('composite _id via custom ZodCompat schema', () => {
   });
 });
 
-describe('updateRaw', () => {
+describe('unsafeUpdateMany', () => {
   let container: StartedMongoDBContainer;
   let client: MongoClient;
 
@@ -864,7 +864,7 @@ describe('updateRaw', () => {
     await repo.insert({ tag: 'a', count: 1 });
 
     // Act
-    const result = await repo.updateRaw({ tag: 'a' }, { $inc: { count: 10 } });
+    const result = await repo.unsafeUpdateMany({ tag: 'a' }, { $inc: { count: 10 } });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -883,7 +883,7 @@ describe('updateRaw', () => {
     await repo.insert({ tag: 'b', count: 0 });
 
     // Act
-    const result = await repo.updateRaw({ tag: 'b' }, { $set: { count: 99 } });
+    const result = await repo.unsafeUpdateMany({ tag: 'b' }, { $set: { count: 99 } });
 
     // Assert
     expect(result.ok).toBe(true);
@@ -901,7 +901,7 @@ describe('updateRaw', () => {
     const { repo } = setup('test-raw-nomatch');
 
     // Act
-    const result = await repo.updateRaw({ tag: 'ghost' }, { $inc: { count: 1 } });
+    const result = await repo.unsafeUpdateMany({ tag: 'ghost' }, { $inc: { count: 1 } });
 
     // Assert
     expect(result.ok).toBe(true);

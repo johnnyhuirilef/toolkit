@@ -127,8 +127,8 @@ export const queries = async (users: UserRepository, email: string) => {
 };
 ```
 
-`count`, `exists`, `updateOne`, `updateMany`, `updateRaw`, `upsertOne`, `deleteOne` and `deleteMany`
-still take the filter as their first argument.
+`count`, `exists`, `updateOne`, `updateMany`, `updateRaw` (`unsafeUpdateMany` since 0.8),
+`upsertOne`, `deleteOne` and `deleteMany` still take the filter as their first argument.
 
 ### 5. Check the behaviour changes
 
@@ -151,11 +151,13 @@ Pass `{}` when you do want to match every document.
 
 If you already use `@code-lovers/mongo`, only this can need a change:
 
-| Version | What to check                                                                                                                 | What is new                                                                       |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 0.6     | Nothing                                                                                                                       | [Relations][relations]: load related documents with `with`                        |
-| 0.7     | An operator that does not exist, such as `{ age: { $gtt: 18 } }`, no longer compiles. MongoDB already rejected it when it ran | [`some` and `none`][filters], `strategy: 'query'` and [`missingIndexes`][missing] |
-| 0.8     | `updateById`, `updateOne` and `updateMany` refuse `upsert` and `includeResultMetadata`                                        | See [below](#upsert-in-an-update)                                                 |
+| Version | What to check                                                                                                                 | What is new                                                                                   |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 0.6     | Nothing                                                                                                                       | [Relations][relations]: load related documents with `with`                                    |
+| 0.7     | An operator that does not exist, such as `{ age: { $gtt: 18 } }`, no longer compiles. MongoDB already rejected it when it ran | [`some` and `none`][filters], `strategy: 'query'` and [`missingIndexes`][missing]             |
+| 0.8     | `updateById`, `updateOne` and `updateMany` refuse `upsert` and `includeResultMetadata`                                        | See [below](#upsert-in-an-update)                                                             |
+| 0.8     | `updateRaw` is now `unsafeUpdateMany`                                                                                         | See [below](#updateraw-is-now-unsafeupdatemany)                                               |
+| 0.8     | An update no longer fails when the schema has rules between fields                                                            | With Zod 3 and `zod/mini`, an update with every field did check them. Check them in your code |
 
 ### `upsert` in an update
 
@@ -165,14 +167,39 @@ error. Choose by what you want when nothing matches:
 
 - **Insert a complete document:** `upsertOne(filter, data)`. It also **replaces** the document when
   one matches, so send every field.
-- **Change some fields, or insert:** `updateRaw(filter, { $set, $setOnInsert }, { upsert: true })`.
-  It does not validate, and changes every match.
+- **Change some fields, or insert:**
+  `unsafeUpdateMany(filter, { $set, $setOnInsert }, { upsert: true })`. It does not validate, and
+  changes every match.
 
 If you type the options as `FindOneAndUpdateOptions` or `UpdateOptions`, change them to
 `PatchOneOptions` or `PatchManyOptions`, from `@code-lovers/mongo`.
 
 To find documents that are already incomplete, look for a required field that is missing:
 `users.find({ where: { email: { $exists: false } } })`.
+
+### `updateRaw` is now `unsafeUpdateMany`
+
+Only the name changed: it does not validate, and it changes every match. Rename it with a rule:
+
+```bash
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -U -r node_modules/@code-lovers/mongo/migrations/0.8.0/rules.yml src
+```
+
+Many calls do not need it anymore. These are validated, and return the new document:
+
+```typescript
+// Before
+await users.updateRaw({ _id: id }, { $inc: { loginCount: 1 }, $unset: { nickname: '' } });
+
+// After
+await users.updateById(id, { loginCount: increment(1), nickname: unset() });
+```
+
+Your coding agent can do that part:
+
+```text
+Read node_modules/@code-lovers/mongo/migrations/0.8.0/prompt.md and follow it.
+```
 
 [relations]: https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#relations
 [filters]:

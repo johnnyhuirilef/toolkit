@@ -35,7 +35,7 @@ describe('operations called without a filter by untyped callers', () => {
     { method: 'upsertOne', rest: [PATCH] },
     { method: 'updateOne', rest: [PATCH] },
     { method: 'updateMany', rest: [PATCH] },
-    { method: 'updateRaw', rest: [{ $set: PATCH }] },
+    { method: 'unsafeUpdateMany', rest: [{ $set: PATCH }] },
     { method: 'deleteOne', rest: [] },
     { method: 'deleteMany', rest: [] },
   ] as const)(

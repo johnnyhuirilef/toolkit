@@ -1,0 +1,8 @@
+# Mechanical part of the migration to @code-lovers/mongo 0.8. See ../../MIGRATION.md.
+id: unsafe-update-many
+language: TypeScript
+severity: warning
+message: updateRaw is now unsafeUpdateMany
+# By name and in every file: a service or a test can use a repository without importing the package.
+rule: { kind: property_identifier, regex: '^updateRaw$' }
+fix: 'unsafeUpdateMany'
