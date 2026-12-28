@@ -49,11 +49,23 @@ export class ConfigurationError extends Error {
   override readonly name = 'ConfigurationError';
 }
 
+// Zod 3 throws a plain Error, so only the text tells it apart. Zod 4 has the same words.
+const validateAsyncRule = (error: unknown): error is Error =>
+  isError(error) && error.message.includes('during synchronous parse');
+
 const MONGO_DUPLICATE_KEY_CODE = 11_000;
 
 export const toDbError = (error: unknown): DbError => {
   if (validateIssues(error))
     return { kind: 'validation', message: getErrorMessage(error), cause: error };
+  if (validateAsyncRule(error))
+    return {
+      kind: 'validation',
+      message:
+        'The schema has async rules or transforms, which do not run in a repository. ' +
+        'Check them before you call the repository.',
+      cause: error,
+    };
   if (error instanceof NotFoundError)
     return { kind: 'not-found', message: getErrorMessage(error), cause: error };
   if (error instanceof MissingIdError || error instanceof InvalidQueryError)
