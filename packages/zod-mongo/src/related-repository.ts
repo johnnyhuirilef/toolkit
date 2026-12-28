@@ -1,16 +1,19 @@
 import type { AggregateOptions, ClientSession, Document, FindOptions } from 'mongodb';
-import { isObject, mapValues, shake } from 'radashi';
+import { isObject, mapValues, omit, shake } from 'radashi';
 
 import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
 import { ConfigurationError, InvalidQueryError } from './errors.js';
 import { createRepository } from './mongo-repository.js';
+import { loadQueried, validateQueried } from './queried-relations.js';
+import type { Aggregate, RelationPlan } from './queried-relations.js';
 import { ensureFilter, ensureFindQuery, SINGLE_BATCH } from './query.js';
 import type { FindQuery, Where } from './query.js';
 import type {
   AnyRelations,
   Collections,
   ExactWith,
+  LoadStrategy,
   Name,
   Relation,
   RelationMap,
@@ -69,11 +72,13 @@ type UntypedQuery = {
   readonly limit?: number;
   readonly skip?: number;
   readonly with?: Readonly<Record<string, unknown>>;
+  readonly strategy?: unknown;
   readonly options?: object;
 };
 
-const NESTED_KEYS: ReadonlySet<string> = new Set(['where', 'sort', 'limit', 'skip', 'with']);
-const RELATED_KEYS: ReadonlySet<string> = new Set([...NESTED_KEYS, 'options']);
+const SHARED_KEYS = ['where', 'sort', 'limit', 'skip', 'with'];
+const NESTED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'strategy']);
+const RELATED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'options']);
 
 // MongoDB rejects `{ $limit: 0 }`, while find() reads 0 as "no limit".
 const page = ({ sort, skip, limit }: UntypedQuery): Document[] => [
@@ -135,51 +140,98 @@ const ensureNestedQuery = (query: unknown, name: string): UntypedQuery => {
   return ensureFindQuery(query, [], NESTED_KEYS);
 };
 
-type RelationTable = Readonly<Record<string, Readonly<Record<string, Relation>> | undefined>>;
+const ensureStrategy = (
+  { strategy = 'lookup' }: UntypedQuery,
+  { kind, to }: Relation,
+  name: string,
+): LoadStrategy => {
+  if (strategy === 'lookup') return strategy;
+  if (strategy === 'query' && kind === 'one' && to === '_id') return strategy;
+  throw new InvalidQueryError(
+    `The strategy of "${name}" must be "lookup", or "query" if it gives one document by its _id.`,
+  );
+};
 
-const loadRelations = (
-  {
-    collections,
-    relations,
-  }: { readonly collections: Collections; readonly relations: RelationTable },
+type RelationTable = {
+  readonly collections: Collections;
+  readonly relations: Readonly<Record<string, Readonly<Record<string, Relation>> | undefined>>;
+};
+
+const toLookup = (
+  { from, to, kind }: Relation,
+  query: UntypedQuery,
+  { name, target, where, stages }: Omit<RelationPlan, 'strategy' | 'nested'>,
+): Document[] => {
+  const isOne = kind === 'one';
+  const byIdOrder = !isOne && to === '_id' && !query.sort;
+  const conditions = [
+    // $lookup treats a missing value as null, and would match every document that lacks `to`.
+    ...(to === '_id' ? [] : [{ [to]: { $ne: null } }]),
+    ...(where ? [where] : []),
+  ];
+  const lookup = {
+    $lookup: {
+      from: target,
+      localField: from,
+      foreignField: to,
+      as: name,
+      pipeline: [
+        ...(conditions.length > 0 ? [{ $match: { $and: conditions } }] : []),
+        ...(isOne ? [{ $limit: 1 }] : byIdOrder ? [] : page(query)),
+        ...stages,
+      ],
+    },
+  };
+  if (isOne) return [lookup, { $set: { [name]: { $ifNull: [{ $first: `$${name}` }, null] } } }];
+  if (byIdOrder) return [lookup, { $set: { [name]: slice(inIdOrder(name, from), query) } }];
+  return [lookup];
+};
+
+type RequestedRelations = {
+  readonly plans: readonly RelationPlan[];
+  /** The $lookup stages of the relations that do not have the `query` strategy. */
+  readonly stages: readonly Document[];
+};
+
+const planRelations = (
+  table: RelationTable,
   key: string,
   requested: UntypedQuery['with'] = {},
-): Document[] =>
-  Object.entries(shake(requested)).flatMap(([name, value]) => {
-    const relation = Object.hasOwn(relations[key] ?? {}, name) ? relations[key]?.[name] : undefined;
-    const target = relation && collections[relation.target];
+): RequestedRelations => {
+  const planned = Object.entries(shake(requested)).map(([name, value]) => {
+    const named = table.relations[key] ?? {};
+    const relation = Object.hasOwn(named, name) ? named[name] : undefined;
+    const target = relation && table.collections[relation.target];
     if (!relation || !target) throw new InvalidQueryError(`"${key}" has no relation "${name}".`);
 
     const query = ensureNestedQuery(value, name);
-    const isOne = relation.kind === 'one';
-    const byIdOrder = !isOne && relation.to === '_id' && !query.sort;
-    const conditions = [
-      // $lookup treats a missing value as null, and would match every document that lacks `to`.
-      ...(relation.to === '_id' ? [] : [{ [relation.to]: { $ne: null } }]),
-      ...(query.where ? [query.where] : []),
-    ];
-    const lookup = {
-      $lookup: {
-        from: target.name,
-        localField: relation.from,
-        foreignField: relation.to,
-        as: name,
-        pipeline: [
-          ...(conditions.length > 0 ? [{ $match: { $and: conditions } }] : []),
-          ...(isOne ? [{ $limit: 1 }] : byIdOrder ? [] : page(query)),
-          ...loadRelations({ collections, relations }, relation.target, query.with),
-        ],
-      },
+    const nested = planRelations(table, relation.target, query.with);
+    const plan: RelationPlan = {
+      name,
+      from: relation.from,
+      target: target.name,
+      strategy: ensureStrategy(query, relation, name),
+      where: query.where,
+      stages: nested.stages,
+      nested: nested.plans,
     };
-    if (isOne) return [lookup, { $set: { [name]: { $ifNull: [{ $first: `$${name}` }, null] } } }];
-    if (byIdOrder)
-      return [lookup, { $set: { [name]: slice(inIdOrder(name, relation.from), query) } }];
-    return [lookup];
+    return { plan, stages: plan.strategy === 'query' ? [] : toLookup(relation, query, plan) };
   });
+  return {
+    plans: planned.map(({ plan }) => plan),
+    stages: planned.flatMap(({ stages }) => stages),
+  };
+};
 
-const ensureAggregateOptions = (options: object = {}): object => {
+const ensureAggregateOptions = (
+  options: object = {},
+  plans: readonly RelationPlan[] = [],
+): object => {
   if ('projection' in options)
     throw new InvalidQueryError('"projection" cannot be combined with "with".');
+  // The ids of a second query are matched to their parents here, where no collation applies.
+  if ('collation' in options && plans.some((plan) => validateQueried(plan)))
+    throw new InvalidQueryError('"collation" cannot be combined with the "query" strategy.');
   return options;
 };
 
@@ -194,7 +246,7 @@ export const createRepositories = <Definition extends AnyRelations>(
     );
   const table = {
     collections: relations.collections,
-    relations: relations.relations as RelationTable,
+    relations: relations.relations as RelationTable['relations'],
   };
 
   const bind = (definition: CollectionDef, key: string, session?: ClientSession): object => {
@@ -202,32 +254,50 @@ export const createRepositories = <Definition extends AnyRelations>(
 
     const collection: CollectionLike<Document> = database.collection(definition.name);
 
+    const readRelated = async ({ where, options, with: requested, ...rest }: UntypedQuery) => {
+      const { plans, stages } = planRelations(table, key, requested);
+      const shared: AggregateOptions = {
+        ...SINGLE_BATCH,
+        ...shake({ session }),
+        ...ensureAggregateOptions(options, plans),
+      };
+      const documents = await collection
+        .aggregate([{ $match: where ?? {} }, ...page(rest), ...stages], shared)
+        .toArray();
+      // A hint names an index of this collection, not of the related ones.
+      const aggregate: Aggregate = (name, pipeline) =>
+        database
+          .collection(name)
+          .aggregate([...pipeline], omit(shared, ['hint']))
+          .toArray();
+      return loadQueried(aggregate, documents, plans);
+    };
+
     // Without relations this is a plain find(), so it keeps every driver option.
-    const read = ({ where = {}, options, with: requested, ...rest }: UntypedQuery) =>
-      requested
-        ? collection.aggregate(
-            [{ $match: where }, ...page(rest), ...loadRelations(table, key, requested)],
-            { ...SINGLE_BATCH, ...shake({ session }), ...ensureAggregateOptions(options) },
-          )
-        : // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
-          collection.find(where, {
-            ...SINGLE_BATCH,
-            ...shake({ session }),
-            ...options,
-            ...shake(rest),
-          });
+    const read = async (query: UntypedQuery): Promise<readonly Document[]> => {
+      if (query.with) return readRelated(query);
+      const { where = {}, options, sort, skip, limit } = query;
+      // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
+      const cursor = collection.find(where, {
+        ...SINGLE_BATCH,
+        ...shake({ session }),
+        ...options,
+        ...shake({ sort, skip, limit }),
+      });
+      return cursor.toArray();
+    };
 
     return {
       ...base,
       find: (query: UntypedQuery = {}, ...extra: unknown[]) =>
         runSafe(async () => {
           const { where, ...rest } = ensureFindQuery(query, extra, RELATED_KEYS);
-          return read({ ...rest, ...shake({ where }) }).toArray();
+          return read({ ...rest, ...shake({ where }) });
         }),
       findOne: (query: UntypedQuery, ...extra: unknown[]) =>
         runSafe(async () => {
           ensureFilter(ensureFindQuery(query, extra, RELATED_KEYS).where);
-          const [first] = await read({ ...query, limit: 1 }).toArray();
+          const [first] = await read({ ...query, limit: 1 });
           return first ?? null;
         }),
       session: (clientSession: ClientSession) => bind(definition, key, clientSession),

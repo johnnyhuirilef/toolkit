@@ -22,7 +22,10 @@ type User = typeof Users.$inferSelect;
 type Post = typeof Posts.$inferSelect;
 
 const relations = defineRelations(collections, (r) => ({
-  users: { posts: r.many.posts({ to: r.posts.authorId }) },
+  users: {
+    posts: r.many.posts({ to: r.posts.authorId }),
+    firstPost: r.one.posts({ to: r.posts.authorId }),
+  },
   posts: {
     author: r.one.users({ from: r.posts.authorId }),
     team: r.one.teams({ from: r.posts.teamId }),
@@ -97,6 +100,22 @@ describe('relations — type-level assertions', () => {
           posts: { where: { 'slug': 'x', 'slug.a': 1, '$or': [{ slug: 'y' }] }, sort: { slug: 1 } },
         },
       });
+    });
+  });
+
+  it('should accept a strategy only for one document linked by its _id', () => {
+    typeOnly(async () => {
+      const { posts, users, teams } = setup();
+      const result = await posts.find({ with: { author: { strategy: 'query' } } });
+      if (result.ok)
+        expectTypeOf(result.value[0]?.author?.name).toEqualTypeOf<string | undefined>();
+      void teams.find({ with: { owners: { with: { firstPost: true } } } });
+      // @ts-expect-error an unknown strategy
+      void posts.find({ with: { author: { strategy: 'join' } } });
+      // @ts-expect-error a relation that gives many documents
+      void users.find({ with: { posts: { strategy: 'query' } } });
+      // @ts-expect-error the link does not use the _id of the post
+      void users.find({ with: { firstPost: { strategy: 'query' } } });
     });
   });
 

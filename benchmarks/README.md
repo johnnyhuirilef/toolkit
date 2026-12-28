@@ -35,7 +35,8 @@ They do not do the same work, and that explains part of the difference:
 | Papr                 | Validates in the server, with a JSON schema | Plain objects                         |
 
 For relations, `with` runs one `$lookup` aggregation. `populate()` runs one more query for each
-relation, and with `perDocumentLimit` one for each parent document.
+relation, and with `perDocumentLimit` one for each parent document. The `query` strategy of
+`@code-lovers/mongo` also runs one more query, only for the relations that ask for it.
 
 ## How they are measured
 
@@ -46,6 +47,8 @@ relation, and with `perDocumentLimit` one for each parent document.
   is some.
 - After a warm-up there are 15 rounds of at least 50 ms for each library. Each round starts with a
   different library.
+- `@code-lovers/mongo` asks MongoDB for all the documents in one reply. The others use their
+  default, which needs a second one after 101 documents.
 - Aggregations are not compared: `@code-lovers/mongo` leaves them to the driver.
 
 To add a case, edit [`src/benchmarks.ts`](src/benchmarks.ts).

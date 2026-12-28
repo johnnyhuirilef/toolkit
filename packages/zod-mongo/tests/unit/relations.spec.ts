@@ -29,6 +29,10 @@ const unreachable = () => {
 
 const setup = () => {
   const relations = defineRelations(collections, (r) => ({
+    users: {
+      post: r.one.posts({ to: r.posts.authorId }),
+      posts: r.many.posts({ to: r.posts.authorId }),
+    },
     posts: { author: r.one.users({ from: r.posts.authorId }) },
   }));
   const database = {
@@ -167,6 +171,30 @@ describe('createRepositories()', () => {
       query: { where: {}, with: { author: true }, options: { projection: {} } },
       message: '"projection"',
     },
+    {
+      scenario: 'an unknown strategy',
+      query: { where: {}, with: { author: { strategy: 'join' } } },
+      message: 'strategy of "author"',
+    },
+    {
+      scenario: 'a strategy in a relation that gives many documents',
+      query: { where: {}, with: { author: { with: { posts: { strategy: 'query' } } } } },
+      message: 'strategy of "posts"',
+    },
+    {
+      scenario: 'a strategy in a relation that does not use _id',
+      query: { where: {}, with: { author: { with: { post: { strategy: 'query' } } } } },
+      message: 'strategy of "post"',
+    },
+    {
+      scenario: 'a collation with the query strategy',
+      query: {
+        where: {},
+        with: { author: { strategy: 'query' } },
+        options: { collation: { locale: 'en' } },
+      },
+      message: '"collation"',
+    },
     { scenario: 'a bare filter', query: { name: 'a' }, message: 'Unknown query key "name"' },
   ])('should return a validation error for $scenario', async ({ query, message }) => {
     const { call } = setup();
@@ -178,6 +206,31 @@ describe('createRepositories()', () => {
       error: { kind: 'validation', message: expect.stringContaining(message) as string },
     };
     expect(results).toMatchObject([expected, expected]);
+  });
+
+  it('should split a long list of ids into several queries, one after another', async () => {
+    const authorIds = Array.from({ length: 20_001 }, () => new ObjectId());
+    const stored: Record<string, readonly object[]> = {
+      posts: authorIds.map((authorId) => ({ authorId })),
+      users: authorIds.map((_id) => ({ _id })),
+    };
+    const sizes: number[] = [];
+    const database = {
+      collection: (name: string) => ({
+        aggregate: ([{ $match }]: [{ $match: { $and?: [{ _id: { $in: unknown[] } }] } }]) => ({
+          toArray: () => {
+            sizes.push($match.$and?.[0]._id.$in.length ?? 0);
+            return Promise.resolve(sizes.length > 2 ? [] : stored[name]);
+          },
+        }),
+      }),
+    } as unknown as DatabaseLike;
+    const { posts } = createRepositories(setup().relations, database);
+
+    const result = await posts.find({ with: { author: { strategy: 'query' } } });
+
+    expect(sizes).toStrictEqual([0, 10_000, 10_000, 1]);
+    expect(result.ok && result.value.every(({ author }) => author !== null)).toBe(true);
   });
 
   it('should require a filter in findOne', async () => {

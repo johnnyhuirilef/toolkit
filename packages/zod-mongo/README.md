@@ -347,14 +347,44 @@ if (latest.ok) {
 - The compiler rejects links between different types of id, unknown relations, and names that would
   hide a stored field.
 
-Everything loads in a single `$lookup` aggregation, which needs MongoDB 5.0 or later. Keep in mind:
+By default everything loads in a single `$lookup` aggregation, which needs MongoDB 5.0 or later.
+Keep in mind:
 
 - **Index the field in `to`.** Without an index, MongoDB scans that collection for each parent.
-- MongoDB looks for the related document of every parent, even if it is the same one. To give a
-  thousand posts their few authors, a second query with `$in` can be faster.
+- MongoDB looks for the related document of every parent, even if it is the same one. For a thousand
+  posts with few authors, [another strategy](#load-a-relation-with-a-second-query) is faster.
 - With `with`, `options` are those of an aggregation. `projection`, `$where` and `$near` are not
   available.
 - As in other reads, Zod does not parse the results.
+
+### Load a relation with a second query
+
+A relation that gives one document by its `_id` also accepts `strategy: 'query'`. It asks for all
+the related documents in a second query, each one once:
+
+```typescript
+await posts.find({ limit: 1000, with: { author: { strategy: 'query' } } });
+```
+
+Each post has its own copy of the objects, arrays and dates of the author. Values such as an
+`ObjectId` or a `Binary` are shared. Choose by the number of documents, and measure with your own
+data:
+
+| You load                          | Strategy             | Why                                               |
+| --------------------------------- | -------------------- | ------------------------------------------------- |
+| A page, or one document           | `'lookup'` (default) | It saves a round trip to the database             |
+| About a thousand parents, or more | `'query'`            | The search for each parent costs more than a trip |
+
+In [our benchmark](https://github.com/johnnyhuirilef/toolkit/blob/main/benchmarks/results.md), a
+thousand posts with their author take 2.8 ms instead of 12.2 ms on the same machine, and 18.5 ms
+instead of 23.2 ms with 5.5 ms of network. There, 20 posts take almost twice as long.
+
+- The data can change between the two queries. To read both at the same point in time, use a
+  [transaction](#transactions) with the `snapshot` read concern.
+- Declare the relation without `to`. The `query` strategy does not accept a `collation`.
+- The library matches the ids itself, so both sides must store the same type. Use `'lookup'` for
+  collections with a default collation, for `Decimal128` ids, and with `promoteBuffers`.
+- Other `options` apply to both queries, except `hint`. A `maxTimeMS` limits each one on its own.
 
 Declare as relations only what changes or grows on its own. Data that you always read together
 usually belongs inside the document.
