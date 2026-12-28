@@ -1,4 +1,4 @@
-# Finish the migration to `@code-lovers/nest-mongo` 0.6
+# Finish the migration to `@code-lovers/nest-mongo`
 
 Move this NestJS application from `@wenu/nest-mongo` 0.5.
 
@@ -12,7 +12,7 @@ Then read the second guide, `node_modules/@code-lovers/nest-mongo/MIGRATION.md`,
 
 The user has normally run the rules of this package too.
 
-- `@code-lovers/nest-mongo` 0.6 is installed. If it is not, follow step 1 of its guide.
+- `@code-lovers/nest-mongo` 0.6 or later is installed. If it is not, follow step 1 of its guide.
 - No `.ts` file imports `@wenu/nest-mongo`. If one does, run the commands of "Automated migration"
   in its guide.
 

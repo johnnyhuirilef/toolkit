@@ -30,6 +30,7 @@ database during the change, and stored documents stay as they are.
 | `User.exists(filter)`                     | `users.exists(filter)`, which returns a boolean     |
 | `User.findByIdAndUpdate(id, patch)`       | `users.updateById(id, patch)`                       |
 | `User.updateMany(filter, { $inc })`       | `users.updateRaw(filter, { $inc })`                 |
+| `User.updateOne({ _id }, { $inc })`       | `users.updateRaw({ _id }, { $inc })`                |
 | `User.findByIdAndDelete(id)`              | `users.deleteById(id)`                              |
 | `User.syncIndexes()`                      | `syncIndexes(Users, db)`, which never drops indexes |
 
@@ -104,16 +105,18 @@ repeat with the next collection.
 
 Check these in each collection. The code compiles or runs, but the result is different.
 
-| Topic                 | Mongoose                                                      | `@code-lovers/mongo`                                                             |
-| --------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Text ids in filters   | Converts them to `ObjectId`                                   | Does not convert. TypeScript rejects text, and JavaScript code gets `null`       |
-| Wrong types on write  | Converts `'30'` to `30`                                       | Returns a `validation` error. Use `z.coerce.number()` to convert                 |
-| Defaults on read      | Fills in fields missing in the database, except with `lean()` | Returns the document as stored, so the field is `undefined`                      |
-| `updatedAt`           | Changes on each update                                        | You send it: `updateById(id, { ...patch, updatedAt: new Date() })`               |
-| Result of an update   | `findByIdAndUpdate` returns the **old** document              | `updateById` and `updateOne` return the **new** document                         |
-| Validation of updates | Only with `runValidators`                                     | Always, except in `updateRaw`                                                    |
-| `__v`                 | Added to each document and used by `save()`                   | Not added or changed. Reads return it if it is stored, but it is not in the type |
-| Upserts               | `findOneAndUpdate` with `upsert` changes the fields you send  | `upsertById` and `upsertOne` **replace** the document, `__v` included            |
+| Topic                    | Mongoose                                                      | `@code-lovers/mongo`                                                             |
+| ------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Text ids in filters      | Converts them to `ObjectId`                                   | Does not convert. TypeScript rejects text, and JavaScript code gets `null`       |
+| Wrong types on write     | Converts `'30'` to `30`                                       | Returns a `validation` error. Use `z.coerce.number()` to convert                 |
+| Defaults on read         | Fills in fields missing in the database, except with `lean()` | Returns the document as stored, so the field is `undefined`                      |
+| `updatedAt`              | Changes on each update                                        | You send it: `updateById(id, { ...patch, updatedAt: new Date() })`               |
+| Result of an update      | `findByIdAndUpdate` returns the **old** document              | `updateById` and `updateOne` return the **new** document                         |
+| Validation of updates    | Only with `runValidators`                                     | Always, except in `updateRaw`                                                    |
+| `__v`                    | Added to each document and used by `save()`                   | Not added or changed. Reads return it if it is stored, but it is not in the type |
+| Operators in one update  | `updateOne` with `$inc` or `$push` changes one document       | `updateRaw` changes **every** match. For one, filter by `_id`                    |
+| Fields not in the schema | Left out, except with `strict: false`                         | Left out                                                                         |
+| Upserts                  | `findOneAndUpdate` with `upsert` changes the fields you send  | `upsertById` and `upsertOne` **replace** the document, `__v` included            |
 
 Before you rely on a new default, write it in the old documents:
 
@@ -155,10 +158,17 @@ What changes:
 
 - `populate()` replaces the id with the document. Here `post.authorId` stays, and `post.author` is
   new. Rename the uses.
+- `match` never filtered the parents, and neither does the `where` inside `with`. Code that loaded
+  everything and then removed the parents without a match can filter in the query:
+  `where: { author: { some: { role: 'admin' } } }`. See [Filter by a relation][filter].
 - `limit` counts for each parent. In `populate()`, `limit` is shared between all of them.
-- It runs one `$lookup` aggregation instead of several queries, and needs MongoDB 5.0 or later. It
-  can be slower when many documents share a few related ones.
+- It runs one `$lookup` aggregation instead of several queries, and needs MongoDB 5.0 or later. For
+  about a thousand documents that share a few related ones,
+  `with: { author: { strategy: 'query' } }` is faster.
 - `refPath`, where each document chooses the collection, has no equivalent.
+
+Mongoose indexes a `ref` only if you ask, and so does this library.
+[`missingIndexes(relations)`][missing] lists the relations that need an index.
 
 As with `populate()`, a related document that no longer exists gives `null`, and an array of ids
 keeps its order.
@@ -224,6 +234,10 @@ Read node_modules/@code-lovers/mongo/migrations/from-mongoose/prompt.md and foll
 There are no automatic rules for this migration, because the right change depends on what each query
 expects.
 
+[filter]:
+  https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#filter-by-a-relation
+[missing]:
+  https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#find-the-indexes-that-are-missing
 [nest-mongo]: https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-zod-mongo#readme
 [nest-ts-valid]:
   https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-ts-valid-mongodb#readme

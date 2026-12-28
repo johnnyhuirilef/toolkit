@@ -235,6 +235,63 @@ describe('migrating from Mongoose', () => {
     expect(afterOurs).not.toHaveProperty('__v');
   });
 
+  it('should change every match with updateRaw, where updateOne changes one', async () => {
+    // Arrange
+    const { User, users } = setup();
+    valueOf(
+      await users.insertMany([
+        { name: 'Alice', age: 1 },
+        { name: 'Bob', age: 1 },
+      ]),
+    );
+
+    // Act
+    const fromMongoose = await User.updateOne({ role: 'member' }, { $inc: { age: 1 } });
+    const ours = valueOf(await users.updateRaw({ role: 'member' }, { $inc: { age: 1 } }));
+
+    // Assert
+    expect(fromMongoose.modifiedCount).toBe(1);
+    expect(ours.modifiedCount).toBe(2);
+  });
+
+  it('should leave out the fields that the schema lacks, as Mongoose does', async () => {
+    // Arrange
+    const { User, users, stored } = setup();
+    const extra = { legacyCode: 7 };
+
+    // Act
+    await User.create({ name: 'Alice', ...extra });
+    valueOf(await users.insert({ name: 'Bob', ...extra }));
+
+    // Assert
+    expect(await stored.countDocuments({ legacyCode: { $exists: true } })).toBe(0);
+    expect(await stored.countDocuments({})).toBe(2);
+  });
+
+  it('should filter the parents with some, where match only empties the populated field', async () => {
+    // Arrange
+    const { Post } = setup();
+    const { users, posts } = createRepositories(relations, database);
+    const alice = valueOf(await users.insert({ name: 'Alice', role: 'admin' }));
+    const bob = valueOf(await users.insert({ name: 'Bob' }));
+    valueOf(
+      await posts.insertMany([
+        { title: 'A1', authorId: alice._id },
+        { title: 'B1', authorId: bob._id },
+      ]),
+    );
+
+    // Act
+    const fromMongoose = await Post.find()
+      .sort({ title: 1 })
+      .populate({ path: 'authorId', match: { role: 'admin' } });
+    const ours = valueOf(await posts.find({ where: { author: { some: { role: 'admin' } } } }));
+
+    // Assert
+    expect(fromMongoose.map((post) => post.authorId === null)).toStrictEqual([false, true]);
+    expect(ours.map((post) => post.title)).toStrictEqual(['A1']);
+  });
+
   it('should load relations as populate does, and keep the stored id', async () => {
     // Arrange
     const { User, Post } = setup();
