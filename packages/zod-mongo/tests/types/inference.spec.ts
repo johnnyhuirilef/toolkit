@@ -159,7 +159,7 @@ describe('query types', () => {
     accept({ where: { role: 'admin', email: /@code-lovers/ }, sort: { joinedAt: -1 } });
     accept({ where: { 'joinedAt': { $gte: new Date(0) }, 'address.city': 'Santiago' } });
     accept({ where: { $or: [{ role: 'admin' }, { email: { $in: ['a', 'b'] } }] } });
-    accept({ sort: { 'address.city': 1, '_id': 1 }, options: { projection: { email: 1 } } });
+    accept({ sort: { 'address.city': 1, '_id': 1 }, options: { hint: 'email_1' } });
     expectTypeOf(accept).parameter(0).not.toBeAny();
   });
 

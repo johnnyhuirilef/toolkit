@@ -2,6 +2,8 @@ import { isEmpty, isObject, mapValues } from 'radashi';
 
 import type { CollectionDef } from './collection.js';
 import { ConfigurationError } from './errors.js';
+import type { IsUnion } from './field-changes.js';
+import type { EveryField, ExactFields, Fields as Selectable, Selected } from './fields.js';
 import { FIELD_PATH, indexFields } from './indexes.js';
 import type { ObjectIn, ValueAt } from './indexes.js';
 import type { FindQuery, KeyOf, Sort, Where } from './query.js';
@@ -139,6 +141,7 @@ type NestedQuery<
   FindQuery<Select<C[Target]>>,
   Requested extends Relation<'one'> ? 'where' : 'where' | 'sort' | 'limit' | 'skip'
 > & {
+  readonly fields?: Selectable<Select<C[Target]>>;
   readonly with?: With<C, R, Target>;
 } & (Requested extends Relation<'one', string, ById>
     ? { readonly strategy?: LoadStrategy }
@@ -170,43 +173,75 @@ type ExactQuery<
       readonly [Key in keyof Query]: Key extends keyof NestedQuery<C, R, Requested, Target>
         ? Key extends 'with'
           ? ExactWith<C, R, Target, Query[Key]>
-          : Key extends 'where'
-            ? OnlyKeys<Query[Key], Where<Select<C[Target]>>>
-            : Key extends 'sort'
-              ? OnlyKeys<Query[Key], Sort<Select<C[Target]>>>
-              : Query[Key]
+          : Key extends 'fields'
+            ? ExactFields<Select<C[Target]>, Query[Key]>
+            : Key extends 'where'
+              ? OnlyKeys<Query[Key], Where<Select<C[Target]>>>
+              : Key extends 'sort'
+                ? OnlyKeys<Query[Key], Sort<Select<C[Target]>>>
+                : Query[Key]
         : never;
     }
   : Query;
+
+type SelectsFields<Query> = Query extends object
+  ? 'fields' extends keyof Query
+    ? true
+    : Query extends { readonly with: infer Nested }
+      ? SelectsInside<Nested>
+      : false
+  : false;
+type SelectsInside<W> = W extends unknown
+  ? { [Requested in keyof W]: SelectsFields<W[Requested]> }[keyof W]
+  : never;
+
+// One of two queries would load the relation with different fields.
+type IsUndecided<Choice, Selects> = true extends Selects ? IsUnion<Choice> : false;
 
 /**
  * Rejects unknown relations, options and fields at every level. TypeScript does not report an
  * extra property of an inferred type on its own.
  */
-export type ExactWith<C extends Collections, R extends RelationMap<C>, Key extends Name<C>, W> = {
-  readonly [Requested in keyof W]: Requested extends keyof R[Key]
-    ? R[Key][Requested] extends Relation<Kind, infer Target extends Name<C>>
-      ? ExactQuery<C, R, R[Key][Requested], Target, W[Requested]>
-      : never
-    : never;
-};
+export type ExactWith<C extends Collections, R extends RelationMap<C>, Key extends Name<C>, W> =
+  true extends IsUndecided<W, SelectsInside<W>>
+    ? never
+    : {
+        readonly [Requested in keyof W]: Requested extends keyof R[Key]
+          ? R[Key][Requested] extends Relation<Kind, infer Target extends Name<C>>
+            ? true extends IsUndecided<W[Requested], SelectsFields<W[Requested]>>
+              ? never
+              : ExactQuery<C, R, R[Key][Requested], Target, W[Requested]>
+            : never
+          : never;
+      };
 
 type NestedWith<Query> = Query extends { readonly with: infer Nested } ? Nested : unknown;
+type NestedFields<Query> = Query extends { readonly fields: infer F extends object }
+  ? F
+  : EveryField;
 
-/** A stored document with the relations that `W` asked for. */
+type RelatedDocument<
+  C extends Collections,
+  R extends RelationMap<C>,
+  Key extends Name<C>,
+  Query,
+> = WithRelations<C, R, Key, NestedWith<Query>, Selected<Select<C[Key]>, NestedFields<Query>>>;
+
+/** `Stored`, the fields that were read, with the relations that `W` asked for. */
 export type WithRelations<
   C extends Collections,
   R extends RelationMap<C>,
   Key extends Name<C>,
   W,
-> = Select<C[Key]> & {
+  Stored = Select<C[Key]>,
+> = Stored & {
   readonly [Requested in keyof W & keyof R[Key]]: R[Key][Requested] extends Relation<
     infer K,
     infer Target extends Name<C>
   >
     ? K extends 'one'
-      ? WithRelations<C, R, Target, NestedWith<W[Requested]>> | null
-      : WithRelations<C, R, Target, NestedWith<W[Requested]>>[]
+      ? RelatedDocument<C, R, Target, W[Requested]> | null
+      : RelatedDocument<C, R, Target, W[Requested]>[]
     : never;
 };
 

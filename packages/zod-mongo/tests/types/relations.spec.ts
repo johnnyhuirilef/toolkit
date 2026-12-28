@@ -123,10 +123,10 @@ describe('relations — type-level assertions', () => {
     typeOnly(() => {
       const { posts } = setup();
       const options: AggregateOptions = { allowDiskUse: true };
-      void posts.find({ options: { projection: { slug: 1 } } });
+      void posts.find({ options: { showRecordId: true } });
       void posts.find({ with: { author: true }, options });
-      // @ts-expect-error an aggregation has no projection option
-      void posts.find({ with: { author: true }, options: { projection: { slug: 1 } } });
+      // @ts-expect-error an aggregation has no such option
+      void posts.find({ with: { author: true }, options: { showRecordId: true } });
     });
   });
 

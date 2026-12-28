@@ -1,6 +1,16 @@
 import type { Document, ObjectId } from 'mongodb';
 import { BSON } from 'mongodb';
-import { cluster, isArray, isDate, isNullish, isObject, isPlainObject, map, unique } from 'radashi';
+import {
+  cluster,
+  isArray,
+  isDate,
+  isNullish,
+  isObject,
+  isPlainObject,
+  map,
+  omit,
+  unique,
+} from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
 import type { LoadStrategy } from './relations.js';
@@ -16,7 +26,11 @@ export type RelationPlan = {
   readonly where: object | undefined;
   readonly stages: readonly Document[];
   readonly nested: readonly RelationPlan[];
+  readonly hidesId: boolean;
 };
+
+/** Holds, during a read, the ids that link a document to relations of the `query` strategy. */
+export const LINKS = '__links';
 
 export type Aggregate = (
   collection: string,
@@ -75,7 +89,7 @@ export const validateQueried = ({ strategy, nested }: RelationPlan): boolean =>
 const loadTarget = async (
   aggregate: Aggregate,
   parents: readonly Document[],
-  { name, from, target, where, stages, nested }: RelationPlan,
+  { name, from, target, where, stages, nested, hidesId }: RelationPlan,
 ): Promise<readonly Document[]> => {
   const ids = parents.map((parent) => valueAt(parent, from)).filter((id) => !isNullish(id));
   // One after another: a transaction does not accept parallel commands.
@@ -90,7 +104,8 @@ const loadTarget = async (
   const byId = new Map(found.map((document) => [keyOf(document['_id']), document]));
   return parents.map((parent) => {
     const match = byId.get(keyOf(valueAt(parent, from) ?? null));
-    return { ...parent, [name]: match ? copyOf(match) : null };
+    if (!match) return { ...parent, [name]: null };
+    return { ...parent, [name]: copyOf(hidesId ? omit(match, ['_id']) : match) };
   });
 };
 
@@ -114,14 +129,17 @@ const loadInside = async (
 };
 
 /** Adds the relations that have the `query` strategy, at any level. Keeps the order of `parents`. */
-export const loadQueried = (
+export const loadQueried = async (
   aggregate: Aggregate,
   parents: readonly Document[],
   plans: readonly RelationPlan[],
-): Promise<readonly Document[]> =>
-  plans
+): Promise<readonly Document[]> => {
+  const loaded = await plans
     .filter((plan) => validateQueried(plan))
     .reduce(async (previous, plan) => {
       const load = plan.strategy === 'query' ? loadTarget : loadInside;
       return load(aggregate, await previous, plan);
     }, Promise.resolve(parents));
+  const hasLinks = plans.some(({ from }) => from.startsWith(`${LINKS}.`));
+  return hasLinks ? loaded.map((document) => omit(document, [LINKS])) : loaded;
+};

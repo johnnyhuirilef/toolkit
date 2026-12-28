@@ -183,7 +183,7 @@ describe('repository integration', () => {
     expect(inserted.ok).toBe(true);
     if (!inserted.ok) return;
 
-    const result = await repo.findById(inserted.value._id, { projection: { name: 1 } });
+    const result = await repo.findById(inserted.value._id, { fields: { name: true } });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;

@@ -16,22 +16,22 @@ documents stay as they are.
 
 ## Quick reference
 
-| Driver                                        | `@code-lovers/mongo`                                        |
-| --------------------------------------------- | ----------------------------------------------------------- |
-| `db.collection<User>('users')`                | `createRepository(Users, db)`                               |
-| `findOne({ _id: id })`                        | `users.findById(id)`                                        |
-| `findOne(filter, { projection })`             | `users.findOne({ where: filter, options: { projection } })` |
-| `find(filter).sort(s).limit(n).toArray()`     | `users.find({ where: filter, sort: s, limit: n })`          |
-| `countDocuments(filter)`                      | `users.count(filter)`                                       |
-| `insertOne(data)`                             | `users.insert(data)`                                        |
-| `insertMany(list)`                            | `users.insertMany(list)`                                    |
-| `updateOne(filter, { $set: patch })`          | `users.updateOne(filter, patch)`                            |
-| `updateMany(filter, { $set: patch })`         | `users.updateMany(filter, patch)`                           |
-| `updateMany(filter, { $inc })`                | `users.updateMany(filter, { visits: increment(1) })`        |
-| `updateOne({ _id: id }, { $inc })`            | `users.updateById(id, { visits: increment(1) })`            |
-| `replaceOne(filter, data, { upsert: true })`  | `users.upsertOne(filter, data)`                             |
-| `deleteOne(filter)`                           | `users.deleteOne(filter)`                                   |
-| `createIndex({ email: 1 }, { unique: true })` | `indexes: (f) => [uniqueIndex(f.email)]`                    |
+| Driver                                         | `@code-lovers/mongo`                                       |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| `db.collection<User>('users')`                 | `createRepository(Users, db)`                              |
+| `findOne({ _id: id })`                         | `users.findById(id)`                                       |
+| `findOne(filter, { projection: { name: 1 } })` | `users.findOne({ where: filter, fields: { name: true } })` |
+| `find(filter).sort(s).limit(n).toArray()`      | `users.find({ where: filter, sort: s, limit: n })`         |
+| `countDocuments(filter)`                       | `users.count(filter)`                                      |
+| `insertOne(data)`                              | `users.insert(data)`                                       |
+| `insertMany(list)`                             | `users.insertMany(list)`                                   |
+| `updateOne(filter, { $set: patch })`           | `users.updateOne(filter, patch)`                           |
+| `updateMany(filter, { $set: patch })`          | `users.updateMany(filter, patch)`                          |
+| `updateMany(filter, { $inc })`                 | `users.updateMany(filter, { visits: increment(1) })`       |
+| `updateOne({ _id: id }, { $inc })`             | `users.updateById(id, { visits: increment(1) })`           |
+| `replaceOne(filter, data, { upsert: true })`   | `users.upsertOne(filter, data)`                            |
+| `deleteOne(filter)`                            | `users.deleteOne(filter)`                                  |
+| `createIndex({ email: 1 }, { unique: true })`  | `indexes: (f) => [uniqueIndex(f.email)]`                   |
 
 ## Migrate one collection
 

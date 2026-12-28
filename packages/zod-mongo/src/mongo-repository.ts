@@ -1,5 +1,5 @@
 import type { ClientSession, Document } from 'mongodb';
-import { isNullish, shake } from 'radashi';
+import { isNullish, omit, shake } from 'radashi';
 
 import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import type { CollectionDef, Doc } from './collection.js';
@@ -7,10 +7,12 @@ import { findOneAndModify } from './compat/driver.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
 import { toUpdate } from './field-changes.js';
+import type { Fields, Selected } from './fields.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
 import { ensurePatchOptions } from './patch-options.js';
 import { ensureFilter, ensureFindQuery, SINGLE_BATCH, toFindOptions } from './query.js';
+import type { SelectQuery } from './query.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
 import type { Result } from './result.js';
@@ -76,8 +78,11 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
   };
 
   return {
-    findById: (id, options?) =>
-      runSafe(() => coll.findOne({ _id: id }, { ...sessionOptions, ...options })),
+    findById: (id, options) =>
+      runSafe(async () => {
+        const query = { fields: options?.fields, options: omit(options ?? {}, ['fields']) };
+        return coll.findOne({ _id: id }, { ...sessionOptions, ...toFindOptions(query) });
+      }),
 
     findOne: (query, ...extraArguments: unknown[]) =>
       runSafe(async () => {
@@ -85,12 +90,15 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
         return coll.findOne(ensureFilter(where), { ...sessionOptions, ...toFindOptions(rest) });
       }),
 
-    find: (query = {}, ...extraArguments: unknown[]) =>
+    find: <const F extends Fields<TDoc>>(
+      query: SelectQuery<TDoc, F> = {},
+      ...extraArguments: unknown[]
+    ) =>
       runSafe(async () => {
         const { where, ...rest } = ensureFindQuery(query, extraArguments);
         const filter = where ? ensureFilter(where) : {};
         // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
-        const cursor = coll.find(filter, {
+        const cursor = coll.find<Selected<TDoc, F> & Document>(filter, {
           ...SINGLE_BATCH,
           ...sessionOptions,
           ...toFindOptions(rest),

@@ -1,14 +1,22 @@
-import type { AggregateOptions, ClientSession, Document, FindOptions } from 'mongodb';
-import { isObject, mapValues, omit, shake } from 'radashi';
+import type { AggregateOptions, ClientSession, Document } from 'mongodb';
+import { isEmpty, isObject, mapValues, omit, shake } from 'radashi';
 
 import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
 import { ConfigurationError, InvalidQueryError } from './errors.js';
+import { toProjection, toSelection } from './fields.js';
+import type { EveryField, Fields, Selected, Selection } from './fields.js';
 import { createRepository } from './mongo-repository.js';
-import { loadQueried, validateQueried } from './queried-relations.js';
+import { LINKS, loadQueried, validateQueried } from './queried-relations.js';
 import type { Aggregate, RelationPlan } from './queried-relations.js';
-import { ensureFilter, ensureFindQuery, SINGLE_BATCH } from './query.js';
-import type { FindQuery } from './query.js';
+import {
+  ensureFilter,
+  ensureFindQuery,
+  ensureReadOptions,
+  SINGLE_BATCH,
+  toFindOptions,
+} from './query.js';
+import type { FieldSelection, FindQuery, ReadOptions } from './query.js';
 import type { FilterPlan } from './relation-filters.js';
 import { planFilter, resolveFilter, validateRelated } from './relation-filters.js';
 import { findRelation } from './relations.js';
@@ -31,30 +39,37 @@ import type { Repository } from './repository.js';
 import type { Result } from './result.js';
 import { attempt, runSafe } from './run-safe.js';
 
-type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact> = Omit<
+type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact, F> = Omit<
   FindQuery<Select<Definition>>,
   'where' | 'options'
-> & {
-  readonly where?: Filter;
-  /** Relations to load with each document. */
-  readonly with?: W & Exact;
-  /** Any other driver option. With relations, MongoDB runs an aggregation. */
-  readonly options?: keyof W extends never ? FindOptions : AggregateOptions;
-};
+> &
+  FieldSelection<Select<Definition>, F> & {
+    readonly where?: Filter;
+    /** Relations to load with each document. */
+    readonly with?: W & Exact;
+    /** Any other driver option. With relations, MongoDB runs an aggregation. */
+    readonly options?: keyof W extends never ? ReadOptions : AggregateOptions;
+  };
 
 type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extends Name<C>> = Omit<
   Repository<C[Key]>,
   'find' | 'findOne' | 'count' | 'exists' | 'session'
 > & {
-  find<const W extends With<C, R, Key> = Record<never, never>>(
-    query?: RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>>,
-  ): Promise<Result<WithRelations<C, R, Key, W>[]>>;
-  findOne<const W extends With<C, R, Key> = Record<never, never>>(
+  find<
+    const W extends With<C, R, Key> = Record<never, never>,
+    const F extends Fields<Select<C[Key]>> = EveryField,
+  >(
+    query?: RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
+  ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>>[]>>;
+  findOne<
+    const W extends With<C, R, Key> = Record<never, never>,
+    const F extends Fields<Select<C[Key]>> = EveryField,
+  >(
     query: Omit<
-      RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>>,
+      RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
       'where' | 'limit'
     > & { readonly where: RelatedWhere<C, R, Key> },
-  ): Promise<Result<WithRelations<C, R, Key, W> | null>>;
+  ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>> | null>>;
   count(filter?: RelatedWhere<C, R, Key>): Promise<Result<number>>;
   exists(filter: RelatedWhere<C, R, Key>): Promise<Result<boolean>>;
   session(clientSession: ClientSession): BoundRepository<C, R, Key>;
@@ -76,6 +91,7 @@ export type Repositories<Definition extends AnyRelations> = {
 };
 
 type UntypedQuery = {
+  readonly fields?: unknown;
   readonly where?: object;
   readonly sort?: object;
   readonly limit?: number;
@@ -85,7 +101,7 @@ type UntypedQuery = {
   readonly options?: object;
 };
 
-const SHARED_KEYS = ['where', 'sort', 'limit', 'skip', 'with'];
+const SHARED_KEYS = ['fields', 'where', 'sort', 'limit', 'skip', 'with'];
 const NESTED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'strategy']);
 const RELATED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'options']);
 
@@ -164,7 +180,7 @@ const ensureStrategy = (
 const toLookup = (
   { from, to, kind }: Relation,
   query: UntypedQuery,
-  { name, target, where, stages }: Omit<RelationPlan, 'strategy' | 'nested'>,
+  { name, target, where, stages }: RelationPlan,
 ): Document[] => {
   const isOne = kind === 'one';
   const byIdOrder = !isOne && to === '_id' && !query.sort;
@@ -192,6 +208,29 @@ const toLookup = (
   return [lookup];
 };
 
+const toRelatedStages = (
+  relation: Relation,
+  query: UntypedQuery,
+  plan: RelationPlan,
+): readonly Document[] => {
+  if (plan.strategy === 'query') return [];
+  const lookup = toLookup(relation, query, plan);
+  return plan.hidesId ? [...lookup, { $unset: `${plan.name}._id` }] : lookup;
+};
+
+// The relations and LINKS are not fields of the document, so an inclusion has to name them too.
+const toSelectionStages = (
+  selection: Selection,
+  relations: readonly string[],
+): readonly Document[] => {
+  const projection = toProjection(selection);
+  if (!projection) return [];
+  const added = selection.includes ? [...relations, LINKS] : [];
+  return [
+    { $project: { ...projection, ...Object.fromEntries(added.map((name) => [name, true])) } },
+  ];
+};
+
 const ensureStoredOnly = (plan: FilterPlan, subject: string): void => {
   if (validateRelated(plan))
     throw new InvalidQueryError(`${subject} cannot filter by a relation with "some" or "none".`);
@@ -199,7 +238,7 @@ const ensureStoredOnly = (plan: FilterPlan, subject: string): void => {
 
 type RequestedRelations = {
   readonly plans: readonly RelationPlan[];
-  /** The $lookup stages of the relations that do not have the `query` strategy. */
+  /** Loads the relations that do not have the `query` strategy, and then drops what is not asked. */
   readonly stages: readonly Document[];
 };
 
@@ -207,7 +246,10 @@ const planRelations = (
   table: RelationTable,
   key: string,
   requested: UntypedQuery['with'] = {},
+  selection: Selection,
+  keepsId = false,
 ): RequestedRelations => {
+  const selects = toProjection(selection) !== undefined;
   const planned = Object.entries(shake(requested)).map(([name, value]) => {
     const found = findRelation(table, key, name);
     if (!found) throw new InvalidQueryError(`"${key}" has no relation "${name}".`);
@@ -218,21 +260,39 @@ const planRelations = (
       planFilter(table, relation.target, query.where ?? {}),
       `The relation "${name}"`,
     );
-    const nested = planRelations(table, relation.target, query.with);
+    const strategy = ensureStrategy(query, relation, name);
+    const nestedSelection = toSelection(query.fields);
+    // The _id puts each related document next to its parents, so only the parent can drop it.
+    const nested = planRelations(table, relation.target, query.with, nestedSelection, true);
     const plan: RelationPlan = {
       name,
-      from: relation.from,
+      from: selects && strategy === 'query' ? `${LINKS}.${name}` : relation.from,
       target: target.name,
-      strategy: ensureStrategy(query, relation, name),
+      strategy,
       where: query.where,
       stages: nested.stages,
       nested: nested.plans,
+      hidesId: nestedSelection.hidesId,
     };
-    return { plan, stages: plan.strategy === 'query' ? [] : toLookup(relation, query, plan) };
+    return { plan, relation, stages: toRelatedStages(relation, query, plan) };
   });
+  const queried = planned.filter(({ plan }) => plan.strategy === 'query');
+  const links = Object.fromEntries(
+    queried.map(({ plan, relation }) => [plan.name, `$${relation.from}`]),
+  );
+  // A selection can leave out the field that links a document to a relation loaded with a second
+  // query. Its value travels apart, under LINKS, until that query ends.
+  const hasLinks = selects && !isEmpty(links);
   return {
     plans: planned.map(({ plan }) => plan),
-    stages: planned.flatMap(({ stages }) => stages),
+    stages: [
+      ...planned.flatMap(({ stages }) => stages),
+      ...(hasLinks ? [{ $set: { [LINKS]: links } }] : []),
+      ...toSelectionStages(
+        { ...selection, hidesId: selection.hidesId && !keepsId },
+        planned.map(({ plan }) => plan.name),
+      ),
+    ],
   };
 };
 
@@ -240,12 +300,10 @@ const ensureAggregateOptions = (
   options: object = {},
   plans: readonly RelationPlan[] = [],
 ): object => {
-  if ('projection' in options)
-    throw new InvalidQueryError('"projection" cannot be combined with "with".');
   // The ids of a second query are matched to their parents here, where no collation applies.
   if ('collation' in options && plans.some((plan) => validateQueried(plan)))
     throw new InvalidQueryError('"collation" cannot be combined with the "query" strategy.');
-  return options;
+  return ensureReadOptions(options);
 };
 
 // The options of a read that also make sense for the related documents its filter asks about.
@@ -314,8 +372,9 @@ export const createRepositories = <Definition extends AnyRelations>(
         return checked.ok ? write(filter, ...rest) : checked;
       };
 
-    const readRelated = async ({ where, options, with: requested, ...rest }: UntypedQuery) => {
-      const { plans, stages } = planRelations(table, key, requested);
+    const readRelated = async (query: UntypedQuery) => {
+      const { where, options, with: requested, fields, ...rest } = query;
+      const { plans, stages } = planRelations(table, key, requested, toSelection(fields));
       const shared: AggregateOptions = {
         ...SINGLE_BATCH,
         ...shake({ session }),
@@ -338,13 +397,11 @@ export const createRepositories = <Definition extends AnyRelations>(
       const where = await resolveWhere(requested.where, requested.options);
       const query = { ...requested, ...shake({ where }) };
       if (query.with) return readRelated(query);
-      const { options, sort, skip, limit } = query;
       // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
       const cursor = collection.find(where ?? {}, {
         ...SINGLE_BATCH,
         ...shake({ session }),
-        ...options,
-        ...shake({ sort, skip, limit }),
+        ...toFindOptions(query),
       });
       return cursor.toArray();
     };

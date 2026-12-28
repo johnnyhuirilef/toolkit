@@ -11,8 +11,12 @@ export type FindOneAndResult<T> = T | { readonly value?: T | null } | null;
  * the document type is generic. Callers are checked before this point, by `Where` and by the schema.
  */
 export type CollectionLike<T> = {
-  findOne(filter: object, options?: object): Promise<T | null>;
-  find(filter: object, options?: object): { toArray(): Promise<T[]> };
+  /** `Read` differs from the stored document when the options have a projection. */
+  findOne<Read = T>(filter: object, options?: object): Promise<Read | null>;
+  find<Read extends Document = T & Document>(
+    filter: object,
+    options?: object,
+  ): { toArray(): Promise<Read[]> };
   countDocuments(filter: object, options?: object): Promise<number>;
   aggregate(pipeline: Document[], options?: object): { toArray(): Promise<Document[]> };
   insertOne(document: object, options?: object): Promise<unknown>;
