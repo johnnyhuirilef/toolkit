@@ -17,14 +17,7 @@ import {
   SINGLE_BATCH,
   toFindOptions,
 } from './query.js';
-import type {
-  FieldSelection,
-  FindQuery,
-  PageSelection,
-  ReadOptions,
-  Sort,
-  Unsorted,
-} from './query.js';
+import type { FieldSelection, FindQuery, Page, ReadOptions, Sort } from './query.js';
 import type { FilterPlan } from './relation-filters.js';
 import { planFilter, resolveFilter, validateRelated } from './relation-filters.js';
 import { findRelation } from './relations.js';
@@ -49,7 +42,7 @@ import { attempt, runSafe } from './run-safe.js';
 
 type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact, F> = Omit<
   FindQuery<Select<Definition>>,
-  'where' | 'options' | 'sort'
+  'where' | 'options'
 > &
   FieldSelection<Select<Definition>, F> & {
     readonly where?: Filter;
@@ -64,12 +57,21 @@ type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extend
   'find' | 'findOne' | 'count' | 'exists' | 'session'
 > & {
   find<
+    const S extends Sort<Select<C[Key]>>,
     const W extends With<C, R, Key> = Record<never, never>,
     const F extends Fields<Select<C[Key]>> = EveryField,
-    const S extends Sort<Select<C[Key]>> = Unsorted,
   >(
-    query?: RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F> &
-      PageSelection<Select<C[Key]>, S>,
+    query: Omit<
+      RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
+      'sort' | 'skip'
+    > &
+      Page<Select<C[Key]>, S>,
+  ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>>[]>>;
+  find<
+    const W extends With<C, R, Key> = Record<never, never>,
+    const F extends Fields<Select<C[Key]>> = EveryField,
+  >(
+    query?: RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
   ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>>[]>>;
   findOne<
     const W extends With<C, R, Key> = Record<never, never>,
@@ -78,8 +80,7 @@ type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extend
     query: Omit<
       RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
       'where' | 'limit'
-    > &
-      Pick<FindQuery<Select<C[Key]>>, 'sort'> & { readonly where: RelatedWhere<C, R, Key> },
+    > & { readonly where: RelatedWhere<C, R, Key> },
   ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>> | null>>;
   count(filter?: RelatedWhere<C, R, Key>): Promise<Result<number>>;
   exists(filter: RelatedWhere<C, R, Key>): Promise<Result<boolean>>;

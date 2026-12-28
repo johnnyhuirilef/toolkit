@@ -56,9 +56,6 @@ export type Where<T, Related = unknown> = FieldConditions<T> &
 
 export type Sort<T> = Readonly<Partial<Record<KeyOf<T> | NestedPath<T>, SortDirection>>>;
 
-/** The absence of a sort. */
-export type Unsorted = Readonly<Record<never, never>>;
-
 type RefusedProjection = { readonly projection?: never };
 
 /** The driver's options for a read. `fields` replaces `projection`, so the result has its type. */
@@ -71,16 +68,16 @@ export type FieldSelection<T, F> = {
 
 type UnknownFields<T, S> = Exclude<KeyOf<S>, KeyOf<T> | NestedPath<T>>;
 
-// `sort` is here twice. With one `S & ...`, TypeScript infers only the first member of a union, and a
-// sort chosen at run time would not compile.
-export type PageSelection<T, S> = {
-  readonly sort?: S;
+// `sort` is here twice. With one `S & ...`, TypeScript can infer only the first member of a union.
+export type Page<T, S> = {
+  readonly sort: S;
+  readonly skip?: never;
   /**
    * Starts after this document, which is usually the last one of the previous page. It needs a sort
    * that ends in `_id`. `undefined` gives the first page.
    */
-  readonly after?: After<T, S> | undefined;
-} & { readonly sort?: Readonly<Partial<Record<UnknownFields<T, S>, never>>> };
+  readonly after: After<T, S> | undefined;
+} & { readonly sort: Readonly<Partial<Record<UnknownFields<T, S>, never>>> };
 
 /** A query for whole documents. Pass `fields` to `find` itself, which infers the result from it. */
 export type FindQuery<T> = {
@@ -94,12 +91,14 @@ export type FindQuery<T> = {
 
 export type FindOneQuery<T> = Omit<FindQuery<T>, 'where' | 'limit'> & { readonly where: Where<T> };
 
-export type SelectQuery<T, F extends Fields<T> = EveryField, S extends Sort<T> = Unsorted> = Omit<
+export type SelectQuery<T, F extends Fields<T> = EveryField> = FindQuery<T> & FieldSelection<T, F>;
+/** Apart from `SelectQuery`, because it infers its sort and the other reads only check it. */
+export type PageQuery<T, F extends Fields<T>, S extends Sort<T>> = Omit<
   FindQuery<T>,
-  'sort'
+  'sort' | 'skip'
 > &
   FieldSelection<T, F> &
-  PageSelection<T, S>;
+  Page<T, S>;
 export type SelectOneQuery<T, F extends Fields<T> = EveryField> = FindOneQuery<T> &
   FieldSelection<T, F>;
 

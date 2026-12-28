@@ -8,7 +8,7 @@ import {
   defineCollection,
   defineRelations,
 } from '../../src/index.js';
-import type { DatabaseLike, FindQuery, Sort } from '../../src/index.js';
+import type { CollectionDef, DatabaseLike, FindQuery, Repository, Sort } from '../../src/index.js';
 
 const Posts = defineCollection('posts', {
   schema: z.object({
@@ -42,6 +42,17 @@ const setup = () => {
 const typeOnly = (check: (byTitle: boolean, any: Sort<Post>) => unknown) => {
   expectTypeOf(check).toBeFunction();
 };
+
+const list = <Definition extends CollectionDef>(
+  repository: Repository<Definition>,
+  query: FindQuery<Definition['$inferSelect']>,
+  sort?: Sort<Definition['$inferSelect']>,
+) => [
+  // eslint-disable-next-line unicorn/no-array-callback-reference -- a repository, not an array
+  repository.find(query),
+  repository.find({ ...query, limit: 1 }),
+  repository.find({ sort, skip: 1 }),
+];
 
 describe('after — type-level assertions', () => {
   it('should accept the last document, or the values that sort the page', () => {
@@ -113,6 +124,14 @@ describe('after — type-level assertions', () => {
       void posts.find({ sort: loose });
       void posts.find({ sort: undefined });
       void posts.find({ sort: byTitle ? { title: 1 } : undefined });
+      const record: Record<string, 1 | -1> = {};
+      void posts.find({ sort: record });
+      void related.find({ sort: record });
+      const key = byTitle ? 'title' : 'createdAt';
+      const direction = byTitle ? (1 as const) : (-1 as const);
+      void posts.find({ sort: { [key]: direction } });
+      const known = { title: 1 as const, other: 1 as const };
+      void posts.find({ sort: known });
       // @ts-expect-error one of the sorts has an unknown field
       void posts.find({ sort: byTitle ? { title: 1 } : { titel: 1 } });
       const sort = byTitle
@@ -125,6 +144,23 @@ describe('after — type-level assertions', () => {
       const needsId = byTitle ? ({ title: 1 } as const) : ({ _id: 1 } as const);
       // @ts-expect-error one of the sorts has no _id
       void posts.find({ sort: needsId, after: last });
+    });
+  });
+
+  it('should still accept the query of a generic function', () => {
+    expectTypeOf(list).toBeFunction();
+  });
+
+  it('should reject a page when the sort can be missing', () => {
+    typeOnly((byId: boolean) => {
+      const { posts } = setup();
+      const _id = new ObjectId();
+      // @ts-expect-error the sort can be undefined
+      void posts.find({ sort: byId ? { _id: 1 } : undefined, after: { _id } });
+      // @ts-expect-error the sort can be missing
+      void posts.find({ ...(byId ? { sort: { _id: 1 } } : {}), after: { _id } });
+      // @ts-expect-error after and skip together
+      void posts.find({ sort: { _id: 1 }, after: { _id }, skip: 1 });
     });
   });
 

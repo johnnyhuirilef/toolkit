@@ -11,7 +11,7 @@ import type {
   SelectOneQuery,
   SelectQuery,
   Sort,
-  Unsorted,
+  PageQuery,
   Where,
 } from './query.js';
 import type { Result } from './result.js';
@@ -27,10 +27,13 @@ export type Repository<Definition extends CollectionDef> = {
     query: SelectOneQuery<Select<Definition>, F>,
   ): Promise<Result<Selected<Select<Definition>, F> | null>>;
   find<
+    const S extends Sort<Select<Definition>>,
     const F extends Fields<Select<Definition>> = EveryField,
-    const S extends Sort<Select<Definition>> = Unsorted,
   >(
-    query?: SelectQuery<Select<Definition>, F, S>,
+    query: PageQuery<Select<Definition>, F, S>,
+  ): Promise<Result<Selected<Select<Definition>, F>[]>>;
+  find<const F extends Fields<Select<Definition>> = EveryField>(
+    query?: SelectQuery<Select<Definition>, F>,
   ): Promise<Result<Selected<Select<Definition>, F>[]>>;
   count(filter?: Where<Select<Definition>>): Promise<Result<number>>;
   exists(filter: Where<Select<Definition>>): Promise<Result<boolean>>;

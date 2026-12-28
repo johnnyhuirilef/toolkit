@@ -13,7 +13,7 @@ import type { IdStrategy, InferIdType } from './id.js';
 import { toPage } from './page-after.js';
 import { ensurePatchOptions } from './patch-options.js';
 import { ensureFilter, ensureFindQuery, PAGE_KEYS, SINGLE_BATCH, toFindOptions } from './query.js';
-import type { SelectQuery, Sort } from './query.js';
+import type { SelectQuery } from './query.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
 import type { Result } from './result.js';
@@ -91,8 +91,8 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
         return coll.findOne(ensureFilter(where), { ...sessionOptions, ...toFindOptions(rest) });
       }),
 
-    find: <const F extends Fields<TDoc>, const S extends Sort<TDoc>>(
-      query: SelectQuery<TDoc, F, S> = {},
+    find: <const F extends Fields<TDoc>>(
+      query: SelectQuery<TDoc, F> & { readonly after?: unknown } = {},
       ...extraArguments: unknown[]
     ) =>
       runSafe(async () => {

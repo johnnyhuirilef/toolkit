@@ -255,7 +255,8 @@ when someone writes in between. `after` starts at the right place.
 - `after` takes a document, or only the values of the sort: `{ createdAt, _id }`. `undefined` gives
   the first page.
 - Each field of the sort must always have one value, of one type. A field that can be missing,
-  `null` or a list does not compile, because MongoDB would leave documents out.
+  `null` or a list does not compile, because MongoDB would leave documents out. Check the documents
+  you stored before that field was required: the types cannot see them.
 - It does not work with `skip`, in `findOne`, or inside `with`.
 
 ## Writing
