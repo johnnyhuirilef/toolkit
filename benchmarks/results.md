@@ -1,6 +1,6 @@
 # Results
 
-Written by `pnpm nx bench benchmarks` on 2026-12-27. Read [how to interpret them](README.md) first.
+Written by `pnpm nx bench benchmarks` on 2026-12-28. Read [how to interpret them](README.md) first.
 
 - Apple M5, Node.js v26.15.1, mongo:7 in Docker on the same machine
 - mongodb 7.9.1, mongoose 9.13.6, papr 17.1.1, zod 4.6.7, @code-lovers/mongo 0.6.0
@@ -12,30 +12,30 @@ Written by `pnpm nx bench benchmarks` on 2026-12-27. Read [how to interpret them
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
 | driver             |        0.15 |     0.14 to 0.17 |    1.00x |
-| @code-lovers/mongo |        0.15 |     0.14 to 0.17 |    1.00x |
-| mongoose           |        0.17 |     0.15 to 0.19 |    1.08x |
-| mongoose `lean()`  |        0.16 |     0.15 to 0.17 |    1.02x |
-| papr               |        0.15 |     0.14 to 0.17 |    1.00x |
+| @code-lovers/mongo |        0.15 |     0.14 to 0.17 |    1.01x |
+| mongoose           |        0.16 |     0.15 to 0.18 |    1.09x |
+| mongoose `lean()`  |        0.16 |     0.15 to 0.17 |    1.03x |
+| papr               |        0.15 |     0.14 to 0.16 |    1.00x |
 
 ### Find a sorted page of 20 documents
 
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
 | driver             |        0.18 |     0.17 to 0.19 |    1.00x |
-| @code-lovers/mongo |        0.18 |     0.17 to 0.19 |    1.00x |
-| mongoose           |        0.23 |     0.22 to 0.24 |    1.25x |
-| mongoose `lean()`  |        0.18 |     0.17 to 0.19 |    1.01x |
-| papr               |        0.18 |     0.17 to 0.19 |    1.00x |
+| @code-lovers/mongo |        0.18 |     0.18 to 0.20 |    1.00x |
+| mongoose           |        0.24 |     0.23 to 0.26 |    1.31x |
+| mongoose `lean()`  |        0.19 |     0.18 to 0.20 |    1.03x |
+| papr               |        0.19 |     0.18 to 0.20 |    1.01x |
 
 ### Find 1,000 documents
 
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
-| driver             |        1.54 |     1.46 to 1.91 |    1.00x |
-| @code-lovers/mongo |        1.50 |     1.45 to 1.99 |    0.97x |
-| mongoose           |        4.03 |     3.71 to 5.04 |    2.62x |
-| mongoose `lean()`  |        1.55 |     1.46 to 2.02 |    1.01x |
-| papr               |        1.53 |     1.45 to 1.89 |    1.00x |
+| driver             |        1.66 |     1.61 to 1.86 |    1.00x |
+| @code-lovers/mongo |        1.48 |     1.44 to 1.53 |    0.89x |
+| mongoose           |        3.92 |     3.80 to 4.35 |    2.36x |
+| mongoose `lean()`  |        1.69 |     1.64 to 1.90 |    1.01x |
+| papr               |        1.67 |     1.62 to 1.91 |    1.00x |
 
 ## Writes
 
@@ -43,97 +43,103 @@ Written by `pnpm nx bench benchmarks` on 2026-12-27. Read [how to interpret them
 
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
-| driver             |        2.14 |     1.83 to 3.12 |    1.00x |
-| @code-lovers/mongo |        2.02 |     1.77 to 2.71 |    0.95x |
-| mongoose           |        2.45 |     2.02 to 3.35 |    1.15x |
-| papr               |        1.96 |     1.60 to 2.63 |    0.92x |
+| driver             |        2.17 |     1.86 to 3.32 |    1.00x |
+| @code-lovers/mongo |        2.12 |     1.87 to 3.25 |    0.98x |
+| mongoose           |        2.57 |     2.22 to 3.93 |    1.19x |
+| papr               |        2.14 |     1.91 to 3.21 |    0.99x |
 
 ### Insert 100 documents
 
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
-| driver             |        5.37 |     3.51 to 6.37 |    1.00x |
-| @code-lovers/mongo |        5.35 |     3.28 to 6.07 |    1.00x |
-| mongoose           |        8.82 |     6.05 to 10.8 |    1.64x |
-| papr               |        5.30 |     3.24 to 6.18 |    0.99x |
+| driver             |        5.22 |     4.05 to 6.45 |    1.00x |
+| @code-lovers/mongo |        5.27 |     3.83 to 6.57 |    1.01x |
+| mongoose           |        11.7 |     9.40 to 14.2 |    2.25x |
+| papr               |        4.22 |     3.11 to 6.00 |    0.81x |
 
 ### Update 1 document by id and return it
 
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
-| driver             |        1.82 |     1.51 to 2.28 |    1.00x |
-| @code-lovers/mongo |        2.14 |     1.58 to 2.57 |    1.17x |
-| mongoose           |        2.21 |     1.78 to 2.89 |    1.21x |
-| papr               |        1.85 |     1.40 to 2.23 |    1.01x |
+| driver             |        2.08 |     1.64 to 3.26 |    1.00x |
+| @code-lovers/mongo |        2.41 |     1.91 to 3.15 |    1.16x |
+| mongoose           |        2.14 |     1.62 to 2.55 |    1.03x |
+| papr               |        2.12 |     1.54 to 3.28 |    1.02x |
 
 ## Relations, database on the same machine
 
 ### 20 posts with their author
 
-| Library                   | Median (ms) | Middle half (ms) | Compared |
-| ------------------------- | ----------: | ---------------: | -------: |
-| @code-lovers/mongo        |        0.42 |     0.41 to 0.45 |    1.00x |
-| mongoose                  |        0.51 |     0.49 to 0.53 |    1.19x |
-| mongoose `lean()`         |        0.41 |     0.39 to 0.42 |    0.96x |
-| driver, 2 queries by hand |        0.36 |     0.35 to 0.38 |    0.85x |
+| Library                              | Median (ms) | Middle half (ms) | Compared |
+| ------------------------------------ | ----------: | ---------------: | -------: |
+| @code-lovers/mongo                   |        0.43 |     0.41 to 0.46 |    1.00x |
+| @code-lovers/mongo, `query` strategy |        0.40 |     0.38 to 0.42 |    0.93x |
+| mongoose                             |        0.53 |     0.51 to 0.58 |    1.25x |
+| mongoose `lean()`                    |        0.43 |     0.41 to 0.46 |    1.01x |
+| driver, 2 queries by hand            |        0.37 |     0.36 to 0.39 |    0.87x |
 
 ### 1,000 posts with their author
 
-| Library                   | Median (ms) | Middle half (ms) | Compared |
-| ------------------------- | ----------: | ---------------: | -------: |
-| @code-lovers/mongo        |        14.6 |     13.5 to 15.2 |    1.00x |
-| mongoose                  |        6.19 |     5.38 to 8.07 |    0.43x |
-| mongoose `lean()`         |        3.58 |     3.32 to 4.03 |    0.25x |
-| driver, 2 queries by hand |        2.33 |     2.07 to 2.69 |    0.16x |
+| Library                              | Median (ms) | Middle half (ms) | Compared |
+| ------------------------------------ | ----------: | ---------------: | -------: |
+| @code-lovers/mongo                   |        13.4 |     12.3 to 14.5 |    1.00x |
+| @code-lovers/mongo, `query` strategy |        2.58 |     2.45 to 2.90 |    0.19x |
+| mongoose                             |        5.42 |     5.21 to 5.88 |    0.41x |
+| mongoose `lean()`                    |        3.41 |     3.23 to 3.80 |    0.25x |
+| driver, 2 queries by hand            |        2.26 |     2.19 to 2.41 |    0.17x |
 
 ### 100 posts with their 3 newest comments
 
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
-| @code-lovers/mongo |        2.61 |     2.31 to 3.32 |    1.00x |
-| mongoose           |        8.99 |     7.34 to 20.1 |    3.44x |
-| mongoose `lean()`  |        9.74 |     7.15 to 18.6 |    3.73x |
+| @code-lovers/mongo |        2.52 |     2.21 to 3.10 |    1.00x |
+| mongoose           |        9.32 |     7.35 to 17.1 |    3.69x |
+| mongoose `lean()`  |        7.07 |     6.05 to 9.30 |    2.81x |
 
 ### 20 posts with their author and 3 newest comments, each with its author
 
-| Library            | Median (ms) | Middle half (ms) | Compared |
-| ------------------ | ----------: | ---------------: | -------: |
-| @code-lovers/mongo |        1.69 |     1.65 to 1.76 |    1.00x |
-| mongoose           |        3.11 |     2.96 to 3.47 |    1.83x |
-| mongoose `lean()`  |        2.60 |     2.47 to 2.82 |    1.53x |
+| Library                              | Median (ms) | Middle half (ms) | Compared |
+| ------------------------------------ | ----------: | ---------------: | -------: |
+| @code-lovers/mongo                   |        1.69 |     1.64 to 1.79 |    1.00x |
+| @code-lovers/mongo, `query` strategy |        1.25 |     1.20 to 1.30 |    0.74x |
+| mongoose                             |        3.32 |     3.11 to 3.73 |    1.96x |
+| mongoose `lean()`                    |        2.69 |     2.52 to 3.08 |    1.59x |
 
-## Relations, database at 5.5 ms
+## Relations, database at 6.0 ms
 
 ### 20 posts with their author
 
-| Library                   | Median (ms) | Middle half (ms) | Compared |
-| ------------------------- | ----------: | ---------------: | -------: |
-| @code-lovers/mongo        |        6.00 |     5.85 to 6.46 |    1.00x |
-| mongoose                  |        12.8 |     12.1 to 13.6 |    2.13x |
-| mongoose `lean()`         |        11.8 |     11.5 to 12.2 |    1.96x |
-| driver, 2 queries by hand |        11.2 |     11.0 to 11.9 |    1.87x |
+| Library                              | Median (ms) | Middle half (ms) | Compared |
+| ------------------------------------ | ----------: | ---------------: | -------: |
+| @code-lovers/mongo                   |        6.60 |     6.40 to 7.41 |    1.00x |
+| @code-lovers/mongo, `query` strategy |        12.4 |     12.1 to 13.3 |    1.89x |
+| mongoose                             |        13.9 |     13.5 to 14.4 |    2.11x |
+| mongoose `lean()`                    |        12.8 |     12.4 to 13.2 |    1.94x |
+| driver, 2 queries by hand            |        12.4 |     12.0 to 13.0 |    1.88x |
 
 ### 1,000 posts with their author
 
-| Library                   | Median (ms) | Middle half (ms) | Compared |
-| ------------------------- | ----------: | ---------------: | -------: |
-| @code-lovers/mongo        |        28.8 |     27.6 to 35.9 |    1.00x |
-| mongoose                  |        37.9 |     32.7 to 41.2 |    1.32x |
-| mongoose `lean()`         |        30.4 |     28.1 to 33.4 |    1.06x |
-| driver, 2 queries by hand |        25.5 |     24.0 to 27.4 |    0.89x |
+| Library                              | Median (ms) | Middle half (ms) | Compared |
+| ------------------------------------ | ----------: | ---------------: | -------: |
+| @code-lovers/mongo                   |        24.4 |     22.8 to 25.6 |    1.00x |
+| @code-lovers/mongo, `query` strategy |        22.0 |     20.4 to 23.5 |    0.90x |
+| mongoose                             |        40.3 |     37.8 to 46.0 |    1.65x |
+| mongoose `lean()`                    |        32.8 |     30.5 to 34.0 |    1.34x |
+| driver, 2 queries by hand            |        28.9 |     27.3 to 31.0 |    1.19x |
 
 ### 100 posts with their 3 newest comments
 
 | Library            | Median (ms) | Middle half (ms) | Compared |
 | ------------------ | ----------: | ---------------: | -------: |
-| @code-lovers/mongo |        8.00 |     7.60 to 8.99 |    1.00x |
-| mongoose           |        25.7 |     22.1 to 30.1 |    3.22x |
-| mongoose `lean()`  |        23.5 |     19.9 to 28.7 |    2.94x |
+| @code-lovers/mongo |        8.41 |     8.18 to 9.06 |    1.00x |
+| mongoose           |        28.6 |     22.9 to 32.8 |    3.40x |
+| mongoose `lean()`  |        25.5 |     22.1 to 30.8 |    3.04x |
 
 ### 20 posts with their author and 3 newest comments, each with its author
 
-| Library            | Median (ms) | Middle half (ms) | Compared |
-| ------------------ | ----------: | ---------------: | -------: |
-| @code-lovers/mongo |        7.73 |     7.47 to 10.7 |    1.00x |
-| mongoose           |        29.5 |     26.3 to 32.0 |    3.82x |
-| mongoose `lean()`  |        26.5 |     24.7 to 29.6 |    3.43x |
+| Library                              | Median (ms) | Middle half (ms) | Compared |
+| ------------------------------------ | ----------: | ---------------: | -------: |
+| @code-lovers/mongo                   |        8.16 |     7.74 to 9.06 |    1.00x |
+| @code-lovers/mongo, `query` strategy |        19.9 |     19.1 to 20.4 |    2.43x |
+| mongoose                             |        29.6 |     28.0 to 33.0 |    3.63x |
+| mongoose `lean()`                    |        27.6 |     24.7 to 29.4 |    3.38x |

@@ -15,6 +15,7 @@ export type Libraries = {
 
 const DRIVER = 'driver';
 const OURS = '@code-lovers/mongo';
+const OURS_QUERY = '@code-lovers/mongo, `query` strategy';
 const MONGOOSE = 'mongoose';
 const LEAN = 'mongoose `lean()`';
 const PAPR = 'papr';
@@ -222,6 +223,12 @@ const createAuthorBenchmark = (
       run: async () => valueOf(await ours.posts.find({ limit, with: { author: true } })),
     },
     {
+      library: OURS_QUERY,
+      comparable: loadedAuthors,
+      run: async () =>
+        valueOf(await ours.posts.find({ limit, with: { author: { strategy: 'query' } } })),
+    },
+    {
       library: MONGOOSE,
       comparable: populatedAuthors,
       run: () => mongoose.Post.find().limit(limit).populate('authorId'),
@@ -254,6 +261,7 @@ const createAuthorBenchmark = (
 export const createRelations = (libraries: Libraries): Benchmark[] => {
   const { ours, mongoose } = libraries;
   const newest = { sort: { createdAt: -1 }, limit: 3 } as const;
+  const queried = { strategy: 'query' } as const;
   const populateNewest = {
     path: 'comments',
     perDocumentLimit: 3,
@@ -305,6 +313,17 @@ export const createRelations = (libraries: Libraries): Benchmark[] => {
               await ours.posts.find({
                 limit: 20,
                 with: { author: true, comments: { ...newest, with: { author: true } } },
+              }),
+            ),
+        },
+        {
+          library: OURS_QUERY,
+          comparable: loadedNested,
+          run: async () =>
+            valueOf(
+              await ours.posts.find({
+                limit: 20,
+                with: { author: queried, comments: { ...newest, with: { author: queried } } },
               }),
             ),
         },
