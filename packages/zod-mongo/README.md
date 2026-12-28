@@ -33,6 +33,8 @@ Coming from `@wenu/mongo`? Read the
 [migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md).
 Coming from Mongoose? Read
 [Migrating from Mongoose](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/docs/from-mongoose.md).
+Still choosing? See the
+[comparison with other libraries](https://github.com/johnnyhuirilef/toolkit/blob/main/docs/alternatives.md).
 
 ## Contents
 

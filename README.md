@@ -32,6 +32,8 @@ npm install @code-lovers/mongo mongodb zod
 npm install @code-lovers/nest-mongo @code-lovers/mongo mongodb zod
 ```
 
+Not sure yet? See how it [compares with Mongoose, Papr, Prisma and others](docs/alternatives.md).
+
 Already using `@ioni/nest-ts-valid-mongodb`? It continues as
 [`@code-lovers/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb), with injected models instead
 of repositories. For a new project, prefer `@code-lovers/nest-mongo`.
