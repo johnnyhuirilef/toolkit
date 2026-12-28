@@ -90,7 +90,7 @@ export const syncIndexes = async (
 };
 
 // ponytail: a Map key serializes to `{}` in JSON and has no own keys — flatten it first.
-const toPlainKey = (key: IndexDescription['key']): Record<string, unknown> =>
+export const toPlainKey = (key: IndexDescription['key']): Record<string, unknown> =>
   key instanceof Map ? Object.fromEntries(key) : { ...key };
 
 const emptyMigration = () => dedent`

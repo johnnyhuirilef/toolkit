@@ -263,7 +263,7 @@ const ensureCollections = <C extends Collections>(collections: C): C => {
   return collections;
 };
 
-const validateRelation = (value: unknown): value is Relation =>
+export const validateRelation = (value: unknown): value is Relation =>
   isObject(value) && 'kind' in value && 'target' in value && 'from' in value && 'to' in value;
 
 const ensureNamedRelations = (key: string, named: unknown): void => {

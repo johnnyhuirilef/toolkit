@@ -13,6 +13,8 @@ export type { Repository } from './repository.js';
 export { createRepository } from './mongo-repository.js';
 export { defineRelations } from './relations.js';
 export type { AnyRelations, Relations, With } from './relations.js';
+export { missingIndexes } from './missing-indexes.js';
+export type { MissingIndex } from './missing-indexes.js';
 export { createRepositories } from './related-repository.js';
 export type { RelatedRepository, Repositories } from './related-repository.js';
 export type { FindOneQuery, FindQuery, Sort, Where } from './query.js';

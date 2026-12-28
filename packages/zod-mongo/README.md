@@ -354,6 +354,7 @@ By default everything loads in a single `$lookup` aggregation, which needs Mongo
 Keep in mind:
 
 - **Index the field in `to`.** Without an index, MongoDB scans that collection for each parent.
+  [`missingIndexes`](#find-the-indexes-that-are-missing) lists the ones you forgot.
 - MongoDB looks for the related document of every parent, even if it is the same one. For a thousand
   posts with few authors, [another strategy](#load-a-relation-with-a-second-query) is faster.
 - With `with`, `options` are those of an aggregation. `projection`, `$where` and `$near` are not
@@ -563,6 +564,23 @@ writeFileSync('migrations/20260101-users-indexes.js', generateIndexMigration(Use
 
 `syncIndexes` only adds indexes. It does not drop the ones you remove from the definition.
 
+### Find the indexes that are missing
+
+`missingIndexes` compares your [relations](#relations) with the indexes you declare. Use it in a
+test, so a new relation cannot reach production without its index:
+
+```typescript
+import { missingIndexes } from '@code-lovers/mongo';
+
+it('declares an index for every relation', () => {
+  expect(missingIndexes(relations)).toEqual([]);
+  // For example: [{ relation: 'posts.comments', collection: 'comments', field: 'postId' }]
+});
+```
+
+It reads the definitions, not the database. An index counts if `to` is its first field. Partial,
+text, geospatial and wildcard indexes do not count, because they do not help every query.
+
 ## Aggregation
 
 `aggregate` takes a pipeline and a schema for its output. Unlike the other reads, every result is
@@ -618,6 +636,7 @@ To report a vulnerability, follow the
 | `createRepository(collection, db)`       | `Repository<typeof Collection>` | Bind a collection to a database          |
 | `defineRelations(collections, callback)` | `Relations`                     | Declare how collections are connected    |
 | `createRepositories(relations, db)`      | An object of repositories       | Repositories whose reads accept `with`   |
+| `missingIndexes(relations)`              | `readonly MissingIndex[]`       | Relations without a declared index       |
 | `index(fields, options?)`                | `IndexDescription`              | Declare an index on one field or several |
 | `uniqueIndex(fields, options?)`          | `IndexDescription`              | The same, with `unique: true`            |
 | `desc(field)`                            | `DirectedIndexField`            | Descending order inside an index         |
