@@ -1,14 +1,8 @@
-import type {
-  ClientSession,
-  Document,
-  FindOneAndUpdateOptions,
-  FindOptions,
-  UpdateFilter,
-  UpdateOptions,
-} from 'mongodb';
+import type { ClientSession, Document, FindOptions, UpdateFilter, UpdateOptions } from 'mongodb';
 
 import type { CollectionDef } from './collection.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
+import type { PatchManyOptions, PatchOneOptions } from './patch-options.js';
 import type { FindOneQuery, FindQuery, Where } from './query.js';
 import type { Result } from './result.js';
 
@@ -36,17 +30,17 @@ export type Repository<Definition extends CollectionDef> = {
   updateById(
     id: Select<Definition>['_id'],
     patch: Partial<Definition['$inferInsert']>,
-    options?: FindOneAndUpdateOptions,
+    options?: PatchOneOptions,
   ): Promise<Result<Select<Definition> | null>>;
   updateOne(
     filter: Where<Select<Definition>>,
     patch: Partial<Definition['$inferInsert']>,
-    options?: FindOneAndUpdateOptions,
+    options?: PatchOneOptions,
   ): Promise<Result<Select<Definition> | null>>;
   updateMany(
     filter: Where<Select<Definition>>,
     patch: Partial<Definition['$inferInsert']>,
-    options?: UpdateOptions,
+    options?: PatchManyOptions,
   ): Promise<Result<{ modifiedCount: number }>>;
   updateRaw(
     filter: Where<Select<Definition>>,

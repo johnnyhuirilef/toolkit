@@ -17,4 +17,5 @@ export { missingIndexes } from './missing-indexes.js';
 export type { MissingIndex } from './missing-indexes.js';
 export { createRepositories } from './related-repository.js';
 export type { RelatedRepository, Repositories } from './related-repository.js';
+export type { PatchManyOptions, PatchOneOptions } from './patch-options.js';
 export type { FindOneQuery, FindQuery, Sort, Where } from './query.js';

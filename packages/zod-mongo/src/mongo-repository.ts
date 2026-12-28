@@ -8,6 +8,7 @@ import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
+import { ensurePatchOptions } from './patch-options.js';
 import { ensureFilter, ensureFindQuery, SINGLE_BATCH, toFindOptions } from './query.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
@@ -191,7 +192,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
           {
             kind: 'update',
             update: { $set: parsed.value },
-            options: { ...sessionOptions, ...options },
+            options: { ...sessionOptions, ...ensurePatchOptions(options) },
           },
         ),
       );
@@ -204,7 +205,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
         findOneAndModify(coll, ensureFilter(filter), {
           kind: 'update',
           update: { $set: parsed.value },
-          options: { ...sessionOptions, ...options },
+          options: { ...sessionOptions, ...ensurePatchOptions(options) },
         }),
       );
     },
@@ -219,7 +220,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
             { $set: parsed.value },
             {
               ...sessionOptions,
-              ...options,
+              ...ensurePatchOptions(options),
             },
           )
           .then((result) => ({ modifiedCount: result.modifiedCount })),
