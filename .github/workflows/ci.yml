@@ -175,6 +175,10 @@ jobs:
       - name: Check workspace peer-dependency ranges
         run: node scripts/check-peer-ranges.mjs
 
+      # --- WHAT THE PUBLISHED TYPES COST AN EDITOR ---
+      - name: Check the cost of the types
+        run: node scripts/check-type-cost.mjs
+
       # --- MIGRATION RULES SHIPPED TO CONSUMERS ---
       - name: Check the migration rules against their fixtures
         run: pnpm exec node scripts/check-migration-rules.mjs

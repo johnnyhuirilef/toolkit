@@ -17,22 +17,23 @@ database during the change, and stored documents stay as they are.
 
 ## Quick reference
 
-| Mongoose                                  | `@code-lovers/mongo`                                 |
-| ----------------------------------------- | ---------------------------------------------------- |
-| `new Schema({ ... })` and `model('User')` | `defineCollection('users', { schema })`              |
-| `InferSchemaType<typeof schema>`          | `typeof Users.$inferSelect`                          |
-| `User.create(data)`                       | `users.insert(data)`                                 |
-| `User.insertMany(list)`                   | `users.insertMany(list)`                             |
-| `User.findById(id)`                       | `users.findById(new ObjectId(id))`                   |
-| `User.findOne(filter)`                    | `users.findOne({ where: filter })`                   |
-| `User.find(filter).sort(s).limit(n)`      | `users.find({ where: filter, sort: s, limit: n })`   |
-| `User.countDocuments(filter)`             | `users.count(filter)`                                |
-| `User.exists(filter)`                     | `users.exists(filter)`, which returns a boolean      |
-| `User.findByIdAndUpdate(id, patch)`       | `users.updateById(id, patch)`                        |
-| `User.updateMany(filter, { $inc })`       | `users.updateMany(filter, { visits: increment(1) })` |
-| `User.updateOne({ _id }, { $inc })`       | `users.updateById(id, { visits: increment(1) })`     |
-| `User.findByIdAndDelete(id)`              | `users.deleteById(id)`                               |
-| `User.syncIndexes()`                      | `syncIndexes(Users, db)`, which never drops indexes  |
+| Mongoose                                  | `@code-lovers/mongo`                                    |
+| ----------------------------------------- | ------------------------------------------------------- |
+| `new Schema({ ... })` and `model('User')` | `defineCollection('users', { schema })`                 |
+| `InferSchemaType<typeof schema>`          | `typeof Users.$inferSelect`                             |
+| `User.create(data)`                       | `users.insert(data)`                                    |
+| `User.insertMany(list)`                   | `users.insertMany(list)`                                |
+| `User.findById(id)`                       | `users.findById(new ObjectId(id))`                      |
+| `User.findOne(filter)`                    | `users.findOne({ where: filter })`                      |
+| `User.find(filter).sort(s).limit(n)`      | `users.find({ where: filter, sort: s, limit: n })`      |
+| `User.countDocuments(filter)`             | `users.count(filter)`                                   |
+| `User.find(filter).select('name')`        | `users.find({ where: filter, fields: { name: true } })` |
+| `User.exists(filter)`                     | `users.exists(filter)`, which returns a boolean         |
+| `User.findByIdAndUpdate(id, patch)`       | `users.updateById(id, patch)`                           |
+| `User.updateMany(filter, { $inc })`       | `users.updateMany(filter, { visits: increment(1) })`    |
+| `User.updateOne({ _id }, { $inc })`       | `users.updateById(id, { visits: increment(1) })`        |
+| `User.findByIdAndDelete(id)`              | `users.deleteById(id)`                                  |
+| `User.syncIndexes()`                      | `syncIndexes(Users, db)`, which never drops indexes     |
 
 ## Migrate one collection
 

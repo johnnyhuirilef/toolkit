@@ -1,4 +1,4 @@
-import type { ClientSession, Document, FindOptions, UpdateFilter, UpdateOptions } from 'mongodb';
+import type { ClientSession, Document, UpdateFilter, UpdateOptions } from 'mongodb';
 import { ObjectId } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
@@ -11,6 +11,7 @@ import type { ZodCompat } from '../../src/compat/zod.js';
 import { ConfigurationError } from '../../src/errors.js';
 import { createRepository } from '../../src/mongo-repository.js';
 import type { PatchManyOptions, PatchOneOptions } from '../../src/patch-options.js';
+import type { ReadOptions } from '../../src/query.js';
 
 const schema = z.object({ name: z.string() });
 
@@ -170,7 +171,7 @@ describe('findById', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
     const { coll, repo } = setup({ findOne: vi.fn().mockResolvedValue(document_) });
-    const options: FindOptions = { projection: { name: 1 } };
+    const options: ReadOptions = { hint: 'name_1' };
 
     // Act
     const result = await repo.findById('uuid-1', options);
@@ -197,7 +198,7 @@ describe('findOne', () => {
     // Arrange
     const document_: TestDoc = { _id: 'uuid-2', name: 'Bob' };
     const { coll, repo } = setup({ findOne: vi.fn().mockResolvedValue(document_) });
-    const options: FindOptions = { sort: { name: 1 } };
+    const options: ReadOptions = { sort: { name: 1 } };
 
     // Act
     const result = await repo.findOne({ where: { name: 'Bob' }, options });
@@ -225,7 +226,7 @@ describe('find', () => {
     const toArray = vi.fn().mockResolvedValue([]);
     const cursor = { toArray };
     const { coll, repo } = setup({ find: vi.fn().mockReturnValue(cursor) });
-    const options: FindOptions = { limit: 10, skip: 0, sort: { name: -1 } };
+    const options: ReadOptions = { limit: 10, skip: 0, sort: { name: -1 } };
 
     // Act
     await repo.find({ where: { name: 'Carol' }, options });
@@ -1075,7 +1076,7 @@ describe('session()', () => {
   it('repo.session(s).findById merges session with caller options (defensive merge)', async () => {
     // Arrange
     const { coll, repo } = setup();
-    const options: FindOptions = { projection: { name: 1 } };
+    const options: ReadOptions = { hint: 'name_1' };
 
     // Act
     await repo.session(session).findById('uuid-1', options);
@@ -1083,7 +1084,7 @@ describe('session()', () => {
     // Assert
     expect(coll.findOne).toHaveBeenCalledWith(
       { _id: 'uuid-1' },
-      expect.objectContaining({ session, projection: { name: 1 } }),
+      expect.objectContaining({ session, hint: 'name_1' }),
     );
   });
 

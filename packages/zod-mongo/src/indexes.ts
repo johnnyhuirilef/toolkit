@@ -19,7 +19,19 @@ export type DirectedIndexField = {
 };
 type IndexKey = IndexField | DirectedIndexField;
 
-type Leaf = string | number | bigint | boolean | null | undefined | Date | ObjectId | Binary;
+/** A value without fields of its own. Every BSON class carries `_bsontype`. */
+export type Leaf =
+  | string
+  | number
+  | bigint
+  | boolean
+  | null
+  | undefined
+  | Date
+  | RegExp
+  | ObjectId
+  | Binary
+  | { readonly _bsontype: unknown };
 
 // The indexable objects inside T: skips leaves, looks through arrays, keeps every union member.
 export type ObjectIn<T> = T extends Leaf

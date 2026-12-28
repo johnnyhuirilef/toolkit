@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs"]
+      "entry": ["scripts/*.mjs", "scripts/type-cost/project.ts"]
     },
     "packages/zod-mongo": {
       "project": ["src/**/*.ts", "tests/**/*.ts"]

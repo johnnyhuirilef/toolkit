@@ -1,21 +1,26 @@
-import type { ClientSession, Document, FindOptions, UpdateFilter, UpdateOptions } from 'mongodb';
+import type { ClientSession, Document, UpdateFilter, UpdateOptions } from 'mongodb';
 
 import type { CollectionDef } from './collection.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
 import type { Patch } from './field-changes.js';
+import type { EveryField, Fields, Selected } from './fields.js';
 import type { PatchManyOptions, PatchOneOptions } from './patch-options.js';
-import type { FindOneQuery, FindQuery, Where } from './query.js';
+import type { FieldSelection, ReadOptions, SelectOneQuery, SelectQuery, Where } from './query.js';
 import type { Result } from './result.js';
 
 type Select<Definition extends CollectionDef> = Definition['$inferSelect'];
 
 export type Repository<Definition extends CollectionDef> = {
-  findById(
+  findById<const F extends Fields<Select<Definition>> = EveryField>(
     id: Select<Definition>['_id'],
-    options?: FindOptions,
-  ): Promise<Result<Select<Definition> | null>>;
-  findOne(query: FindOneQuery<Select<Definition>>): Promise<Result<Select<Definition> | null>>;
-  find(query?: FindQuery<Select<Definition>>): Promise<Result<Select<Definition>[]>>;
+    options?: ReadOptions & FieldSelection<Select<Definition>, F>,
+  ): Promise<Result<Selected<Select<Definition>, F> | null>>;
+  findOne<const F extends Fields<Select<Definition>> = EveryField>(
+    query: SelectOneQuery<Select<Definition>, F>,
+  ): Promise<Result<Selected<Select<Definition>, F> | null>>;
+  find<const F extends Fields<Select<Definition>> = EveryField>(
+    query?: SelectQuery<Select<Definition>, F>,
+  ): Promise<Result<Selected<Select<Definition>, F>[]>>;
   count(filter?: Where<Select<Definition>>): Promise<Result<number>>;
   exists(filter: Where<Select<Definition>>): Promise<Result<boolean>>;
   insert(data: Definition['$inferInsert']): Promise<Result<Select<Definition>>>;

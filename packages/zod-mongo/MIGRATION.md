@@ -14,18 +14,18 @@ after this one.
 
 ## Quick reference
 
-| Before                                                | After                                                 |
-| ----------------------------------------------------- | ----------------------------------------------------- |
-| `import ... from '@wenu/mongo'`                       | `import ... from '@code-lovers/mongo'`                |
-| `defineCollection({ name: 'users', schema })`         | `defineCollection('users', { schema })`               |
-| `id: 'uuid'` (deprecated in 0.4.3)                    | `idStrategy: 'uuid'`                                  |
-| `indexes: [index({ email: 1 }, { unique: true })]`    | `indexes: (f) => [uniqueIndex(f.email)]`              |
-| `index({ a: 1, b: -1 })`                              | `index([f.a, desc(f.b)])`                             |
-| `Doc<(typeof Users)['schema'], (typeof Users)['id']>` | `typeof Users.$inferSelect`                           |
-| `Repository<typeof Users.schema, 'objectid'>`         | `Repository<typeof Users>`                            |
-| `find(filter, { sort, limit })`                       | `find({ where: filter, sort, limit })`                |
-| `findOne(filter, { projection })`                     | `findOne({ where: filter, options: { projection } })` |
-| `query().filter(f).sort(s).limit(n).exec()`           | `find({ where: f, sort: s, limit: n })`               |
+| Before                                                | After                                                |
+| ----------------------------------------------------- | ---------------------------------------------------- |
+| `import ... from '@wenu/mongo'`                       | `import ... from '@code-lovers/mongo'`               |
+| `defineCollection({ name: 'users', schema })`         | `defineCollection('users', { schema })`              |
+| `id: 'uuid'` (deprecated in 0.4.3)                    | `idStrategy: 'uuid'`                                 |
+| `indexes: [index({ email: 1 }, { unique: true })]`    | `indexes: (f) => [uniqueIndex(f.email)]`             |
+| `index({ a: 1, b: -1 })`                              | `index([f.a, desc(f.b)])`                            |
+| `Doc<(typeof Users)['schema'], (typeof Users)['id']>` | `typeof Users.$inferSelect`                          |
+| `Repository<typeof Users.schema, 'objectid'>`         | `Repository<typeof Users>`                           |
+| `find(filter, { sort, limit })`                       | `find({ where: filter, sort, limit })`               |
+| `findOne(filter, { projection: { name: 1 } })`        | `findOne({ where: filter, fields: { name: true } })` |
+| `query().filter(f).sort(s).limit(n).exec()`           | `find({ where: f, sort: s, limit: n })`              |
 
 Only the option is named `idStrategy`. The collection still exposes its value as `Users.id`.
 
@@ -123,7 +123,7 @@ await users.query().filter({ role: 'admin' }).sort({ createdAt: -1 }).limit(10).
 // After
 export const queries = async (users: UserRepository, email: string) => {
   await users.find({ where: { role: 'admin' }, sort: { createdAt: -1 }, limit: 10 });
-  await users.findOne({ where: { email }, options: { projection: { email: 1 } } });
+  await users.findOne({ where: { email }, fields: { email: true } });
 };
 ```
 
@@ -157,6 +157,7 @@ If you already use `@code-lovers/mongo`, only this can need a change:
 | 0.7     | An operator that does not exist, such as `{ age: { $gtt: 18 } }`, no longer compiles. MongoDB already rejected it when it ran | [`some` and `none`][filters], `strategy: 'query'` and [`missingIndexes`][missing]             |
 | 0.8     | `updateById`, `updateOne` and `updateMany` refuse `upsert` and `includeResultMetadata`                                        | See [below](#upsert-in-an-update)                                                             |
 | 0.8     | `updateRaw` is now `unsafeUpdateMany`                                                                                         | See [below](#updateraw-is-now-unsafeupdatemany)                                               |
+| 0.8     | Reads refuse the `projection` option                                                                                          | See [below](#projection-is-now-fields)                                                        |
 | 0.8     | An update no longer fails when the schema has rules between fields                                                            | With Zod 3 and `zod/mini`, an update with every field did check them. Check them in your code |
 
 ### `upsert` in an update
@@ -176,6 +177,34 @@ If you type the options as `FindOneAndUpdateOptions` or `UpdateOptions`, change 
 
 To find documents that are already incomplete, look for a required field that is missing:
 `users.find({ where: { email: { $exists: false } } })`.
+
+### `projection` is now `fields`
+
+The result now has the type of what was read, so code that used a field left out by the projection
+no longer compiles:
+
+```typescript
+// Before
+await users.find({ where, options: { projection: { 'name': 1, 'address.city': 1 } } });
+await users.findById(id, { projection: { avatar: 0 } });
+
+// After
+await users.find({ where, fields: { name: true, address: { city: true } } });
+await users.findById(id, { fields: { avatar: false } });
+```
+
+For `$slice`, `$elemMatch` or computed fields, use `aggregate`. If you type the options of a read as
+`FindOptions`, change it to `ReadOptions`, from `@code-lovers/mongo`.
+
+A test fake that implements `find`, `findOne` or `findById` of `Repository` no longer compiles,
+because their result now depends on `fields`. Declare what your code needs instead. Both the real
+repository and the fake fit in it:
+
+```typescript
+type UserReader = {
+  find(query?: FindQuery<User>): Promise<Result<User[]>>;
+};
+```
 
 ### `updateRaw` is now `unsafeUpdateMany`
 

@@ -83,7 +83,7 @@ type ChangeOf<Stored, Input> =
   | UnsetOf<Stored>;
 
 // In a collection of several shapes, the stored one is unknown until the write.
-type IsUnion<Type, Whole = Type> = Type extends Whole
+export type IsUnion<Type, Whole = Type> = Type extends Whole
   ? [Whole] extends [Type]
     ? false
     : true

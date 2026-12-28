@@ -187,7 +187,7 @@ const page = await users.find({
   sort: { createdAt: -1 },
   limit: 10,
   skip: 20,
-  options: { projection: { name: 1 } }, // any other driver option
+  options: { comment: 'members page' }, // any other driver option
 });
 
 const everyone = await users.find();
@@ -202,9 +202,35 @@ const hasAdmin = await users.exists({ role: 'admin' });
   `where` therefore fails instead of matching every document.
 - Reads are typed but **not** parsed by Zod. Documents written by other tools, or before a schema
   change, may not match the type.
-- `projection` does not narrow the returned type.
 - `find` asks MongoDB for all its documents in one reply, up to 16 MB for each one. To change that,
   pass `options: { batchSize }`.
+
+### Read only some fields
+
+`fields` says what each document brings, and the result has exactly that type. It is what MongoDB
+calls a projection:
+
+```typescript
+const names = await users.find({ fields: { name: true } });
+// { _id: ObjectId; name: string }[]
+
+const light = await users.findById(id, { fields: { avatar: false } });
+// every field but avatar, or null
+
+const cities = await users.find({ fields: { address: { city: true }, _id: false } });
+// { address: { city: string } }[]
+```
+
+- `true` includes a field and `false` excludes it. Pass only one of the two: MongoDB rejects a mix,
+  so it does not compile.
+- `_id` always comes. It is the only field that can differ from the others, as in the last example.
+- An object selects inside a subdocument, or inside every item of an array. If the subdocument is
+  `null`, MongoDB leaves it out, so its type also has `undefined`.
+- A relation accepts `fields` too: `with: { author: { fields: { name: true } } }`.
+- A selection that is decided at run time, such as `isAdmin ? { email: true } : { name: true }`, has
+  no known result, so it does not compile. Make two calls instead.
+- The driver's `projection` option is refused. For `$slice`, `$elemMatch` or computed fields, use
+  `aggregate`. To type an `options` object that you build apart, use `ReadOptions`.
 
 ## Writing
 
@@ -395,8 +421,8 @@ if (latest.ok) {
   an array, in the order of the stored ids if you do not pass `sort`. A repeated id then gives a
   repeated document; with `sort`, each document comes once.
 - The stored id stays next to the relation: `post.authorId` and `post.author`.
-- `where`, `sort`, `limit` and `skip` inside a relation apply to the documents of each parent. They
-  do not filter the parents: [`some` and `none`](#filter-by-a-relation) do.
+- `where`, `sort`, `limit`, `skip` and `fields` inside a relation apply to the documents of each
+  parent. They do not filter the parents: [`some` and `none`](#filter-by-a-relation) do.
 - The compiler rejects links between different types of id, unknown relations, and names that would
   hide a stored field.
 
@@ -407,8 +433,7 @@ Keep in mind:
   [`missingIndexes`](#find-the-indexes-that-are-missing) lists the ones you forgot.
 - MongoDB looks for the related document of every parent, even if it is the same one. For a thousand
   posts with few authors, [another strategy](#load-a-relation-with-a-second-query) is faster.
-- With `with`, `options` are those of an aggregation. `projection`, `$where` and `$near` are not
-  available.
+- With `with`, `options` are those of an aggregation. `$where` and `$near` are not available.
 - As in other reads, Zod does not parse the results.
 
 ### Filter by a relation

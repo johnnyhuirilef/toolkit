@@ -168,7 +168,7 @@ describe('createRepositories()', () => {
     },
     {
       scenario: 'a projection with relations',
-      query: { where: {}, with: { author: true }, options: { projection: {} } },
+      query: { where: {}, with: { author: true }, options: { projection: { name: 1 } } },
       message: '"projection"',
     },
     {

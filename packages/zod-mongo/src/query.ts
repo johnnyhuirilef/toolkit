@@ -9,6 +9,8 @@ import type {
 import { isEmpty, isNullish, isObject, shake } from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
+import { toProjection, toSelection } from './fields.js';
+import type { EveryField, ExactFields, Fields } from './fields.js';
 
 /** The keys of every member of a union, where `keyof` keeps only the shared ones. */
 export type KeyOf<T> = T extends unknown ? keyof T & string : never;
@@ -53,18 +55,40 @@ export type Where<T, Related = unknown> = FieldConditions<T> &
 
 export type Sort<T> = Readonly<Partial<Record<KeyOf<T> | NestedPath<T>, SortDirection>>>;
 
+type RefusedProjection = { readonly projection?: never };
+
+/** The driver's options for a read. `fields` replaces `projection`, so the result has its type. */
+export type ReadOptions = Readonly<Omit<FindOptions, 'projection'>> & RefusedProjection;
+
+export type FieldSelection<T, F> = {
+  /** The fields to read, which MongoDB calls a projection. Without it, all of them. */
+  readonly fields?: F & ExactFields<T, F>;
+};
+
+/** A query for whole documents. Pass `fields` to `find` itself, which infers the result from it. */
 export type FindQuery<T> = {
   readonly where?: Where<T>;
   readonly sort?: Sort<T>;
   readonly limit?: number;
   readonly skip?: number;
-  /** Any other driver option (projection, hint, collation...). */
-  readonly options?: FindOptions;
+  /** Any other driver option (hint, collation...). */
+  readonly options?: ReadOptions;
 };
 
 export type FindOneQuery<T> = Omit<FindQuery<T>, 'where' | 'limit'> & { readonly where: Where<T> };
 
-const QUERY_KEYS: ReadonlySet<string> = new Set(['where', 'sort', 'limit', 'skip', 'options']);
+export type SelectQuery<T, F extends Fields<T> = EveryField> = FindQuery<T> & FieldSelection<T, F>;
+export type SelectOneQuery<T, F extends Fields<T> = EveryField> = FindOneQuery<T> &
+  FieldSelection<T, F>;
+
+const QUERY_KEYS: ReadonlySet<string> = new Set([
+  'fields',
+  'where',
+  'sort',
+  'limit',
+  'skip',
+  'options',
+]);
 
 // The guards below protect untyped callers: a missing filter, a bare filter or the 0.4 signature
 // would otherwise match every document.
@@ -94,7 +118,23 @@ export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
 // adds latency. MongoDB still splits a reply at 16 MB. This is the largest 32-bit integer.
 export const SINGLE_BATCH = Object.freeze({ batchSize: 2 ** 31 - 1 });
 
-export const toFindOptions = <T>({ sort, limit, skip, options }: FindQuery<T>): object => ({
-  ...options,
-  ...shake({ sort, limit, skip }),
+export const ensureReadOptions = <Options extends object>(options: Options): Options => {
+  if ('projection' in options && !isNullish(options.projection))
+    throw new InvalidQueryError(
+      '"projection" is not allowed here. Say what to read with fields: { name: true }.',
+    );
+  return options;
+};
+
+type UntypedFind = {
+  readonly fields?: unknown;
+  readonly sort?: unknown;
+  readonly limit?: number;
+  readonly skip?: number;
+  readonly options?: object;
+};
+
+export const toFindOptions = ({ fields, sort, limit, skip, options }: UntypedFind): object => ({
+  ...ensureReadOptions(options ?? {}),
+  ...shake({ projection: toProjection(toSelection(fields)), sort, limit, skip }),
 });

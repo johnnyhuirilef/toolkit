@@ -537,7 +537,7 @@ describe('relations', () => {
     const { posts, users, bob } = await setup();
 
     // Act
-    const plain = valueOf(await posts.find({ options: { projection: { title: 1, _id: 0 } } }));
+    const plain = valueOf(await posts.find({ fields: { title: true, _id: false } }));
     const page = valueOf(await users.find({ sort: { name: -1 }, limit: 1 }));
     const updated = valueOf(await users.updateById(bob._id, { name: 'Bobby' }));
 

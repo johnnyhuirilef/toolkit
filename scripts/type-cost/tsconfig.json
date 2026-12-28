@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": { "@code-lovers/mongo": ["../../packages/zod-mongo/dist/index.d.mts"] }
+  },
+  "files": ["project.ts"]
+}
