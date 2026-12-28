@@ -32,7 +32,7 @@ const validateObjectId = (id: unknown): id is ObjectId =>
 
 // Two equal ids are different objects, so they are compared as text that includes their type. The
 // canonical format matters: the relaxed one rounds 64-bit integers, and would mix up two ids.
-const keyOf = (id: unknown): string => {
+export const keyOf = (id: unknown): string => {
   if (validateObjectId(id)) return id.toHexString();
   if (typeof id === 'bigint' || (typeof id === 'number' && Number.isInteger(id)))
     return BigInt(id).toString();

@@ -8,16 +8,21 @@ import { createRepository } from './mongo-repository.js';
 import { loadQueried, validateQueried } from './queried-relations.js';
 import type { Aggregate, RelationPlan } from './queried-relations.js';
 import { ensureFilter, ensureFindQuery, SINGLE_BATCH } from './query.js';
-import type { FindQuery, Where } from './query.js';
+import type { FindQuery } from './query.js';
+import type { FilterPlan } from './relation-filters.js';
+import { planFilter, resolveFilter, validateRelated } from './relation-filters.js';
+import { findRelation } from './relations.js';
 import type {
   AnyRelations,
   Collections,
   ExactWith,
   LoadStrategy,
   Name,
+  RelatedWhere,
   Relation,
   RelationMap,
   Relations,
+  RelationTable,
   Select,
   With,
   WithRelations,
@@ -26,10 +31,11 @@ import type { Repository } from './repository.js';
 import type { Result } from './result.js';
 import { runSafe } from './run-safe.js';
 
-type RelatedQuery<Definition extends CollectionDef, W, Exact> = Omit<
+type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact> = Omit<
   FindQuery<Select<Definition>>,
-  'options'
+  'where' | 'options'
 > & {
+  readonly where?: Filter;
   /** Relations to load with each document. */
   readonly with?: W & Exact;
   /** Any other driver option. With relations, MongoDB runs an aggregation. */
@@ -38,16 +44,19 @@ type RelatedQuery<Definition extends CollectionDef, W, Exact> = Omit<
 
 type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extends Name<C>> = Omit<
   Repository<C[Key]>,
-  'find' | 'findOne' | 'session'
+  'find' | 'findOne' | 'count' | 'exists' | 'session'
 > & {
   find<const W extends With<C, R, Key> = Record<never, never>>(
-    query?: RelatedQuery<C[Key], W, ExactWith<C, R, Key, W>>,
+    query?: RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>>,
   ): Promise<Result<WithRelations<C, R, Key, W>[]>>;
   findOne<const W extends With<C, R, Key> = Record<never, never>>(
-    query: Omit<RelatedQuery<C[Key], W, ExactWith<C, R, Key, W>>, 'limit'> & {
-      readonly where: Where<Select<C[Key]>>;
-    },
+    query: Omit<
+      RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>>,
+      'where' | 'limit'
+    > & { readonly where: RelatedWhere<C, R, Key> },
   ): Promise<Result<WithRelations<C, R, Key, W> | null>>;
+  count(filter?: RelatedWhere<C, R, Key>): Promise<Result<number>>;
+  exists(filter: RelatedWhere<C, R, Key>): Promise<Result<boolean>>;
   session(clientSession: ClientSession): BoundRepository<C, R, Key>;
 };
 
@@ -152,11 +161,6 @@ const ensureStrategy = (
   );
 };
 
-type RelationTable = {
-  readonly collections: Collections;
-  readonly relations: Readonly<Record<string, Readonly<Record<string, Relation>> | undefined>>;
-};
-
 const toLookup = (
   { from, to, kind }: Relation,
   query: UntypedQuery,
@@ -188,6 +192,13 @@ const toLookup = (
   return [lookup];
 };
 
+const ensureStoredOnly = (plan: FilterPlan, name: string): void => {
+  if (validateRelated(plan))
+    throw new InvalidQueryError(
+      `The "where" of the relation "${name}" cannot filter by another relation.`,
+    );
+};
+
 type RequestedRelations = {
   readonly plans: readonly RelationPlan[];
   /** The $lookup stages of the relations that do not have the `query` strategy. */
@@ -200,12 +211,12 @@ const planRelations = (
   requested: UntypedQuery['with'] = {},
 ): RequestedRelations => {
   const planned = Object.entries(shake(requested)).map(([name, value]) => {
-    const named = table.relations[key] ?? {};
-    const relation = Object.hasOwn(named, name) ? named[name] : undefined;
-    const target = relation && table.collections[relation.target];
-    if (!relation || !target) throw new InvalidQueryError(`"${key}" has no relation "${name}".`);
+    const found = findRelation(table, key, name);
+    if (!found) throw new InvalidQueryError(`"${key}" has no relation "${name}".`);
+    const { relation, target } = found;
 
     const query = ensureNestedQuery(value, name);
+    ensureStoredOnly(planFilter(table, relation.target, query.where ?? {}), name);
     const nested = planRelations(table, relation.target, query.with);
     const plan: RelationPlan = {
       name,
@@ -236,7 +247,19 @@ const ensureAggregateOptions = (
   return options;
 };
 
-/** Creates one repository per collection of `relations`, whose reads accept `with`. */
+// The options of a read that also make sense for the related documents its filter asks about.
+const FILTER_OPTIONS: ReadonlySet<string> = new Set([
+  'collation',
+  'comment',
+  'let',
+  'maxTimeMS',
+  'readConcern',
+  'readPreference',
+  'signal',
+  'timeoutMS',
+]);
+
+/** Creates one repository per collection of `relations`, whose reads know their relations. */
 export const createRepositories = <Definition extends AnyRelations>(
   relations: Definition,
   database: DatabaseLike,
@@ -254,6 +277,26 @@ export const createRepositories = <Definition extends AnyRelations>(
     const base = createRepository(definition, database, shake({ session }));
 
     const collection: CollectionLike<Document> = database.collection(definition.name);
+
+    const resolveWhere = async <Filter>(
+      where: Filter,
+      options: object = {},
+    ): Promise<Filter | Document> => {
+      if (!isObject(where)) return where;
+      const shared: AggregateOptions = {
+        ...SINGLE_BATCH,
+        // A Buffer would lose the subtype of a stored id, such as that of a UUID.
+        promoteBuffers: false,
+        ...shake({ session }),
+        ...Object.fromEntries(Object.entries(options).filter(([name]) => FILTER_OPTIONS.has(name))),
+      };
+      const aggregate: Aggregate = (name, pipeline) =>
+        database
+          .collection(name)
+          .aggregate([...pipeline], shared)
+          .toArray();
+      return resolveFilter(aggregate, planFilter(table, key, where));
+    };
 
     const readRelated = async ({ where, options, with: requested, ...rest }: UntypedQuery) => {
       const { plans, stages } = planRelations(table, key, requested);
@@ -275,11 +318,13 @@ export const createRepositories = <Definition extends AnyRelations>(
     };
 
     // Without relations this is a plain find(), so it keeps every driver option.
-    const read = async (query: UntypedQuery): Promise<readonly Document[]> => {
+    const read = async (requested: UntypedQuery): Promise<readonly Document[]> => {
+      const where = await resolveWhere(requested.where, requested.options);
+      const query = { ...requested, ...shake({ where }) };
       if (query.with) return readRelated(query);
-      const { where = {}, options, sort, skip, limit } = query;
+      const { options, sort, skip, limit } = query;
       // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
-      const cursor = collection.find(where, {
+      const cursor = collection.find(where ?? {}, {
         ...SINGLE_BATCH,
         ...shake({ session }),
         ...options,
@@ -301,6 +346,14 @@ export const createRepositories = <Definition extends AnyRelations>(
           const [first] = await read({ ...query, limit: 1 });
           return first ?? null;
         }),
+      count: async (filter?: Document) => {
+        const resolved = await runSafe(() => resolveWhere(filter));
+        return resolved.ok ? base.count(resolved.value) : resolved;
+      },
+      exists: async (filter: Document) => {
+        const resolved = await runSafe(() => resolveWhere(filter));
+        return resolved.ok ? base.exists(resolved.value) : resolved;
+      },
       session: (clientSession: ClientSession) => bind(definition, key, clientSession),
     };
   };

@@ -105,6 +105,31 @@ export type Relations<
 /** What `defineRelations()` returns, whatever its collections. Use it as a constraint. */
 export type AnyRelations = { readonly collections: Collections; readonly relations: object };
 
+/** At least one of the two, so an empty condition does not compile. */
+type Quantified<Filter> =
+  | { readonly some: Filter; readonly none?: Filter }
+  | { readonly none: Filter; readonly some?: Filter };
+
+type RelationConditions<C extends Collections, R extends RelationMap<C>, Key extends Name<C>> = {
+  /**
+   * `some`: at least one related document matches the filter. `none`: no related document matches
+   * it, or there is none.
+   */
+  readonly [Named in keyof R[Key]]?: R[Key][Named] extends Relation<
+    Kind,
+    infer Target extends Name<C>
+  >
+    ? Quantified<RelatedWhere<C, R, Target>>
+    : never;
+};
+
+/** A `Where` that also accepts conditions on the relations of the collection. */
+export type RelatedWhere<
+  C extends Collections,
+  R extends RelationMap<C>,
+  Key extends Name<C>,
+> = Where<Select<C[Key]>, RelationConditions<C, R, Key>>;
+
 type NestedQuery<
   C extends Collections,
   R extends RelationMap<C>,
@@ -183,6 +208,22 @@ export type WithRelations<
       ? WithRelations<C, R, Target, NestedWith<W[Requested]>> | null
       : WithRelations<C, R, Target, NestedWith<W[Requested]>>[]
     : never;
+};
+
+export type RelationTable = {
+  readonly collections: Collections;
+  readonly relations: Readonly<Record<string, Readonly<Record<string, Relation>> | undefined>>;
+};
+
+export const findRelation = (
+  { collections, relations }: RelationTable,
+  key: string,
+  name: string,
+): { readonly relation: Relation; readonly target: CollectionDef } | undefined => {
+  const named = relations[key] ?? {};
+  const relation = Object.hasOwn(named, name) ? named[name] : undefined;
+  const target = relation && collections[relation.target];
+  return relation && target ? { relation, target } : undefined;
 };
 
 type UntypedField = { readonly [FIELD_PATH]?: unknown };

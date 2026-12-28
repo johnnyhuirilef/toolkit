@@ -163,4 +163,41 @@ describe('relations — type-level assertions', () => {
       }));
     });
   });
+
+  it('should accept conditions on relations at every level of a filter', () => {
+    typeOnly(() => {
+      const { posts } = setup();
+      const where = { author: { some: { name: 'Alice', posts: { none: { slug: 'a' } } } } };
+      void posts.find({ where, with: { team: true } });
+      void posts.findOne({ where: { $or: [{ slug: 'a' }, { author: { none: {} } }] } });
+      void posts.count({ author: { some: {}, none: { name: 'Bob' } } });
+      void posts.exists({ slug: 'a', team: { some: {} } });
+    });
+  });
+
+  it('should reject wrong conditions on relations', () => {
+    typeOnly(() => {
+      const { posts } = setup();
+      // @ts-expect-error there is no such relation
+      void posts.find({ where: { autor: { some: {} } } });
+      // @ts-expect-error users have no such field
+      void posts.find({ where: { author: { some: { nme: 'Alice' } } } });
+      // @ts-expect-error the name of a user is a string
+      void posts.find({ where: { author: { some: { name: 5 } } } });
+      // @ts-expect-error the condition needs "some" or "none"
+      void posts.find({ where: { author: { name: 'Alice' } } });
+      // @ts-expect-error an empty condition does not say what to ask
+      void posts.find({ where: { author: {} } });
+      // @ts-expect-error there is no such quantifier
+      void posts.count({ author: { some: {}, every: {} } });
+      // @ts-expect-error the same rules apply inside $or
+      void posts.exists({ $or: [{ author: { some: { nme: 'Alice' } } }] });
+      // @ts-expect-error and inside a relation of a relation
+      void posts.find({ where: { author: { some: { posts: { some: { slg: 'a' } } } } } });
+      // @ts-expect-error writes do not filter by relation
+      void posts.updateMany({ author: { some: {} } }, { slug: 'a' });
+      // @ts-expect-error neither does the filter of a relation to load
+      void posts.find({ with: { author: { where: { posts: { some: {} } } } } });
+    });
+  });
 });
