@@ -1,5 +1,5 @@
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
-import type { Db } from 'mongodb';
+import type { Db, SortDirection } from 'mongodb';
 import { Decimal128, Int32, Long, MongoClient, ObjectId } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as z from 'zod';
@@ -104,6 +104,27 @@ describe('relations', () => {
     );
     return { ...repositories, profiles, alice, bob, red, green, blue, post };
   };
+
+  it.each([
+    { word: 'asc', direction: 1 },
+    { word: 'ascending', direction: 1 },
+    { word: 'desc', direction: -1 },
+    { word: 'descending', direction: -1 },
+  ] as const)('should sort by $word like by $direction', async ({ word, direction }) => {
+    // Arrange
+    const { tags, posts } = await setup();
+    const read = async (label: SortDirection) => ({
+      tags: valueOf(await tags.find({ sort: { label }, with: { posts: true } })),
+      posts: valueOf(await posts.find({ sort: { _id: 1 }, with: { tags: { sort: { label } } } })),
+    });
+
+    // Act
+    const [byWord, byDirection] = [await read(word), await read(direction)];
+
+    // Assert
+    expect(byWord).toStrictEqual(byDirection);
+    expect(byWord.tags.length).toBeGreaterThan(1);
+  });
 
   it('should load nested relations with their own sort and limit in a single command', async () => {
     // Arrange
