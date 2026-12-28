@@ -251,6 +251,9 @@ const many = await users.insertMany([
 
 `insertMany` validates every document first. If one is invalid, nothing is written.
 
+Schemas run synchronously. A rule that needs `await`, such as a query to another service, gives a
+`validation` error: check it before you call the repository.
+
 ### Update
 
 ```typescript
