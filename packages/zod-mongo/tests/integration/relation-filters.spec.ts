@@ -271,6 +271,40 @@ describe('filters by relation', () => {
     expect(titlesOf(found)).toStrictEqual(['Lima']);
   });
 
+  it('should refuse to write with a condition on a relation, and change nothing', async () => {
+    // Arrange
+    const { posts } = await setup();
+    const where = { $nor: [{ author: { some: { city: 'Lima' } } }] };
+
+    // Act
+    const results = [
+      await posts.deleteOne(where),
+      await posts.deleteMany(where),
+      await posts.updateOne(where, { title: 'x' }),
+      await posts.updateMany(where, { title: 'x' }),
+      await posts.updateRaw(where, { $set: { title: 'x' } }),
+      await posts.upsertOne(where, { title: 'x' }),
+    ];
+
+    // Assert
+    const error = { kind: 'validation', message: expect.stringContaining('A write cannot') };
+    expect(results).toMatchObject(results.map(() => ({ ok: false, error })));
+    expect(titlesOf(await posts.find())).toStrictEqual(['Lima', 'Quito', 'Lost', 'Anonymous']);
+  });
+
+  it('should still write with stored fields and driver options', async () => {
+    // Arrange
+    const { posts } = await setup();
+
+    // Act
+    const updated = await posts.updateMany({ $or: [{ title: 'Lima' }] }, { published: true });
+    const deleted = await posts.deleteMany({ published: true });
+
+    // Assert
+    expect(valueOf(updated)).toStrictEqual({ modifiedCount: 1 });
+    expect(valueOf(deleted)).toStrictEqual({ deletedCount: 2 });
+  });
+
   it('should see the changes of its own transaction', async () => {
     // Arrange
     const { posts, users, bob } = await setup();
@@ -279,12 +313,16 @@ describe('filters by relation', () => {
     // Act
     const inside = await session.withTransaction(async () => {
       await users.session(session).updateById(bob._id, { city: 'Cusco' });
-      return posts.session(session).count({ author: { some: { city: 'Cusco' } } });
+      const where = { author: { some: { city: 'Cusco' } } };
+      return [
+        valueOf(await posts.session(session).count(where)),
+        valueOf(await posts.find({ where, options: { session } })).length,
+      ];
     });
     await session.endSession();
 
     // Assert
-    expect(valueOf(inside)).toBe(1);
+    expect(inside).toStrictEqual([1, 1]);
   });
 
   it('should not mix up two 64-bit ids that a number cannot tell apart', async () => {

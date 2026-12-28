@@ -5,7 +5,6 @@ import { isArray, isEmpty, isNullish, isPlainObject, map, unique } from 'radashi
 import { InvalidQueryError } from './errors.js';
 import { keyOf } from './queried-relations.js';
 import type { Aggregate } from './queried-relations.js';
-import { ensureFilter } from './query.js';
 import { findRelation } from './relations.js';
 import type { RelationTable } from './relations.js';
 
@@ -48,12 +47,17 @@ const ensureQuantifiers = (
   );
 };
 
+// MongoDB reports the members that are not objects. The copy turns the holes of an array into
+// undefined, which every() would skip.
+const validateMembers = (value: unknown): value is readonly object[] =>
+  isArray(value) && [...value].every((member) => typeof member === 'object' && member !== null);
+
 /** Separates the conditions on relations from those that MongoDB can apply on its own. */
 export const planFilter = (table: RelationTable, key: string, where: object): FilterPlan => ({
   where,
   conditions: Object.entries(where).flatMap(([name, value]: [string, unknown]): Condition[] => {
-    if (GROUPS.has(name) && isArray(value)) {
-      const members = value.map((member) => planFilter(table, key, ensureFilter(member)));
+    if (GROUPS.has(name) && validateMembers(value)) {
+      const members = value.map((member) => planFilter(table, key, member));
       return [{ kind: 'group', operator: name, members }];
     }
     const found = findRelation(table, key, name);
@@ -77,12 +81,13 @@ export const validateRelated = ({ conditions }: FilterPlan): boolean =>
       (condition.kind === 'group' && condition.members.some((member) => validateRelated(member))),
   );
 
-const MAX_COMMAND_BYTES = 16 * 1024 * 1024;
+// A command cannot exceed 16 MB. This leaves 1 MB for the rest of the query.
+const MAX_FILTER_BYTES = 15 * 1024 * 1024;
 
 const ensureSize = (filter: Document): Document => {
-  if (BSON.calculateObjectSize(filter) <= MAX_COMMAND_BYTES) return filter;
+  if (BSON.calculateObjectSize(filter) <= MAX_FILTER_BYTES) return filter;
   throw new InvalidQueryError(
-    'Too many related documents match this filter: their ids exceed the 16 MB of a command. ' +
+    'Too many related documents match this filter: their ids do not fit in a command of 16 MB. ' +
       'Make the conditions of "some" and "none" more selective, or use aggregate().',
   );
 };

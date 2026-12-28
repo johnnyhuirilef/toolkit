@@ -400,13 +400,14 @@ await posts.count({
 - `none: { name: 'Alice' }` and `some: { name: { $ne: 'Alice' } }` are different: only the first
   includes posts without an author.
 - An empty or `undefined` condition is an error, because ignoring it would return more documents.
-- Writes, and the `where` inside `with`, do not accept these conditions.
+- Writes, and the `where` inside `with`, do not accept these conditions: they give a `validation`
+  error.
 
 The library first asks for the related documents that match, and then filters the parents with their
 ids. Keep in mind:
 
 - **Index the fields of both filters, and the field that stores the id.**
-- The ids must fit in the 16 MB of a command: about 800,000 of type `ObjectId`. Above that you get
+- The ids must fit in the 16 MB of a command: about 790,000 of type `ObjectId`. Above that you get
   an error, never a partial result. Many thousands of ids already take a noticeable time.
 - The data can change between the queries. To read everything at the same point in time, use a
   [transaction](#transactions) with the `snapshot` read concern.

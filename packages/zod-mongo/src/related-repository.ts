@@ -29,7 +29,7 @@ import type {
 } from './relations.js';
 import type { Repository } from './repository.js';
 import type { Result } from './result.js';
-import { runSafe } from './run-safe.js';
+import { attempt, runSafe } from './run-safe.js';
 
 type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact> = Omit<
   FindQuery<Select<Definition>>,
@@ -192,11 +192,9 @@ const toLookup = (
   return [lookup];
 };
 
-const ensureStoredOnly = (plan: FilterPlan, name: string): void => {
+const ensureStoredOnly = (plan: FilterPlan, subject: string): void => {
   if (validateRelated(plan))
-    throw new InvalidQueryError(
-      `The "where" of the relation "${name}" cannot filter by another relation.`,
-    );
+    throw new InvalidQueryError(`${subject} cannot filter by a relation with "some" or "none".`);
 };
 
 type RequestedRelations = {
@@ -216,7 +214,10 @@ const planRelations = (
     const { relation, target } = found;
 
     const query = ensureNestedQuery(value, name);
-    ensureStoredOnly(planFilter(table, relation.target, query.where ?? {}), name);
+    ensureStoredOnly(
+      planFilter(table, relation.target, query.where ?? {}),
+      `The relation "${name}"`,
+    );
     const nested = planRelations(table, relation.target, query.with);
     const plan: RelationPlan = {
       name,
@@ -255,6 +256,7 @@ const FILTER_OPTIONS: ReadonlySet<string> = new Set([
   'maxTimeMS',
   'readConcern',
   'readPreference',
+  'session',
   'signal',
   'timeoutMS',
 ]);
@@ -280,7 +282,7 @@ export const createRepositories = <Definition extends AnyRelations>(
 
     const resolveWhere = async <Filter>(
       where: Filter,
-      options: object = {},
+      options?: object | null,
     ): Promise<Filter | Document> => {
       if (!isObject(where)) return where;
       const shared: AggregateOptions = {
@@ -288,7 +290,9 @@ export const createRepositories = <Definition extends AnyRelations>(
         // A Buffer would lose the subtype of a stored id, such as that of a UUID.
         promoteBuffers: false,
         ...shake({ session }),
-        ...Object.fromEntries(Object.entries(options).filter(([name]) => FILTER_OPTIONS.has(name))),
+        ...Object.fromEntries(
+          Object.entries(options ?? {}).filter(([name]) => FILTER_OPTIONS.has(name)),
+        ),
       };
       const aggregate: Aggregate = (name, pipeline) =>
         database
@@ -297,6 +301,18 @@ export const createRepositories = <Definition extends AnyRelations>(
           .toArray();
       return resolveFilter(aggregate, planFilter(table, key, where));
     };
+
+    // MongoDB would read the relation as a stored field, and inside $nor that matches everything.
+    const storedOnly =
+      <Rest extends readonly unknown[], Value>(
+        write: (filter: Document, ...rest: Rest) => Promise<Result<Value>>,
+      ) =>
+      async (filter: Document, ...rest: Rest): Promise<Result<Value>> => {
+        const checked = attempt(() => {
+          if (isObject(filter)) ensureStoredOnly(planFilter(table, key, filter), 'A write');
+        });
+        return checked.ok ? write(filter, ...rest) : checked;
+      };
 
     const readRelated = async ({ where, options, with: requested, ...rest }: UntypedQuery) => {
       const { plans, stages } = planRelations(table, key, requested);
@@ -335,6 +351,12 @@ export const createRepositories = <Definition extends AnyRelations>(
 
     return {
       ...base,
+      upsertOne: storedOnly(base.upsertOne.bind(base)),
+      updateOne: storedOnly(base.updateOne.bind(base)),
+      updateMany: storedOnly(base.updateMany.bind(base)),
+      updateRaw: storedOnly(base.updateRaw.bind(base)),
+      deleteOne: storedOnly(base.deleteOne.bind(base)),
+      deleteMany: storedOnly(base.deleteMany.bind(base)),
       find: (query: UntypedQuery = {}, ...extra: unknown[]) =>
         runSafe(async () => {
           const { where, ...rest } = ensureFindQuery(query, extra, RELATED_KEYS);

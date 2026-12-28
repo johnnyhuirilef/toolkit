@@ -52,6 +52,21 @@ describe('filters by relation', () => {
   });
 
   it.each([
+    { scenario: 'null options', query: { where: { title: 'a' }, options: null } },
+    { scenario: 'a member that is not an object', query: { where: { $or: [null, 1] } } },
+    { scenario: 'a Map member', query: { where: { $or: [new Map([['title', 'a']])] } } },
+  ])('should leave $scenario to the driver', async ({ query }) => {
+    // Arrange
+    const { call, commands } = setup();
+
+    // Act
+    await call('find', query);
+
+    // Assert
+    expect(commands).toStrictEqual([{ name: 'posts.find', input: query.where }]);
+  });
+
+  it.each([
     { scenario: 'undefined', author: undefined },
     { scenario: 'null', author: null },
     { scenario: 'an empty object', author: {} },
