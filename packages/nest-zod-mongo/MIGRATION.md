@@ -1,11 +1,12 @@
-# Migrating from `@wenu/nest-mongo` 0.5 to `@code-lovers/nest-mongo` 0.6
+# Migrating from `@wenu/nest-mongo` 0.5 to `@code-lovers/nest-mongo`
 
 > **New name.** The package moved from `@wenu/nest-mongo` to `@code-lovers/nest-mongo`.
 > `@wenu/nest-mongo` stays on npm at its last version and receives no new features, so nothing
 > breaks until you decide to migrate.
 
-0.6.0 is a breaking release with no compatibility layer. It requires `@code-lovers/mongo` 0.5 and
-`mongodb` 5.9 or later. Stored documents do not change.
+All the breaking changes came in 0.6.0, with no compatibility layer. Go straight to the latest
+version: [what changed after 0.6](#after-06) is short. It requires `mongodb` 5.9 or later. Stored
+documents do not change.
 
 ## Automated migration
 
@@ -38,7 +39,7 @@ other change.
 
 ```bash
 npm uninstall @wenu/nest-mongo @wenu/mongo
-npm install @code-lovers/nest-mongo@^0.6.0 @code-lovers/mongo@^0.5.0
+npm install @code-lovers/nest-mongo@latest @code-lovers/mongo@latest
 ```
 
 Replace the `@wenu/` scope with `@code-lovers/` in every import.
@@ -107,6 +108,18 @@ registration now owns and closes its own connection independently.
 | `mongodb` peer dependency               | `>=5.0.0`                                                                                                         | `>=5.9.0`                                                                                                                          | Upgrade the `mongodb` driver to 5.9 or later before upgrading `@code-lovers/nest-mongo`.                                                                                    |
 | Connection name validation              | Any string (including empty or containing `/`) was accepted                                                       | An empty string or a name containing `/` throws `MongoConfigurationError`                                                          | Use a non-empty connection name without `/` everywhere a connection name is passed (`forRoot`, `forRootAsync`, `forFeature`, the `@Inject*` decorators, the token helpers). |
 | Connection options validation           | An empty `databaseName`, or a `mongoClient` that is not an instance of `MongoClient`, silently reached the driver | Both throw `MongoConfigurationError` before a connection is attempted                                                              | Pass a non-empty `databaseName`, and pass a `MongoClient` instance built from the same `mongodb` package your app depends on.                                               |
-| Collection API                          | `@wenu/mongo` 0.4                                                                                                 | `@code-lovers/mongo` 0.5 is required                                                                                               | Follow the [`@code-lovers/mongo` migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md). `Doc` is no longer re-exported.     |
+| Collection API                          | `@wenu/mongo` 0.4                                                                                                 | `@code-lovers/mongo` is required                                                                                                   | Follow the [`@code-lovers/mongo` migration guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md). `Doc` is no longer re-exported.     |
 | Health check import                     | `@wenu/nest-mongo`                                                                                                | `@code-lovers/nest-mongo/health`                                                                                                   | Import `MongoHealthModule` and `MongoHealthIndicator` from the new entry point.                                                                                             |
 | `MongoTransactionService.run`           | Returned `ok(value)` with whatever the callback returned, and committed even if that was an `err`                 | The callback must return a `Result`; `err` rolls back, and `run` returns that same `Result`, or `err(DbError)` if the commit fails | Return `ok(value)` or a repository result from the callback, and stop unwrapping the result twice.                                                                          |
+
+## After 0.6
+
+If you already use `@code-lovers/nest-mongo`, nothing needs a change. The new versions add:
+
+| Version | What is new                                                                                                                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.7     | Support for NestJS 12                                                                                                                       |
+| 0.8     | [`forFeature(relations)`](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-zod-mongo#relations), to load related documents |
+
+Update `@code-lovers/mongo` at the same time, and read
+[what changed in it](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md#after-05).

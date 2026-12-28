@@ -1,9 +1,10 @@
-# Migrating from `@ioni/nest-ts-valid-mongodb` 0.2 to `@code-lovers/nest-ts-valid-mongodb` 0.3
+# Migrating from `@ioni/nest-ts-valid-mongodb` 0.2 to `@code-lovers/nest-ts-valid-mongodb`
 
 > **New name.** `@ioni/nest-ts-valid-mongodb` stays on npm at its last version and receives no
 > fixes, so nothing breaks until you decide to migrate.
 
-Stored documents and collection names do not change.
+All the breaking changes came in 0.3.0. Version 0.4 only adds support for NestJS 12, so go straight
+to the latest one. Stored documents and collection names do not change.
 
 ## Automated migration
 

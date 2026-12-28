@@ -49,7 +49,17 @@ Done when each path, option and index of the old schema is in the new one or is 
   decision: fill in the stored documents, or handle `undefined`.
 - **`populate()`:** declare the relation with `defineRelations` and load it with `with`. The id
   keeps its name, so rename the uses of the loaded document. `refPath` is an open decision.
+- **Parents removed after `populate()`:** code that loads documents and then drops those whose
+  populated field is `null` becomes `some` inside `where`. Check that the page size and the total
+  still mean the same; if they change, it is an open decision.
+- **`updateOne` with operators such as `$inc`:** `updateRaw` changes every match. Use it only if the
+  filter has a unique field. If not, it is an open decision.
+- **NestJS:** replace `MongooseModule` and `@InjectModel` as the last section of the guide shows,
+  only for this model.
 - **Middleware:** move it to a function, and call it from every place where it ran before.
+
+If you declared relations, print `missingIndexes(relations)` in a test. Each result is an open
+decision, because a new index is a change in the database.
 
 Done when the type check passes with no new `any`, `as`, `@ts-ignore` or `@ts-expect-error`, and no
 code writes to the collection through Mongoose.

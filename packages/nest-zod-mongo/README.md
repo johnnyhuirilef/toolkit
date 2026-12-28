@@ -241,6 +241,9 @@ export class PostService {
 }
 ```
 
+The same repository can filter by a relation: `where: { author: { some: { role: 'admin' } } }`. This
+needs `@code-lovers/mongo` 0.7 or later.
+
 It registers a repository for every collection of `relations`, so do not also list them in another
 `forFeature` of the same module. How to link collections, and when a relation is slower than a
 second query, is in
@@ -525,4 +528,4 @@ From `@code-lovers/nest-mongo/health`: `MongoHealthModule` and
 Re-exported from `@code-lovers/mongo`: `defineCollection`, `defineRelations`, `index`,
 `uniqueIndex`, `desc`, `ok`, `err`, `isOk`, `isErr`, `NotFoundError`, and the types `Repository`,
 `RelatedRepository`, `Relations`, `CollectionDef`, `Result` and `DbError`. Import anything else,
-such as `toDbError` or `syncIndexes`, from `@code-lovers/mongo`.
+such as `toDbError`, `syncIndexes` or `missingIndexes`, from `@code-lovers/mongo`.

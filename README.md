@@ -38,13 +38,15 @@ Already using `@ioni/nest-ts-valid-mongodb`? It continues as
 [`@code-lovers/nest-ts-valid-mongodb`](packages/nest-ts-valid-mongodb), with injected models instead
 of repositories. For a new project, prefer `@code-lovers/nest-mongo`.
 
-Upgrading from an older package:
+Moving to these packages:
 
-| You have                      | Do this                                                                          |
-| ----------------------------- | -------------------------------------------------------------------------------- |
-| `@wenu/mongo`                 | Follow the [migration guide to 0.5](packages/zod-mongo/MIGRATION.md)             |
-| `@wenu/nest-mongo`            | Follow the [migration guide to 0.6](packages/nest-zod-mongo/MIGRATION.md)        |
-| `@ioni/nest-ts-valid-mongodb` | Follow the [migration guide to 0.3](packages/nest-ts-valid-mongodb/MIGRATION.md) |
+| You have                        | Do this                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| `@wenu/mongo`                   | Follow the [migration guide](packages/zod-mongo/MIGRATION.md)              |
+| `@wenu/nest-mongo`              | Follow the [migration guide](packages/nest-zod-mongo/MIGRATION.md)         |
+| Mongoose, or `@nestjs/mongoose` | Follow the [guide from Mongoose](packages/zod-mongo/docs/from-mongoose.md) |
+| The MongoDB driver              | Follow the [guide from the driver](packages/zod-mongo/docs/from-driver.md) |
+| `@ioni/nest-ts-valid-mongodb`   | Follow the [migration guide](packages/nest-ts-valid-mongodb/MIGRATION.md)  |
 
 ## Development
 

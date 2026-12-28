@@ -1,10 +1,11 @@
-# Migrating from `@wenu/mongo` 0.4 to `@code-lovers/mongo` 0.5
+# Migrating from `@wenu/mongo` 0.4 to `@code-lovers/mongo`
 
 > **New name.** The package moved from `@wenu/mongo` to `@code-lovers/mongo`. `@wenu/mongo` stays on
 > npm at its last version and receives no new features, so nothing breaks until you decide to
 > migrate.
 
-0.5.0 is a breaking release with no compatibility layer. Stored documents, `_id` values and existing
+All the breaking changes came in 0.5.0, with no compatibility layer. Go straight to the latest
+version: [what changed after 0.5](#after-05) is short. Stored documents, `_id` values and existing
 index names do not change, so there is no data migration.
 
 If you use `@code-lovers/nest-mongo`, upgrade both packages together and read
@@ -57,7 +58,7 @@ other change.
 
 ```bash
 npm uninstall @wenu/mongo
-npm install @code-lovers/mongo@^0.5.0
+npm install @code-lovers/mongo@latest
 ```
 
 Replace `@wenu/mongo` with `@code-lovers/mongo` in every import, then run your type check. It
@@ -145,3 +146,18 @@ still take the filter as their first argument.
 - `Doc`, `IndexDef` and `QueryBuilder` are no longer exported.
 
 Pass `{}` when you do want to match every document.
+
+## After 0.5
+
+If you already use `@code-lovers/mongo`, only this can need a change:
+
+| Version | What to check                                                                                                                 | What is new                                                                       |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 0.6     | Nothing                                                                                                                       | [Relations][relations]: load related documents with `with`                        |
+| 0.7     | An operator that does not exist, such as `{ age: { $gtt: 18 } }`, no longer compiles. MongoDB already rejected it when it ran | [`some` and `none`][filters], `strategy: 'query'` and [`missingIndexes`][missing] |
+
+[relations]: https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#relations
+[filters]:
+  https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#filter-by-a-relation
+[missing]:
+  https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#find-the-indexes-that-are-missing
