@@ -5,7 +5,7 @@ import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
 import { ConfigurationError, InvalidQueryError } from './errors.js';
 import { createRepository } from './mongo-repository.js';
-import { ensureFilter, ensureFindQuery } from './query.js';
+import { ensureFilter, ensureFindQuery, SINGLE_BATCH } from './query.js';
 import type { FindQuery, Where } from './query.js';
 import type {
   AnyRelations,
@@ -207,10 +207,15 @@ export const createRepositories = <Definition extends AnyRelations>(
       requested
         ? collection.aggregate(
             [{ $match: where }, ...page(rest), ...loadRelations(table, key, requested)],
-            { ...shake({ session }), ...ensureAggregateOptions(options) },
+            { ...SINGLE_BATCH, ...shake({ session }), ...ensureAggregateOptions(options) },
           )
         : // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
-          collection.find(where, { ...shake({ session }), ...options, ...shake(rest) });
+          collection.find(where, {
+            ...SINGLE_BATCH,
+            ...shake({ session }),
+            ...options,
+            ...shake(rest),
+          });
 
     return {
       ...base,

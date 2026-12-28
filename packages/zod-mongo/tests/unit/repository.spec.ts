@@ -237,7 +237,7 @@ describe('find', () => {
     await repo.find({ where: { name: 'Carol' }, options });
 
     // Assert
-    expect(coll.find).toHaveBeenCalledWith({ name: 'Carol' }, options);
+    expect(coll.find).toHaveBeenCalledWith({ name: 'Carol' }, expect.objectContaining(options));
   });
 
   it('should default filter to empty object when omitted', async () => {
@@ -250,7 +250,7 @@ describe('find', () => {
     await repo.find();
 
     // Assert
-    expect(coll.find).toHaveBeenCalledWith({}, {});
+    expect(coll.find).toHaveBeenCalledWith({}, expect.anything());
   });
 });
 
@@ -913,7 +913,7 @@ describe('aggregate', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value).toEqual([{ total: 1 }, { total: 2 }]);
-    expect(coll.aggregate).toHaveBeenCalledWith(pipeline, {});
+    expect(coll.aggregate).toHaveBeenCalledWith(pipeline, expect.anything());
   });
 
   it('should return a validation error when a result document fails outputSchema parsing', async () => {

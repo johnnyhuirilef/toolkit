@@ -198,6 +198,8 @@ const hasAdmin = await users.exists({ role: 'admin' });
 - Reads are typed but **not** parsed by Zod. Documents written by other tools, or before a schema
   change, may not match the type.
 - `projection` does not narrow the returned type.
+- `find` asks MongoDB for all its documents in one reply, up to 16 MB for each one. To change that,
+  pass `options: { batchSize }`.
 
 ## Writing
 

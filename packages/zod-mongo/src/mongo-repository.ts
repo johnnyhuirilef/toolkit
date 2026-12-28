@@ -8,7 +8,7 @@ import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
-import { ensureFilter, ensureFindQuery, toFindOptions } from './query.js';
+import { ensureFilter, ensureFindQuery, SINGLE_BATCH, toFindOptions } from './query.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
 import type { Result } from './result.js';
@@ -102,6 +102,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
         const filter = where ? ensureFilter(where) : {};
         // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
         const cursor = coll.find(filter, {
+          ...SINGLE_BATCH,
           ...sessionOptions,
           ...toFindOptions(rest),
         });
@@ -259,7 +260,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     aggregate: <Out extends ZodCompat>(pipeline: readonly Document[], outputSchema: Out) =>
       runSafe(() =>
         coll
-          .aggregate([...pipeline], sessionOptions)
+          .aggregate([...pipeline], { ...SINGLE_BATCH, ...sessionOptions })
           .toArray()
           .then((records) => records.map((r) => outputSchema.parse(r))),
       ),

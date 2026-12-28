@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
 import { createRepository, defineCollection } from '../../src/index.js';
+import type { Result } from '../../src/index.js';
 
 const schema = z.object({ name: z.string(), score: z.number() });
 
@@ -20,7 +21,10 @@ describe('find() query — integration', () => {
 
   beforeAll(async () => {
     container = await new MongoDBContainer('mongo:7').start();
-    client = new MongoClient(container.getConnectionString(), { directConnection: true });
+    client = new MongoClient(container.getConnectionString(), {
+      directConnection: true,
+      monitorCommands: true,
+    });
     await client.connect();
     database = client.db('test-find-query');
   }, 90_000);
@@ -147,5 +151,46 @@ describe('find() query — integration', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value).toEqual([]);
+  });
+
+  // MongoDB returns 101 documents first unless the command asks for more.
+  const MANY = Array.from({ length: 250 }, (_, score) => ({ name: 'Many', score }));
+  const total = z.object({ score: z.number() });
+
+  it.each<{
+    scenario: string;
+    commands: string[];
+    read: (repo: ReturnType<typeof setup>['repo']) => Promise<Result<readonly unknown[]>>;
+  }>([
+    { scenario: 'find', commands: ['find'], read: (repo) => repo.find() },
+    {
+      scenario: 'find with a limit',
+      commands: ['find'],
+      read: (repo) => repo.find({ limit: 250 }),
+    },
+    {
+      scenario: 'aggregate',
+      commands: ['aggregate'],
+      read: (repo) => repo.aggregate([{ $match: {} }], total),
+    },
+    {
+      scenario: 'find with its own batchSize',
+      commands: ['find', 'getMore'],
+      read: (repo) => repo.find({ options: { batchSize: 200 } }),
+    },
+  ])('should read many documents with $commands in $scenario', async ({ commands, read }) => {
+    // Arrange
+    const { repo } = setup();
+    await repo.insertMany(MANY);
+    const sent: string[] = [];
+    client.on('commandStarted', ({ commandName }) => sent.push(commandName));
+
+    // Act
+    const result = await read(repo);
+    client.removeAllListeners('commandStarted');
+
+    // Assert
+    expect(result).toMatchObject({ ok: true, value: { length: 250 } });
+    expect(sent).toStrictEqual(commands);
   });
 });

@@ -68,6 +68,10 @@ export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
   return query;
 };
 
+// Every read collects all its documents, so a second round trip for those after the first 101 only
+// adds latency. MongoDB still splits a reply at 16 MB. This is the largest 32-bit integer.
+export const SINGLE_BATCH = Object.freeze({ batchSize: 2 ** 31 - 1 });
+
 export const toFindOptions = <T>({ sort, limit, skip, options }: FindQuery<T>): object => ({
   ...options,
   ...shake({ sort, limit, skip }),
