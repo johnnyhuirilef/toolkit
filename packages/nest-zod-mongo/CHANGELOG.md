@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.1](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.8.0...nest-mongo-v0.8.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **nest-mongo:** accept @code-lovers/mongo 0.7 ([#139](https://github.com/johnnyhuirilef/toolkit/issues/139)) ([1fa802a](https://github.com/johnnyhuirilef/toolkit/commit/1fa802a509c97cb8df24af1d0f0e981baf623626))
+
+
+### Documentation
+
+* update the migration guides and add one from the driver ([#140](https://github.com/johnnyhuirilef/toolkit/issues/140)) ([d70999b](https://github.com/johnnyhuirilef/toolkit/commit/d70999bad0fef461cc99aa997b7d0dcae99562bd))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @code-lovers/mongo bumped to 0.7.0
+  * peerDependencies
+    * @code-lovers/mongo bumped from ^0.6.0 || ^0.7.0 to ^0.7.0
+
 ## [0.8.0](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.7.0...nest-mongo-v0.8.0) (2026-12-27)
 
 
