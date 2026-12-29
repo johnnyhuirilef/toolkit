@@ -51,6 +51,7 @@ Still choosing? See the
 - [ID strategies](#id-strategies)
 - [Indexes](#indexes)
 - [Aggregation](#aggregation)
+- [See the commands](#see-the-commands)
 - [Security](#security)
 - [API reference](#api-reference)
 
@@ -804,6 +805,29 @@ if (report.ok) {
   for (const { role, total } of report.value) console.log(role, total);
 }
 ```
+
+## See the commands
+
+To see what a repository sends to MongoDB, listen to the events of the driver:
+
+```typescript
+const client = new MongoClient(uri, { monitorCommands: true });
+
+client.on('commandStarted', ({ requestId, commandName, command }) => {
+  console.log(requestId, commandName, command);
+});
+client.on('commandSucceeded', ({ requestId, duration }) => {
+  console.log(requestId, `${duration} ms`);
+});
+client.on('commandFailed', ({ requestId, failure }) => {
+  console.error(requestId, failure);
+});
+```
+
+> [!WARNING]
+>
+> `command` contains your filters and your documents, personal data included. In production, log
+> only `commandName` and `duration`.
 
 ## Security
 

@@ -2,13 +2,11 @@
 
 ## Supported Versions
 
-Only the latest minor release of each package receives security fixes.
+Only the latest minor release of each package receives security fixes. npm shows which one it is:
 
-| Package                              | Supported version |
-| ------------------------------------ | ----------------- |
-| `@code-lovers/mongo`                 | 0.5.x             |
-| `@code-lovers/nest-mongo`            | 0.6.x             |
-| `@code-lovers/nest-ts-valid-mongodb` | 0.3.x             |
+- [`@code-lovers/mongo`](https://www.npmjs.com/package/@code-lovers/mongo)
+- [`@code-lovers/nest-mongo`](https://www.npmjs.com/package/@code-lovers/nest-mongo)
+- [`@code-lovers/nest-ts-valid-mongodb`](https://www.npmjs.com/package/@code-lovers/nest-ts-valid-mongodb)
 
 Older minor versions are not patched — upgrade to the latest minor to receive fixes.
 
