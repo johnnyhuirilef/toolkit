@@ -127,6 +127,10 @@ type OptionsSources = {
   readonly useExisting?: unknown;
 };
 
+// Arrow functions and methods have no prototype, so `new` fails on them.
+const validateClass = (value: unknown): boolean =>
+  typeof value === 'function' && 'prototype' in value;
+
 // The MongoAsyncOptions union already rejects none/several mechanisms at compile time; this
 // guards plain JS callers, so it accepts the loosest shape a caller could pass. "Provided" is
 // judged first by presence (non-nullish) alone — a `useClass: 42` alongside a valid `useFactory`
@@ -156,11 +160,15 @@ export const ensureSingleOptionsSource = <Sources extends OptionsSources>(
     throw new MongoConfigurationError(
       `MongoModule.forRootAsync() for connection "${connectionName}" received a "useFactory" option that is not a function. Pass a factory function.`,
     );
-  if (providedUseClass && typeof asyncOptions.useClass !== 'function')
+  if (providedUseFactory && /^class\b/.test(String(asyncOptions.useFactory)))
+    throw new MongoConfigurationError(
+      `MongoModule.forRootAsync() for connection "${connectionName}" received a class in "useFactory". Pass it in "useClass".`,
+    );
+  if (providedUseClass && !validateClass(asyncOptions.useClass))
     throw new MongoConfigurationError(
       `MongoModule.forRootAsync() for connection "${connectionName}" received a "useClass" option that is not a class. Pass a class implementing MongoOptionsFactory.`,
     );
-  if (providedUseExisting && typeof asyncOptions.useExisting !== 'function')
+  if (providedUseExisting && !validateClass(asyncOptions.useExisting))
     throw new MongoConfigurationError(
       `MongoModule.forRootAsync() for connection "${connectionName}" received a "useExisting" option that is not a class. Pass a class implementing MongoOptionsFactory.`,
     );

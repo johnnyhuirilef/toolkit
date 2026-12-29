@@ -407,7 +407,8 @@ To manage indexes with migrations, set `syncIndexes: false` and use
 ## Shutdown
 
 Each connection closes by itself on `app.close()`, with a timeout and retries. A failure in one is
-logged and does not block the others. To close them on `SIGTERM` too, enable the hooks:
+logged with its cause, and does not block the others. To close them on `SIGTERM` too, enable the
+hooks:
 
 ```typescript
 const app = await NestFactory.create(AppModule);

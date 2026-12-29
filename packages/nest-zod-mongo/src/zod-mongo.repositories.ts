@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import type { DynamicModule, Provider } from '@nestjs/common';
 import { isEmpty } from 'radashi';
 
+import { describeFailure } from './failure-log';
 import type { MongoConnectionOptions } from './zod-mongo.interfaces';
 import {
   getConnectionToken,
@@ -28,7 +29,7 @@ const syncCollection = async (collection: CollectionDef, database: DatabaseLike)
   const result = await syncIndexes(collection, database);
   if (!result.ok)
     Logger.warn(
-      `Index sync failed for "${collection.name}": ${result.error.message}`,
+      describeFailure(`Index sync failed for "${collection.name}"`, result.error),
       'MongoModule',
     );
 };
