@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.8.0...mongo-v0.9.0) (2026-12-29)
+
+
+### Features
+
+* **mongo:** give a value to the fields an update does not send ([#152](https://github.com/johnnyhuirilef/toolkit/issues/152)) ([1663fa0](https://github.com/johnnyhuirilef/toolkit/commit/1663fa04cffb5e9387fd526bba864f1fa130fd59))
+* **mongo:** read a large collection with pages ([#151](https://github.com/johnnyhuirilef/toolkit/issues/151)) ([eaca164](https://github.com/johnnyhuirilef/toolkit/commit/eaca164d3e4dc4b1906e6d9fe560cb9b7a5f8ce6))
+* **mongo:** read page by page with after ([#147](https://github.com/johnnyhuirilef/toolkit/issues/147)) ([f00bff8](https://github.com/johnnyhuirilef/toolkit/commit/f00bff89d62a48e122fa552718208fcdbd5a2db3))
+
+
+### Bug Fixes
+
+* **mongo:** explain what to do with an async rule of the schema ([#146](https://github.com/johnnyhuirilef/toolkit/issues/146)) ([06ea564](https://github.com/johnnyhuirilef/toolkit/commit/06ea5648b92997e3de3080720b72af2346c86573))
+* **mongo:** sort by asc and desc in a read with relations ([#149](https://github.com/johnnyhuirilef/toolkit/issues/149)) ([8e97bc4](https://github.com/johnnyhuirilef/toolkit/commit/8e97bc423637ff48b249d752245ec1cade29e494))
+
+
+### Documentation
+
+* **mongo:** show how to build a query from client input ([#150](https://github.com/johnnyhuirilef/toolkit/issues/150)) ([c3f3ace](https://github.com/johnnyhuirilef/toolkit/commit/c3f3acebbfe90af472ae7434ef88402dd2b8cb4e))
+
 ## [0.8.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.7.0...mongo-v0.8.0) (2026-12-28)
 
 

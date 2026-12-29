@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.5](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.4.4...nest-ts-valid-mongodb-v0.4.5) (2026-12-29)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @code-lovers/mongo bumped to 0.9.0
+    * @code-lovers/nest-mongo bumped to 0.8.3
+
 ## [0.4.4](https://github.com/johnnyhuirilef/toolkit/compare/nest-ts-valid-mongodb-v0.4.3...nest-ts-valid-mongodb-v0.4.4) (2026-12-28)
 
 
