@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.11.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.10.0...mongo-v0.11.0) (2026-12-29)
+
+
+### Features
+
+* **mongo:** add a database in memory for unit tests ([#166](https://github.com/johnnyhuirilef/toolkit/issues/166)) ([e47c4ae](https://github.com/johnnyhuirilef/toolkit/commit/e47c4ae316467d456c279bf078653266c5de9aa2)), closes [#72](https://github.com/johnnyhuirilef/toolkit/issues/72)
+
+
+### Bug Fixes
+
+* **mongo:** compare NaN and check operands as MongoDB in the in-memory database ([#168](https://github.com/johnnyhuirilef/toolkit/issues/168)) ([4486753](https://github.com/johnnyhuirilef/toolkit/commit/4486753acba189d969357dbc989c845b96d7c791))
+
+
+### Documentation
+
+* show how to log the commands, and correct the supported versions ([#164](https://github.com/johnnyhuirilef/toolkit/issues/164)) ([0470d6e](https://github.com/johnnyhuirilef/toolkit/commit/0470d6e9d8129e6462b3d96906ebd00d33854010))
+
 ## [0.10.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.9.0...mongo-v0.10.0) (2026-12-29)
 
 
