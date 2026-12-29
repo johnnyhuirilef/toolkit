@@ -1,18 +1,18 @@
 import { evalExpr } from 'mingo/core';
 import type { Context } from 'mingo/core';
 import * as expression from 'mingo/operators/expression';
-import { MongoServerError } from 'mongodb';
-import type { Document } from 'mongodb';
-import { isArray, isEmpty, isNullish, isPlainObject, pick } from 'radashi';
+import type { Document, MongoServerError } from 'mongodb';
+import { isArray, isDate, isEmpty, isNullish, isPlainObject, pick } from 'radashi';
 
-import { compareValues } from './value-order.js';
+import { toServerError } from './supported-options.js';
+import { compareValues, validateDouble } from './value-order.js';
 
 type Operators = Parameters<Context['addExpressionOps']>[0];
 type Options = Parameters<typeof evalExpr>[2];
 type Operator = (document: Document, operand: unknown, options: Options) => unknown;
+type ListOperator = (document: Document, operands: unknown[], options: Options) => unknown;
 
-const refuse = (message: string): MongoServerError =>
-  new MongoServerError({ message, code: 17_124 });
+const refuse = (message: string): MongoServerError => toServerError(17_124, message);
 
 const toArray = (value: unknown, operator: string): readonly unknown[] => {
   if (isArray(value)) return value;
@@ -27,6 +27,31 @@ const evaluateAll = (document: unknown, operands: unknown, options: Options): re
   isArray(operands)
     ? operands.map((operand): unknown => evalExpr(document, operand, options))
     : [evalExpr(document, operands, options)];
+
+const withArguments =
+  ({ min, max = Infinity }: { readonly min: number; readonly max?: number }) =>
+  (operator: ListOperator): Operator =>
+  (document, operands, options) => {
+    if (isArray(operands) && operands.length >= min && operands.length <= max)
+      return operator(document, operands, options);
+    throw refuse('This operator has a wrong number of arguments');
+  };
+
+// MongoDB reads the operands in order. A null ends the reading, so it hides a wrong type that
+// comes after it, but not one that comes before.
+const untilNull =
+  (operator: ListOperator): Operator =>
+  (document, operands, options) => {
+    const values = evaluateAll(document, operands, options);
+    const end = values.findIndex((value) => isNullish(value));
+    const read = end === -1 ? values : values.slice(0, end);
+    const result = operator(
+      document,
+      read.map((value) => ({ $literal: value })),
+      options,
+    );
+    return end === -1 ? result : null;
+  };
 
 const compareWith =
   (validateDifference: (difference: number) => boolean): Operator =>
@@ -97,24 +122,32 @@ const $size: Operator = (document, operand, options) =>
   toArray(evaluateOne(document, operand, options), '$size').length;
 
 const $slice: Operator = (document, operands, options) =>
-  isArray(operands) && isNullish(evalExpr(document, operands[0], options))
+  evaluateAll(document, operands, options)
+    .slice(0, 2)
+    .some((value) => isNullish(value))
     ? null
-    : expression.$slice(document, operands, options);
+    : untilNull(expression.$slice)(document, operands, options);
+
+const $add: Operator = (document, operands, options) => {
+  const values = evaluateAll(document, operands, options);
+  if (values.some((value) => isDate(value)) && values.some((value) => Number.isNaN(value)))
+    throw refuse('$add cannot add NaN to a date');
+  return expression.$add(document, operands, options);
+};
+
+// mingo gives an error for NaN.
+const $multiply: Operator = (document, operands, options) => {
+  const values = evaluateAll(document, operands, options);
+  const hasNaN = values.some((value) => Number.isNaN(value));
+  return hasNaN && values.every((value) => validateDouble(value))
+    ? Number.NaN
+    : expression.$multiply(document, operands, options);
+};
 
 /** The operators of an expression whose result is the same as in MongoDB. */
 export const EXPRESSION_OPERATORS: Operators = {
-  ...pick(expression, [
-    '$add',
-    '$arrayElemAt',
-    '$concat',
-    '$concatArrays',
-    '$ifNull',
-    '$isArray',
-    '$literal',
-    '$map',
-    '$multiply',
-    '$subtract',
-  ]),
+  ...pick(expression, ['$arrayElemAt', '$concatArrays', '$isArray', '$literal', '$map']),
+  $add,
   $allElementsTrue,
   $and,
   $cond,
@@ -128,7 +161,11 @@ export const EXPRESSION_OPERATORS: Operators = {
   $mergeObjects,
   $not,
   $or,
-  $slice,
+  $concat: untilNull(expression.$concat),
+  $ifNull: withArguments({ min: 2 })(expression.$ifNull),
+  $multiply: untilNull($multiply),
+  $slice: withArguments({ min: 2, max: 3 })($slice),
+  $subtract: withArguments({ min: 2, max: 2 })(expression.$subtract),
   $lt: compareWith((difference) => difference < 0),
   $lte: compareWith((difference) => difference <= 0),
   $ne: compareWith((difference) => difference !== 0),

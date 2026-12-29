@@ -36,7 +36,7 @@ type FindOptions = {
 type ModifyOptions = Pick<FindOptions, 'sort'> & {
   readonly upsert?: boolean;
   readonly returnDocument?: 'before' | 'after';
-  readonly arrayFilters?: Document[];
+  readonly arrayFilters?: readonly Document[];
 };
 
 const toStages = (

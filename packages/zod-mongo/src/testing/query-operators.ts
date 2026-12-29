@@ -6,7 +6,7 @@ import { isArray, isEmpty, isNumber, isPlainObject, isRegExp } from 'radashi';
 import { asBoolean } from './expression-operators.js';
 import { toKey, valuesAt, wholeValuesAt } from './stored-values.js';
 import { UnsupportedInMemoryError } from './supported-options.js';
-import { compareValues, validateSameType } from './value-order.js';
+import { compareValues, validateComparable, validateSameType } from './value-order.js';
 
 type Options = Parameters<typeof query.$eq>[2];
 type Test = (document: Document) => boolean;
@@ -72,7 +72,7 @@ const compareWith =
     if (isArray(value)) throw new UnsupportedInMemoryError('the comparison of whole arrays');
     return (document) =>
       valuesAt(document, path).some(
-        (item) => validateSameType(item, value) && validateDifference(compareValues(item, value)),
+        (item) => validateComparable(item, value) && validateDifference(compareValues(item, value)),
       );
   };
 

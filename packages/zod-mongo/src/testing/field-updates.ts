@@ -1,11 +1,11 @@
-import { MongoInvalidArgumentError, MongoServerError } from 'mongodb';
+import { MongoInvalidArgumentError } from 'mongodb';
 import type { Document } from 'mongodb';
-import { isArray, isEmpty, isNumber, isPlainObject } from 'radashi';
+import { isArray, isEmpty, isPlainObject } from 'radashi';
 
 import { toKey } from './stored-values.js';
 import type { Stored } from './stored-values.js';
-import { UnsupportedInMemoryError } from './supported-options.js';
-import { compareValues } from './value-order.js';
+import { toServerError, UnsupportedInMemoryError } from './supported-options.js';
+import { compareValues, validateDouble } from './value-order.js';
 
 type Change = (value: unknown) => unknown;
 
@@ -21,19 +21,16 @@ export type UpdateContext = {
   readonly arrayFilters: readonly Document[];
 };
 
-const refuse = (code: number, message: string): MongoServerError =>
-  new MongoServerError({ message, code });
-
 const toList = (value: unknown, operator: string): readonly unknown[] => {
   if (value === undefined) return [];
   if (isArray(value)) return value;
-  throw refuse(2, `Cannot apply ${operator} to a value that is not an array`);
+  throw toServerError(2, `Cannot apply ${operator} to a value that is not an array`);
 };
 
 const toNumber = (value: unknown, operator: string): number => {
-  if (isNumber(value)) return value;
+  if (validateDouble(value)) return value;
   if (isPlainObject(value) || typeof value !== 'object' || value === null)
-    throw refuse(14, `Cannot apply ${operator} to a value that is not a number`);
+    throw toServerError(14, `Cannot apply ${operator} to a value that is not a number`);
   throw new UnsupportedInMemoryError(`${operator} with this BSON type`);
 };
 
@@ -72,7 +69,7 @@ const addToSet =
   (operand: unknown): Change =>
   (value) => {
     const { $each, ...others } = toModifiers(operand);
-    if (!isEmpty(others)) throw refuse(2, '$addToSet takes only $each');
+    if (!isEmpty(others)) throw toServerError(2, '$addToSet takes only $each');
     const stored = toList(value, '$addToSet');
     const known = new Set(stored.map((item) => toKey(item)));
     const added = new Map(toList($each, '$each').map((item) => [toKey(item), item]));
@@ -85,7 +82,8 @@ const withoutItems =
     value === undefined ? undefined : toList(value, operator).filter((item) => !validateGone(item));
 
 const pull = (condition: unknown, { validateMatch }: UpdateContext): Change => {
-  if (isPlainObject(condition) && '$not' in condition) throw refuse(2, 'unknown operator $not');
+  if (isPlainObject(condition) && '$not' in condition)
+    throw toServerError(2, 'unknown operator $not');
   const key = toKey(condition);
   const isDocument =
     isPlainObject(condition) && !Object.keys(condition).some((name) => name.startsWith('$'));
@@ -109,7 +107,7 @@ const keepExtreme =
 const pop =
   (operand: unknown): Change =>
   (value) => {
-    if (operand !== 1 && operand !== -1) throw refuse(9, '$pop expects 1 or -1');
+    if (operand !== 1 && operand !== -1) throw toServerError(9, '$pop expects 1 or -1');
     if (value === undefined) return;
     const stored = toList(value, '$pop');
     return operand === 1 ? stored.slice(0, -1) : stored.slice(1);
@@ -151,7 +149,8 @@ const modifyAt = (
   const modify = (child: unknown): unknown => modifyAt(child, rest, target, context);
   if (field === '$') throw new UnsupportedInMemoryError('the positional operator "$"');
   if (field.startsWith('$[')) {
-    if (!isArray(value)) throw refuse(2, `The path '${target.path}' must exist and be an array`);
+    if (!isArray(value))
+      throw toServerError(2, `The path '${target.path}' must exist and be an array`);
     const id = field.slice(2, -1);
     const filter = context.arrayFilters.find((item) => toIdentifier(item) === id);
     return value.map((item: unknown) =>
@@ -168,7 +167,7 @@ const modifyAt = (
   }
   if (value !== undefined && !isPlainObject(value)) {
     if (target.ignoresPath) return value;
-    throw refuse(28, `Cannot create field '${field}' in the path '${target.path}'`);
+    throw toServerError(28, `Cannot create field '${field}' in the path '${target.path}'`);
   }
   const child = modify(value && Reflect.get(value, field));
   if (child !== undefined) return { ...value, [field]: child };
@@ -183,23 +182,23 @@ const ensureArrayFilters = (paths: readonly string[], { arrayFilters }: UpdateCo
   );
   const given = new Set(arrayFilters.map((filter) => toIdentifier(filter)));
   if (given.size < arrayFilters.length)
-    throw refuse(9, 'Found several array filters with the same identifier');
+    throw toServerError(9, 'Found several array filters with the same identifier');
   if ([...used].some((id) => !given.has(id)))
-    throw refuse(2, 'No array filter found for an identifier of the update');
+    throw toServerError(2, 'No array filter found for an identifier of the update');
   if ([...given].some((id) => !used.has(id)))
-    throw refuse(9, 'An array filter was not used in the update');
+    throw toServerError(9, 'An array filter was not used in the update');
 };
 
 const ensureNoConflict = (paths: readonly string[]): void => {
   if (paths.some((path) => path.split('.').includes('')))
-    throw refuse(56, 'The path of an update has an empty field');
+    throw toServerError(56, 'The path of an update has an empty field');
   const conflict = paths.find((path, position) =>
     paths.some(
       (other, index) => index !== position && (other === path || other.startsWith(`${path}.`)),
     ),
   );
   if (conflict !== undefined)
-    throw refuse(40, `Updating the path '${conflict}' would create a conflict`);
+    throw toServerError(40, `Updating the path '${conflict}' would create a conflict`);
 };
 
 const toRenamed = (document: Stored, from: string, to: unknown): readonly FieldChange[] => {
@@ -221,7 +220,8 @@ const toFieldChanges = (
   Object.entries(update).flatMap(([operator, fields]: [string, unknown]) => {
     if (!operator.startsWith('$'))
       throw new MongoInvalidArgumentError('Update document requires atomic operators');
-    if (!isPlainObject(fields)) throw refuse(9, `Modifiers of ${operator} must be an object`);
+    if (!isPlainObject(fields))
+      throw toServerError(9, `Modifiers of ${operator} must be an object`);
     // It has an effect only on the document that an upsert creates.
     if (operator === '$setOnInsert') return [];
     const entries: readonly (readonly [string, unknown])[] = Object.entries(fields);
