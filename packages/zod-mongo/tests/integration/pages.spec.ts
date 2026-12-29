@@ -235,17 +235,19 @@ describe('pages', () => {
   it('should read inside a session', async () => {
     // Arrange
     const { posts } = await setup();
+    const session = client.startSession();
+    session.startTransaction();
 
     // Act
-    const pages = await client.withSession((session) =>
-      session.withTransaction(async () => {
-        await posts.session(session).deleteMany({ score: 0 });
-        return readPages(posts.session(session).pages({ size: 4 }));
-      }),
-    );
+    await posts.session(session).deleteMany({ score: 0 });
+    const pages = await readPages(posts.session(session).pages({ size: 4 }));
+    const outside = await readPages(posts.pages());
+    await session.abortTransaction();
+    await session.endSession();
 
     // Assert
     expect(pages.flat()).toHaveLength(6);
+    expect(outside.flat()).toHaveLength(TOTAL);
   });
 
   it.each([
