@@ -3,6 +3,7 @@ import { group, isEmpty, isObject, mapValues, omit, pick, shake } from 'radashi'
 
 import type { CollectionDef } from './collection.js';
 import type { ZodCompat } from './compat/zod.js';
+import type { IsUnion } from './document-types.js';
 import { InvalidFieldError, InvalidQueryError, validateIssues } from './errors.js';
 import type { DbError } from './errors.js';
 import { attempt } from './run-safe.js';
@@ -82,16 +83,10 @@ type ChangeOf<Stored, Input> =
   | RemoveOf<Stored>
   | UnsetOf<Stored>;
 
-// In a collection of several shapes, the stored one is unknown until the write.
-export type IsUnion<Type, Whole = Type> = Type extends Whole
-  ? [Whole] extends [Type]
-    ? false
-    : true
-  : never;
-
 type PatchOf<Stored, Input> = {
   readonly [Key in keyof Input]?:
     | Input[Key]
+    // In a collection of several shapes, the stored one is unknown until the write.
     | (IsUnion<Stored> extends false
         ? Key extends keyof Stored
           ? ChangeOf<Stored[Key], Input[Key]>

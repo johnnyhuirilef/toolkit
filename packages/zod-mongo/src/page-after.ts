@@ -1,10 +1,8 @@
 import type { Binary, Document, ObjectId } from 'mongodb';
 import { get, isArray, isEmpty, isNullish, isPlainObject, isRegExp } from 'radashi';
 
+import type { IsUnion, KeyOf } from './document-types.js';
 import { InvalidQueryError } from './errors.js';
-import type { IsUnion } from './field-changes.js';
-import type { KeyOf } from './query.js';
-import type { Order } from './read-request.js';
 
 // MongoDB only compares values of the same type, so a page would skip the documents whose value is
 // null, missing or of another type.
@@ -46,6 +44,9 @@ export type After<T, S> = [S] extends [{ readonly _id: unknown }]
     ? { readonly [Key in KeyOf<S> & keyof T]: T[Key] }
     : 'Sort by fields that always have one value, of one type.'
   : 'Add _id at the end of the sort. It decides the order of documents with equal values.';
+
+/** The direction of each field. `object` is MongoDB's `{ $meta: 'textScore' }`. */
+export type Order = Readonly<Record<string, 1 | -1 | object>>;
 
 const COMPARISONS: ReadonlyMap<unknown, '$gt' | '$lt'> = new Map<unknown, '$gt' | '$lt'>([
   [1, '$gt'],

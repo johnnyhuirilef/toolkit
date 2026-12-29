@@ -7,11 +7,10 @@ import type {
   SortDirection,
 } from 'mongodb';
 
+import type { KeyOf } from './document-types.js';
 import type { EveryField, ExactFields, Fields } from './fields.js';
 import type { After } from './page-after.js';
 
-/** The keys of every member of a union, where `keyof` keeps only the shared ones. */
-export type KeyOf<T> = T extends unknown ? keyof T & string : never;
 type NestedPath<T> = `${KeyOf<T>}.${string}`;
 
 // The driver's operators have an index signature, so on their own they accept `{ $gtt: 1 }`.

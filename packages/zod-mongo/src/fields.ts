@@ -1,10 +1,8 @@
 import type { Document } from 'mongodb';
 import { first, isEmpty, isPlainObject, shake, unique } from 'radashi';
 
+import type { IsUnion, KeyOf, Leaf, ObjectIn, ValueAt } from './document-types.js';
 import { InvalidQueryError } from './errors.js';
-import type { IsUnion } from './field-changes.js';
-import type { Leaf, ObjectIn, ValueAt } from './indexes.js';
-import type { KeyOf } from './query.js';
 
 /** The absence of a selection: the whole document. */
 export type EveryField = Readonly<Record<never, never>>;
