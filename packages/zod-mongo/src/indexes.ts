@@ -124,6 +124,7 @@ const emptyMigration = () => dedent`
   }
 `;
 
+// `dropIndexes` of the driver takes no names: it drops every index of the collection.
 const indexMigration = (name: string, specs: string, names: string) => dedent`
   'use strict'
 
@@ -132,7 +133,7 @@ const indexMigration = (name: string, specs: string, names: string) => dedent`
       await db.collection(${name}).createIndexes(${specs})
     },
     async down(db) {
-      await db.collection(${name}).dropIndexes(${names})
+      await db.command({ dropIndexes: ${name}, index: ${names} })
     },
   }
 `;
@@ -145,8 +146,6 @@ export const generateIndexMigration = (collection: CollectionDef): string => {
     collection.indexes.map((description) => toIndexSource(description)),
     ']',
   );
-  // ponytail: respect the name if provided — MongoDB stores the index under that name,
-  // so dropIndexes must use the same name or the rollback is a silent no-op
   const names = JSON.stringify(
     collection.indexes.map(
       ({ name, key }) =>

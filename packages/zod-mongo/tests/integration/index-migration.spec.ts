@@ -30,7 +30,7 @@ const Totals = defineCollection('totals', {
 
 const NAMES = ['_id_', 'name_1_2024_-1', 'email_1_name_1'];
 
-describe('the order of the fields of an index in MongoDB', () => {
+describe('the declared indexes in MongoDB', () => {
   let container: StartedMongoDBContainer;
   let client: MongoClient;
 
@@ -57,7 +57,7 @@ describe('the order of the fields of an index in MongoDB', () => {
     return { database, migration: target.exports, namesOf };
   };
 
-  it('should be the declared one when the indexes are synchronized', async () => {
+  it('should keep the order of the fields when the indexes are synchronized', async () => {
     const { database, namesOf } = setup();
 
     const result = await syncIndexes(Totals, database);
@@ -66,7 +66,7 @@ describe('the order of the fields of an index in MongoDB', () => {
     expect(await namesOf()).toStrictEqual(NAMES);
   });
 
-  it('should be the declared one when the migration creates the indexes', async () => {
+  it('should keep the order of the fields when the migration creates the indexes', async () => {
     const { database, migration, namesOf } = setup();
 
     await migration.up?.(database);
@@ -74,12 +74,13 @@ describe('the order of the fields of an index in MongoDB', () => {
     expect(await namesOf()).toStrictEqual(NAMES);
   });
 
-  it('should drop every index when the migration is undone', async () => {
+  it('should drop only the indexes of the migration when it is undone', async () => {
     const { database, migration, namesOf } = setup();
-    await syncIndexes(Totals, database);
+    await database.collection('totals').createIndex({ createdAt: 1 });
+    await migration.up?.(database);
 
     await migration.down?.(database);
 
-    expect(await namesOf()).toStrictEqual(['_id_']);
+    expect(await namesOf()).toStrictEqual(['_id_', 'createdAt_1']);
   });
 });

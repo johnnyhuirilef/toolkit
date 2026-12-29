@@ -769,6 +769,16 @@ writeFileSync('migrations/20260101-users-indexes.js', generateIndexMigration(Use
 
 `syncIndexes` only adds indexes. It does not drop the ones you remove from the definition.
 
+> [!WARNING]
+>
+> Migration files generated with version 0.11.0 or earlier drop **every** index of the collection
+> when you undo them, except the one of `_id`. In those files, change the line of `down` that has
+> `dropIndexes([...])` to this one, with the same names:
+>
+> ```js
+> await db.command({ dropIndexes: 'users', index: ['email_1'] });
+> ```
+
 ### Find the indexes that are missing
 
 `missingIndexes` compares your [relations](#relations) with the indexes you declare. Use it in a
