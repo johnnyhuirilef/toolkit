@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.1](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.0...mongo-v0.11.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **mongo:** drop only the indexes of the migration when it is undone ([#171](https://github.com/johnnyhuirilef/toolkit/issues/171)) ([6d901dc](https://github.com/johnnyhuirilef/toolkit/commit/6d901dc4c1eb24efd8a2b905af69e2f8b5d6650d))
+* **mongo:** keep the order of an index when a field name is a whole number ([#169](https://github.com/johnnyhuirilef/toolkit/issues/169)) ([e609cf2](https://github.com/johnnyhuirilef/toolkit/commit/e609cf2c3b88c30448694c693e28882001988a8a))
+
 ## [0.11.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.10.0...mongo-v0.11.0) (2026-12-29)
 
 
