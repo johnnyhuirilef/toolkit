@@ -1,7 +1,7 @@
 import { ObjectId } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 
-import { toPage } from '../../src/page-after.js';
+import { toReadRequest } from '../../src/read-request.js';
 
 const setup = () => ({
   _id: new ObjectId('64b7f0c2a1b2c3d4e5f60718'),
@@ -11,7 +11,7 @@ const setup = () => ({
 
 type Refused = {
   readonly scenario: string;
-  readonly query: Parameters<typeof toPage>[0];
+  readonly query: Parameters<typeof toReadRequest>[0];
   readonly message: string;
 };
 
@@ -79,16 +79,20 @@ const REFUSED: readonly Refused[] = [
   },
 ];
 
-describe('toPage', () => {
+describe('toReadRequest', () => {
   it('should ask for what comes after the document, in the direction of each field', () => {
     // Arrange
     const { _id, sort, createdAt } = setup();
 
     // Act
-    const page = toPage({ sort, limit: 2, after: { createdAt, _id, title: 'not in the sort' } });
+    const page = toReadRequest({
+      sort,
+      limit: 2,
+      after: { createdAt, _id, title: 'not in the sort' },
+    });
 
     // Assert
-    expect(page).toStrictEqual({
+    expect(page).toMatchObject({
       sort,
       limit: 2,
       where: {
@@ -110,7 +114,11 @@ describe('toPage', () => {
     const { _id } = setup();
 
     // Act
-    const page = toPage({ where: { $or: [{ a: 1 }] }, sort: { _id: 'desc' }, after: { _id } });
+    const page = toReadRequest({
+      where: { $or: [{ a: 1 }] },
+      sort: { _id: 'desc' },
+      after: { _id },
+    });
 
     // Assert
     expect(page.where).toStrictEqual({
@@ -123,15 +131,15 @@ describe('toPage', () => {
     const { sort } = setup();
 
     // Act
-    const page = toPage({ where: { a: 1 }, sort, after: undefined });
+    const page = toReadRequest({ where: { a: 1 }, sort, after: undefined });
 
     // Assert
-    expect(page).toStrictEqual({ where: { a: 1 }, sort });
+    expect(page).toMatchObject({ where: { a: 1 }, sort });
   });
 
   it.each(REFUSED)('should refuse the page when $scenario', ({ query, message }) => {
     // Act
-    const act = () => toPage(query);
+    const act = () => toReadRequest(query);
 
     // Assert
     expect(act).toThrow(message);

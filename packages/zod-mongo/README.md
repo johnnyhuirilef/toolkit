@@ -204,6 +204,8 @@ const hasAdmin = await users.exists({ role: 'admin' });
   change, may not match the type.
 - `find` asks MongoDB for all its documents in one reply, up to 16 MB for each one. To change that,
   pass `options: { batchSize }`.
+- `sort`, `limit` and `skip` go in the query itself, and `options` refuses them. `limit` and `skip`
+  must be whole numbers from 0, and a `limit` of 0 means no limit.
 
 ### Read only some fields
 
@@ -882,10 +884,10 @@ error classes are `ConfigurationError` and `NotFoundError`.
 
 | Method                                                      | Result value                | `options` type     |
 | ----------------------------------------------------------- | --------------------------- | ------------------ |
-| `findById(id, options?)`                                    | `Doc \| null`               | `FindOptions`      |
-| `findOne({ where, sort?, skip?, options? })`                | `Doc \| null`               | `FindOptions`      |
-| `find({ where?, sort?, limit?, skip?, after?, options? }?)` | `Doc[]`                     | `FindOptions`      |
-| `pages({ where?, sort?, size?, after?, options? }?)`        | `Pages<Doc>`                | `FindOptions`      |
+| `findById(id, options?)`                                    | `Doc \| null`               | `ReadOptions`      |
+| `findOne({ where, sort?, skip?, options? })`                | `Doc \| null`               | `ReadOptions`      |
+| `find({ where?, sort?, limit?, skip?, after?, options? }?)` | `Doc[]`                     | `ReadOptions`      |
+| `pages({ where?, sort?, size?, after?, options? }?)`        | `Pages<Doc>`                | `ReadOptions`      |
 | `count(filter?)`                                            | `number`                    |                    |
 | `exists(filter)`                                            | `boolean`                   |                    |
 | `insert(data)`                                              | `Doc`                       |                    |

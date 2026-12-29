@@ -1,9 +1,10 @@
 import type { Binary, Document, ObjectId } from 'mongodb';
-import { get, isArray, isEmpty, isNullish, isPlainObject, isRegExp, omit } from 'radashi';
+import { get, isArray, isEmpty, isNullish, isPlainObject, isRegExp } from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
 import type { IsUnion } from './field-changes.js';
 import type { KeyOf } from './query.js';
+import type { Order } from './read-request.js';
 
 // MongoDB only compares values of the same type, so a page would skip the documents whose value is
 // null, missing or of another type.
@@ -48,11 +49,7 @@ export type After<T, S> = [S] extends [{ readonly _id: unknown }]
 
 const COMPARISONS: ReadonlyMap<unknown, '$gt' | '$lt'> = new Map<unknown, '$gt' | '$lt'>([
   [1, '$gt'],
-  ['asc', '$gt'],
-  ['ascending', '$gt'],
   [-1, '$lt'],
-  ['desc', '$lt'],
-  ['descending', '$lt'],
 ]);
 
 type Step = {
@@ -87,8 +84,8 @@ const toFilter = (steps: readonly Step[]): Document => ({
 const toBound = ([first]: readonly Step[]): Document =>
   first ? { [first.field]: { [`${first.comparison}e`]: first.value } } : {};
 
-const ensureOrder = (sort: unknown): readonly Omit<Step, 'value'>[] => {
-  const order = isPlainObject(sort) ? Object.entries(sort) : [];
+const ensureOrder = (sort: Order | undefined): readonly Omit<Step, 'value'>[] => {
+  const order = Object.entries(sort ?? {});
   if (order.at(-1)?.[0] !== '_id')
     throw new InvalidQueryError(
       '"after" needs a sort that ends in _id, such as { createdAt: -1, _id: -1 }.',
@@ -106,24 +103,19 @@ const ensureAfter = (after: unknown): object => {
 };
 
 type Paged = {
-  readonly where?: object;
-  readonly sort?: unknown;
-  readonly skip?: number;
-  readonly after?: unknown;
-  readonly options?: object;
+  readonly where: object | undefined;
+  readonly sort: Order | undefined;
+  readonly skip: number | undefined;
 };
 
-/** Turns `after` into a condition of `where`. */
-export const toPage = <Query extends Paged>(query: Query): Omit<Query, 'after'> => {
-  if (!('after' in query)) return query;
-  if (query.skip || get(query.options, 'skip'))
-    throw new InvalidQueryError('"after" cannot be combined with "skip".');
+/** Makes a request start after a document. With `undefined`, it is the first page. */
+export const startAfter = <Request extends Paged>(request: Request, after: unknown): Request => {
+  if (request.skip) throw new InvalidQueryError('"after" cannot be combined with "skip".');
   // Also for the first page, so a wrong sort fails before the second one.
-  const order = ensureOrder(query.sort);
-  const firstPage = omit(query, ['after']);
-  if (query.after === undefined) return firstPage;
-  const last = ensureAfter(query.after);
+  const order = ensureOrder(request.sort);
+  if (after === undefined) return request;
+  const last = ensureAfter(after);
   const steps = order.map((step) => ({ ...step, value: ensureComparable(last, step.field) }));
-  const conditions = [query.where ?? {}, toBound(steps), toFilter(steps)];
-  return { ...firstPage, where: { $and: conditions.filter((item) => !isEmpty(item)) } };
+  const conditions = [request.where ?? {}, toBound(steps), toFilter(steps)];
+  return { ...request, where: { $and: conditions.filter((item) => !isEmpty(item)) } };
 };
