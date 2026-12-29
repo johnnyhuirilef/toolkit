@@ -8,6 +8,8 @@ import { toProjection, toSelection } from './fields.js';
 import type { EveryField, Fields, Selected, Selection } from './fields.js';
 import { createRepository } from './mongo-repository.js';
 import { toPage } from './page-after.js';
+import { toPages } from './pages.js';
+import type { ById, PageOrder, Pages, PagesOptions, PagesSort } from './pages.js';
 import { LINKS, loadQueried, validateQueried } from './queried-relations.js';
 import type { Aggregate, RelationPlan } from './queried-relations.js';
 import {
@@ -54,7 +56,7 @@ type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact, F> = Omit<
 
 type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extends Name<C>> = Omit<
   Repository<C[Key]>,
-  'find' | 'findOne' | 'count' | 'exists' | 'session'
+  'find' | 'findOne' | 'pages' | 'count' | 'exists' | 'session'
 > & {
   find<
     const S extends Sort<Select<C[Key]>>,
@@ -82,6 +84,19 @@ type BoundRepository<C extends Collections, R extends RelationMap<C>, Key extend
       'where' | 'limit'
     > & { readonly where: RelatedWhere<C, R, Key> },
   ): Promise<Result<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>> | null>>;
+  pages<
+    const S extends PagesSort<Select<C[Key]>> = ById,
+    const W extends With<C, R, Key> = Record<never, never>,
+    const F extends Fields<Select<C[Key]>> = EveryField,
+  >(
+    query?: Pick<
+      RelatedQuery<C[Key], RelatedWhere<C, R, Key>, W, ExactWith<C, R, Key, W>, F>,
+      'where' | 'with' | 'fields'
+    > &
+      PageOrder<Select<C[Key]>, S> & {
+        readonly options?: PagesOptions<keyof W extends never ? ReadOptions : AggregateOptions>;
+      },
+  ): Pages<WithRelations<C, R, Key, W, Selected<Select<C[Key]>, F>>>;
   count(filter?: RelatedWhere<C, R, Key>): Promise<Result<number>>;
   exists(filter: RelatedWhere<C, R, Key>): Promise<Result<boolean>>;
   session(clientSession: ClientSession): BoundRepository<C, R, Key>;
@@ -444,6 +459,8 @@ export const createRepositories = <Definition extends AnyRelations>(
           const { where, ...rest } = toPage(ensureFindQuery(query, extra, RELATED_PAGE_KEYS));
           return read({ ...rest, ...shake({ where }) });
         }),
+      pages: (query: UntypedQuery = {}, ...extra: unknown[]) =>
+        toPages(async (request) => read(toPage(request)), query, extra, ['with']),
       findOne: (query: UntypedQuery, ...extra: unknown[]) =>
         runSafe(async () => {
           ensureFilter(ensureFindQuery(query, extra, RELATED_KEYS).where);

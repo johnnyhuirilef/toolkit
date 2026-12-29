@@ -19,6 +19,7 @@ export { createRepositories } from './related-repository.js';
 export type { RelatedRepository, Repositories } from './related-repository.js';
 export { append, increment, remove, unset } from './field-changes.js';
 export type { Append, Increment, Patch, Remove, Unset } from './field-changes.js';
+export type { Pages } from './pages.js';
 export type { PatchManyOptions, PatchOneOptions } from './patch-options.js';
 export type { Fields, Selected } from './fields.js';
 export type { FindOneQuery, FindQuery, ReadOptions, Sort, Where } from './query.js';

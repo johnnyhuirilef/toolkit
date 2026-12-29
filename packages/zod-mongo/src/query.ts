@@ -66,7 +66,10 @@ export type FieldSelection<T, F> = {
   readonly fields?: F & ExactFields<T, F>;
 };
 
-type UnknownFields<T, S> = Exclude<KeyOf<S>, KeyOf<T> | NestedPath<T>>;
+/** Refuses the fields that the document does not have. */
+export type KnownSort<T, S> = Readonly<
+  Partial<Record<Exclude<KeyOf<S>, KeyOf<T> | NestedPath<T>>, never>>
+>;
 
 // `sort` is here twice. With one `S & ...`, TypeScript can infer only the first member of a union.
 export type Page<T, S> = {
@@ -77,7 +80,7 @@ export type Page<T, S> = {
    * that ends in `_id`. `undefined` gives the first page.
    */
   readonly after: After<T, S> | undefined;
-} & { readonly sort: Readonly<Partial<Record<UnknownFields<T, S>, never>>> };
+} & { readonly sort: KnownSort<T, S> };
 
 /** A query for whole documents. Pass `fields` to `find` itself, which infers the result from it. */
 export type FindQuery<T> = {
@@ -142,7 +145,7 @@ export const ensureReadOptions = <Options extends object>(options: Options): Opt
   return options;
 };
 
-type UntypedFind = {
+export type UntypedFind = {
   readonly fields?: unknown;
   readonly sort?: unknown;
   readonly limit?: number;

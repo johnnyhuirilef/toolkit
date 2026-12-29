@@ -259,6 +259,37 @@ when someone writes in between. `after` starts at the right place.
   you stored before that field was required: the types cannot see them.
 - It does not work with `skip`, in `findOne`, or inside `with`.
 
+### Read a large collection
+
+`find` brings every document to memory. `pages` gives them in groups, one after another:
+
+```typescript
+const inactive = users.pages({
+  where: { active: false },
+  fields: { email: true },
+  size: 500,
+});
+
+for await (const page of inactive) {
+  if (!page.ok) return page;
+  await sendEmails(page.value); // readonly { _id, email }[]
+}
+```
+
+`inactive` only describes the read. Nothing reaches the database until a `for await`, and each one
+reads again from the start.
+
+- It takes `where`, `sort`, `fields` and `options`, and `with` when you have
+  [relations](#relations).
+- `size` is 1000 if you do not pass it. Without `sort`, the pages follow the `_id`.
+- `sort` has the rules of [`after`](#read-page-by-page): it ends in `_id`, and its fields always
+  have one value. Declare an index for it, because every page is a query.
+- An error is the last value. To go on after it, pass the last document you used as `after`.
+- Leaving the loop early is safe: nothing stays open between pages. For the same reason, you can
+  take as long as you need with each one.
+- It is not a snapshot. A document that changes its place in the sort during the read can come twice
+  or never, and the `_id` never changes its place.
+
 ## Writing
 
 ### Insert
@@ -765,6 +796,7 @@ To report a vulnerability, follow the
 | `findById(id, options?)`                                    | `Doc \| null`               | `FindOptions`      |
 | `findOne({ where, sort?, skip?, options? })`                | `Doc \| null`               | `FindOptions`      |
 | `find({ where?, sort?, limit?, skip?, after?, options? }?)` | `Doc[]`                     | `FindOptions`      |
+| `pages({ where?, sort?, size?, after?, options? }?)`        | `Pages<Doc>`                | `FindOptions`      |
 | `count(filter?)`                                            | `number`                    |                    |
 | `exists(filter)`                                            | `boolean`                   |                    |
 | `insert(data)`                                              | `Doc`                       |                    |
