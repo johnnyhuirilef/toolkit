@@ -458,27 +458,28 @@ message. The driver's message goes to the server log.
 
 ## Testing
 
-Replace a repository through its token. No database is needed:
+Give the module a repository over a database in memory. It needs `mingo` as a development
+dependency, and no server:
 
 ```typescript
 import { Test } from '@nestjs/testing';
-import { getRepositoryToken, ok } from '@code-lovers/nest-mongo';
+import { createRepository } from '@code-lovers/mongo';
+import { createInMemoryDatabase } from '@code-lovers/mongo/testing';
+import { getRepositoryToken } from '@code-lovers/nest-mongo';
 import { Users } from './user.collection';
 import { UserService } from './user.service';
 
 const setup = async () => {
+  const users = createRepository(Users, createInMemoryDatabase());
   const module = await Test.createTestingModule({
-    providers: [
-      UserService,
-      {
-        provide: getRepositoryToken(Users.name),
-        useValue: { insert: async (data: object) => ok({ _id: 'user-1', ...data }) },
-      },
-    ],
+    providers: [UserService, { provide: getRepositoryToken(Users.name), useValue: users }],
   }).compile();
-  return module.get(UserService);
+  return { users, sut: module.get(UserService) };
 };
 ```
+
+It runs the real repository: see
+[what it can and cannot do](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#testing).
 
 For a named connection, use `getRepositoryToken(Events.name, 'analytics')`. Always get tokens from
 the helpers instead of writing the string.
