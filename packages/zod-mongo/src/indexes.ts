@@ -1,6 +1,7 @@
 import type { IndexDescription, IndexDirection } from 'mongodb';
 import { dedent, isEmpty, isNullish, isObject, tryit } from 'radashi';
 
+import { openCollection } from './collection-like.js';
 import type { DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
 import type { KeyOf, ObjectIn, ValueAt } from './document-types.js';
@@ -74,7 +75,7 @@ export const syncIndexes = async (
 ): Promise<Result<void>> => {
   if (isEmpty(collection.indexes)) return ok(void 0);
   const [error] = await tryit(() =>
-    database.collection(collection.name).createIndexes([...collection.indexes]),
+    openCollection(database, collection.name).createIndexes([...collection.indexes]),
   )();
   return isNullish(error) ? ok(void 0) : err(toDbError(error));
 };

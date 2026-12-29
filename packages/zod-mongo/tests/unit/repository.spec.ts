@@ -104,7 +104,6 @@ const setupCustomId = (overrides: Partial<CollectionLike<CustomIdDoc>> = {}) => 
 const makeCollection = <Doc extends Document = TestDoc>(
   overrides: Partial<CollectionLike<Doc>> = {},
 ): CollectionLike<Doc> => ({
-  findOne: vi.fn().mockResolvedValue(null),
   find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
   findOneAndUpdate: vi.fn().mockResolvedValue(null),
   findOneAndReplace: vi.fn().mockResolvedValue(null),
@@ -115,6 +114,7 @@ const makeCollection = <Doc extends Document = TestDoc>(
   insertMany: vi.fn().mockResolvedValue({ insertedCount: 0 }),
   countDocuments: vi.fn().mockResolvedValue(0),
   aggregate: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+  createIndexes: vi.fn().mockResolvedValue([]),
   ...overrides,
 });
 

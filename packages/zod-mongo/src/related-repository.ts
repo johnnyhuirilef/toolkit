@@ -1,7 +1,8 @@
 import type { AggregateOptions, ClientSession, Document } from 'mongodb';
 import { isObject, mapValues, omit, shake } from 'radashi';
 
-import type { CollectionLike, DatabaseLike } from './collection-like.js';
+import { openCollection } from './collection-like.js';
+import type { DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
 import { ConfigurationError } from './errors.js';
 import type { EveryField, Fields, Selected } from './fields.js';
@@ -160,8 +161,10 @@ export const createRepositories = <Definition extends AnyRelations>(
       return [...(await complete(aggregateIn(database, omit(options, ['hint'])), documents))];
     };
 
-    const collection: CollectionLike<Document> = database.collection(definition.name);
-    const readPlain = readWithFind<Document>(collection, shake({ session }));
+    const readPlain = readWithFind<Document>(
+      openCollection(database, definition.name),
+      shake({ session }),
+    );
 
     // Without relations this is a plain find(), so it keeps every driver option.
     const read = async (requested: ReadRequest): Promise<Document[]> => {

@@ -1,7 +1,8 @@
 import type { ClientSession, Document } from 'mongodb';
 import { isNullish, omit, shake } from 'radashi';
 
-import type { CollectionLike, DatabaseLike } from './collection-like.js';
+import { openCollection } from './collection-like.js';
+import type { DatabaseLike } from './collection-like.js';
 import type { CollectionDef, Doc } from './collection.js';
 import { findOneAndModify } from './compat/driver.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
@@ -50,7 +51,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
   ensureCollectionDefinition(collection);
   ensureDatabaseLike(database);
   type TDoc = Doc<Schema, Id>;
-  const coll: CollectionLike<TDoc> = database.collection<TDoc>(collection.name);
+  const coll = openCollection<TDoc>(database, collection.name);
   const schema = collection.schema;
   const idStrategy = collection.id;
   const sessionOptions = shake({ session });

@@ -24,6 +24,10 @@ type FindOneAndModifyOp =
 const isWrapped = <T>(raw: FindOneAndResult<T>): raw is { readonly value?: T | null } =>
   !isNullish(raw) && MONGO_MAJOR <= 5;
 
+/** Gives a document as the installed driver does, for a collection that is not the driver's. */
+export const toFindOneAndResult = <T>(value: T | null): FindOneAndResult<T> =>
+  MONGO_MAJOR <= 5 ? { value } : value;
+
 const unwrap = <T>(raw: FindOneAndResult<T>): T | null =>
   (isWrapped(raw) ? raw.value : raw) ?? null;
 

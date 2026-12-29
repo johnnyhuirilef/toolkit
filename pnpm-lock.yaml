@@ -403,6 +403,9 @@ importers:
       jsonc-eslint-parser:
         specifier: ^2.0.0
         version: 2.4.2
+      mingo:
+        specifier: ^7.2.8
+        version: 7.2.8
       mongoose:
         specifier: ^9.13.6
         version: 9.13.6(socks@2.8.7)
@@ -10823,6 +10826,12 @@ packages:
       }
     engines: { node: ^12.20.0 || ^14.13.1 || >=16.0.0 }
 
+  mingo@7.2.8:
+    resolution:
+      {
+        integrity: sha512-b17UoITSl4aT6/6EYHFwX4V3ljbWaEwb2hg7cWFQSZn2oW/V/eJCzmZUKbWZsSEMoxKfa/r/Q5x7nZE9L59iQA==,
+      }
+
   minimalistic-assert@1.0.1:
     resolution:
       {
@@ -21213,6 +21222,8 @@ snapshots:
   mimic-function@5.0.1: {}
 
   mimic-response@4.0.0: {}
+
+  mingo@7.2.8: {}
 
   minimalistic-assert@1.0.1: {}
 

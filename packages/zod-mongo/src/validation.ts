@@ -137,7 +137,7 @@ export const ensureCollectionDefinition = <Schema extends ZodCompat, Id extends 
   return collection;
 };
 
-// DatabaseLike (Pick<Db, 'collection'>) IS a structural type — the repository only ever calls
+// DatabaseLike (the `collection` of a Db, or the in-memory database) IS a structural type — the repository only ever calls
 // `database.collection(name)`, so a structural check here is honest, not a shortcut around a
 // nominal contract.
 export const ensureDatabaseLike = (database: DatabaseLike): DatabaseLike => {

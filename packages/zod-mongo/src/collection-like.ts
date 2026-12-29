@@ -1,4 +1,4 @@
-import type { Db, Document } from 'mongodb';
+import type { Db, Document, IndexDescription } from 'mongodb';
 
 /** What `findOneAnd*` resolves to: the document, or a wrapper around it with driver 5. */
 export type FindOneAndResult<T> = T | { readonly value?: T | null } | null;
@@ -12,7 +12,6 @@ export type FindOneAndResult<T> = T | { readonly value?: T | null } | null;
  */
 export type CollectionLike<T> = {
   /** `Read` differs from the stored document when the options have a projection. */
-  findOne<Read = T>(filter: object, options?: object): Promise<Read | null>;
   find<Read extends Document = T & Document>(
     filter: object,
     options?: object,
@@ -34,6 +33,7 @@ export type CollectionLike<T> = {
     options: object,
   ): Promise<FindOneAndResult<T>>;
   findOneAndDelete(filter: object, options: object): Promise<FindOneAndResult<T>>;
+  createIndexes(indexes: IndexDescription[]): Promise<unknown>;
 };
 
 export type FindOneAndModifyCollection<T> = Pick<
@@ -41,6 +41,18 @@ export type FindOneAndModifyCollection<T> = Pick<
   'findOneAndUpdate' | 'findOneAndReplace' | 'findOneAndDelete'
 >;
 
-// ponytail: Pick'd from Db — only `.collection()` is consumed (to obtain a CollectionLike
-// handle and, in indexes.ts, to call createIndexes on the untyped collection it returns).
-export type DatabaseLike = Pick<Db, 'collection'>;
+/** What `createInMemoryDatabase` gives. Its name tells it apart from a `Db`. */
+export type InMemoryDatabase = {
+  readonly kind: 'in-memory';
+  collection<T extends Document = Document>(name: string): CollectionLike<T>;
+};
+
+/** Where a repository finds its collection: the driver's `Db`, or the database for tests. */
+export type DatabaseLike = Pick<Db, 'collection'> | InMemoryDatabase;
+
+/** TypeScript cannot call a method that is generic in both types, so each one has its own call. */
+export const openCollection = <T extends Document>(
+  database: DatabaseLike,
+  name: string,
+): CollectionLike<T> =>
+  'kind' in database ? database.collection<T>(name) : database.collection<T>(name);
