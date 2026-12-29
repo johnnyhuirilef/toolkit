@@ -6,7 +6,8 @@
 
 All the breaking changes came in 0.5.0, with no compatibility layer. Go straight to the latest
 version: [what changed after 0.5](#after-05) is short. Stored documents, `_id` values and existing
-index names do not change, so there is no data migration.
+index names do not change, so there is no data migration. If you generated index migrations, check
+[their `down`](#migration-files-that-drop-every-index).
 
 If you use `@code-lovers/nest-mongo`, upgrade both packages together and read
 [its guide](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/nest-zod-mongo/MIGRATION.md)
@@ -160,6 +161,41 @@ If you already use `@code-lovers/mongo`, only this can need a change:
 | 0.8     | Reads refuse the `projection` option                                                                                          | See [below](#projection-is-now-fields)                                                        |
 | 0.8     | An update no longer fails when the schema has rules between fields                                                            | With Zod 3 and `zod/mini`, an update with every field did check them. Check them in your code |
 | 0.10    | Reads refuse `sort`, `limit` and `skip` inside `options`, a negative `limit`, and a sort that is not an object                | See [below](#sort-limit-and-skip-outside-the-options)                                         |
+| 0.11    | Nothing                                                                                                                       | [`createInMemoryDatabase`][testing], for tests without a server                               |
+| 0.11.1  | The files that `generateIndexMigration()` wrote, also those of `@wenu/mongo`                                                  | See [below](#migration-files-that-drop-every-index)                                           |
+
+### Migration files that drop every index
+
+Files from `generateIndexMigration()` of 0.11.0 or earlier drop **every** index of the collection
+when you undo them, except the one of `_id`. The new version cannot change the files that are
+already in your repository. Fix them before you undo one:
+
+```js
+// Before
+await db.collection('users').dropIndexes(['email_1']);
+
+// After
+await db.command({ dropIndexes: 'users', index: ['email_1'] });
+```
+
+A rule does it, in JavaScript and TypeScript. Give it the folder of your migrations:
+
+```bash
+npx --package @ast-grep/cli@0.51.4 ast-grep scan -U -r node_modules/@code-lovers/mongo/migrations/0.11.1/rules.yml migrations
+```
+
+The command gives an error if one of the indexes no longer exists, and then it drops nothing.
+
+**Compound indexes with a field whose name is a whole number**, such as
+`index([f.name, f['2024']])`, were created with that field first. Now they keep the declared order,
+which MongoDB sees as another index. Without a `name`, `syncIndexes` creates it next to the old one,
+which you can then drop. With a `name`, drop the old one first.
+
+Your coding agent can look for both:
+
+```text
+Read node_modules/@code-lovers/mongo/migrations/0.11.1/prompt.md and follow it.
+```
 
 ### `sort`, `limit` and `skip` outside the options
 
@@ -257,6 +293,7 @@ Your coding agent can do that part:
 Read node_modules/@code-lovers/mongo/migrations/0.8.0/prompt.md and follow it.
 ```
 
+[testing]: https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#testing
 [relations]: https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#relations
 [filters]:
   https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#filter-by-a-relation

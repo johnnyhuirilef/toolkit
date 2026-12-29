@@ -1,0 +1,16 @@
+'use strict'
+
+module.exports = {
+  async up(db) {
+    await db.collection("users").createIndexes([{ "key": { "email": 1 } }])
+  },
+  async down(db) {
+    await db.command({ dropIndexes: "users", index: ["email_1","name_1_createdAt_-1"] })
+  },
+}
+
+const undo = async (client) => {
+  await client.db('app').command({ dropIndexes: 'posts', index: ['by_author',
+  // The old search
+  'by_text',] });
+};

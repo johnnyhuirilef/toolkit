@@ -51,6 +51,10 @@ Done when each field and index that the code uses is in the collection or is an 
 - **Upserts with `$set`:** `upsertOne` replaces the whole document, so each one is an open decision.
 - **`$lookup`:** declare the relation with `defineRelations` and load it with `with`. A `$match` on
   the joined documents becomes `some` or `none` inside `where`.
+- **Tests that replace the driver with mocks:** use `createInMemoryDatabase()` from
+  `@code-lovers/mongo/testing`, which runs the real repository. It needs `mingo` as a development
+  dependency: if it is not installed, it is an open decision. A test that gets an
+  `UnsupportedInMemoryError` needs a real server.
 
 Done when every use marked "move" goes through the repository, and the type check passes with no new
 `any`, `as`, `@ts-ignore` or `@ts-expect-error`.
