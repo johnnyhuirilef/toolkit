@@ -1,14 +1,13 @@
-import { defineCollection } from '@code-lovers/mongo';
-import type { Repository } from '@code-lovers/mongo';
+import { createRepositories, defineCollection, defineRelations } from '@code-lovers/mongo';
+import type { DatabaseLike, Repository } from '@code-lovers/mongo';
 import { Test } from '@nestjs/testing';
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
 import type { Db } from 'mongodb';
 import { describe, it, expect, vi } from 'vitest';
 import * as z from 'zod';
 
 import { MongoConfigurationError } from '../../src/zod-mongo.errors';
 import { MongoModule } from '../../src/zod-mongo.module';
-import { createRepositoryProviders } from '../../src/zod-mongo.providers';
 import { getConnectionToken, getRepositoryToken } from '../../src/zod-mongo.tokens';
 
 const UserCollection = defineCollection('users', {
@@ -81,11 +80,57 @@ const setupTwoConnections = async () => {
   return { moduleReference };
 };
 
-describe('MongoModule.forFeature', () => {
-  it('creates exactly one provider per collection', () => {
-    const providers = createRepositoryProviders([UserCollection, OrderCollection]);
+const PostCollection = defineCollection('posts', {
+  schema: z.object({ authorId: z.instanceof(ObjectId) }),
+});
+const relations = defineRelations(
+  { users: UserCollection, orders: OrderCollection, posts: PostCollection },
+  (r) => ({ posts: { author: r.one.users({ from: r.posts.authorId }) } }),
+);
 
-    expect(providers).toHaveLength(2);
+const recordCollections = (client = makeUnconnectedClient()) => {
+  const opened: string[] = [];
+  const database = client.db('forfeature_test');
+  const open = database.collection.bind(database);
+  vi.spyOn(database, 'collection').mockImplementation((name: string) => {
+    opened.push(name);
+    return open(name);
+  });
+  return { opened, database: database satisfies DatabaseLike };
+};
+
+const setupRelations = async () => {
+  const client = makeUnconnectedClient();
+  const { opened, database } = recordCollections(client);
+  vi.spyOn(client, 'db').mockReturnValue(database);
+  const moduleReference = await Test.createTestingModule({
+    imports: [
+      MongoModule.forRoot({
+        mongoClient: client,
+        databaseName: 'forfeature_test',
+        syncIndexes: false,
+      }),
+      MongoModule.forFeature(relations),
+    ],
+  }).compile();
+  return { opened, moduleReference };
+};
+
+describe('MongoModule.forFeature', () => {
+  it('exports exactly one repository per collection', () => {
+    const { exports: exported } = MongoModule.forFeature([UserCollection, OrderCollection]);
+
+    expect(exported).toStrictEqual([getRepositoryToken('users'), getRepositoryToken('orders')]);
+  });
+
+  it('creates each repository of the relations once', async () => {
+    const { opened, moduleReference } = await setupRelations();
+    const { database, opened: openedOnce } = recordCollections();
+    createRepositories(relations, database);
+
+    expect(opened).toStrictEqual(openedOnce);
+
+    await moduleReference.close();
   });
 
   it('resolves an injectable repository for the default connection through real Nest DI', async () => {
@@ -120,6 +165,12 @@ describe('MongoModule.forFeature', () => {
     expect(typeof repositoryB.findById).toBe('function');
 
     await moduleReference.close();
+  });
+
+  it('needs no connection when there are no collections', async () => {
+    const compile = Test.createTestingModule({ imports: [MongoModule.forFeature([])] }).compile();
+
+    await expect(compile).resolves.toBeDefined();
   });
 
   it('rejects a connection name containing "/"', () => {
