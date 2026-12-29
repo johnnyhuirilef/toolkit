@@ -134,6 +134,23 @@ describe('index()', () => {
     ]);
   });
 
+  it('should keep the order when the name of a field is a whole number', () => {
+    const totals = defineCollection('totals', {
+      schema: z.object({ 'name': z.string(), '2024': z.number() }),
+      indexes: (f) => [index([f.name, desc(f['2024'])]), index([f['2024'], f.name])],
+    });
+
+    expect(totals.indexes).toStrictEqual([
+      {
+        key: new Map([
+          ['name', 1],
+          ['2024', -1],
+        ]),
+      },
+      { key: { '2024': 1, 'name': 1 } },
+    ]);
+  });
+
   it('should use dotted paths for nested objects and array elements', () => {
     const { indexesOf } = setupIndexes();
 

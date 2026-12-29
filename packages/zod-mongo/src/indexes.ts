@@ -1,5 +1,5 @@
 import type { IndexDescription, IndexDirection } from 'mongodb';
-import { dedent, isEmpty, isNullish, isObject, tryit } from 'radashi';
+import { dedent, isEmpty, isNullish, isObject, shake, tryit } from 'radashi';
 
 import { openCollection } from './collection-like.js';
 import type { DatabaseLike } from './collection-like.js';
@@ -9,6 +9,7 @@ import { ConfigurationError, toDbError } from './errors.js';
 import { err, ok } from './result.js';
 import type { Result } from './result.js';
 
+type KeyEntries = readonly (readonly [string, IndexDirection])[];
 type IndexOptions = Omit<IndexDescription, 'key'>;
 
 export const FIELD_PATH = Symbol('fieldPath');
@@ -42,7 +43,7 @@ export const indexFields = <T>(): IndexFields<T> => fieldAt('') as IndexFields<T
 
 // Checks the symbol first: every other property of a field reference is another field reference,
 // so a document field named "field" would look like a DirectedIndexField.
-const toKeyEntry = (key: IndexKey): [string, IndexDirection] => {
+const toKeyEntry = (key: IndexKey): KeyEntries[number] => {
   if (isObject(key)) {
     const { field, direction } = FIELD_PATH in key ? { field: key, direction: 1 as const } : key;
     if (isObject(field) && field[FIELD_PATH] && direction) return [field[FIELD_PATH], direction];
@@ -53,6 +54,15 @@ const toKeyEntry = (key: IndexKey): [string, IndexDirection] => {
   );
 };
 
+// An object puts the names that are whole numbers first, such as '2024'. Only a Map keeps the
+// order, and the order decides which queries can use the index.
+const toOrderedKey = (entries: KeyEntries): IndexDescription['key'] => {
+  const ordered = new Map(entries);
+  const plain = Object.fromEntries(ordered);
+  const names = Object.keys(plain);
+  return [...ordered.keys()].every((name, position) => name === names[position]) ? plain : ordered;
+};
+
 export const desc = (field: IndexField): DirectedIndexField => ({ field, direction: -1 });
 
 export const index = (
@@ -61,7 +71,7 @@ export const index = (
 ): IndexDescription => {
   const list = [keys].flat();
   if (isEmpty(list)) throw new ConfigurationError('index() requires at least one field.');
-  return { ...options, key: Object.fromEntries(list.map((key) => toKeyEntry(key))) };
+  return { ...options, key: toOrderedKey(list.map((key) => toKeyEntry(key))) };
 };
 
 export const uniqueIndex = (
@@ -80,9 +90,30 @@ export const syncIndexes = async (
   return isNullish(error) ? ok(void 0) : err(toDbError(error));
 };
 
-// ponytail: a Map key serializes to `{}` in JSON and has no own keys — flatten it first.
-export const toPlainKey = (key: IndexDescription['key']): Record<string, unknown> =>
-  key instanceof Map ? Object.fromEntries(key) : { ...key };
+export const toKeyEntries = (key: IndexDescription['key']): KeyEntries =>
+  key instanceof Map ? [...key] : Object.entries(key);
+
+const toBlock = (open: string, members: readonly string[], close: string): string =>
+  [open, members.map((member) => `  ${member.replaceAll('\n', '\n  ')}`).join(',\n'), close].join(
+    '\n',
+  );
+
+const toKeySource = (key: IndexDescription['key']): string => {
+  const ordered = toOrderedKey(toKeyEntries(key));
+  return ordered instanceof Map
+    ? `new Map(${JSON.stringify([...ordered])})`
+    : JSON.stringify(ordered, null, 2);
+};
+
+const toIndexSource = (description: IndexDescription): string =>
+  toBlock(
+    '{',
+    Object.entries(shake(description)).map(
+      ([name, value]) =>
+        `${JSON.stringify(name)}: ${name === 'key' ? toKeySource(description.key) : JSON.stringify(value, null, 2)}`,
+    ),
+    '}',
+  );
 
 const emptyMigration = () => dedent`
   'use strict'
@@ -109,13 +140,10 @@ const indexMigration = (name: string, specs: string, names: string) => dedent`
 export const generateIndexMigration = (collection: CollectionDef): string => {
   if (isEmpty(collection.indexes)) return emptyMigration();
 
-  const specs = JSON.stringify(
-    collection.indexes.map((description) => ({
-      ...description,
-      key: toPlainKey(description.key),
-    })),
-    null,
-    2,
+  const specs = toBlock(
+    '[',
+    collection.indexes.map((description) => toIndexSource(description)),
+    ']',
   );
   // ponytail: respect the name if provided — MongoDB stores the index under that name,
   // so dropIndexes must use the same name or the rollback is a silent no-op
@@ -123,7 +151,7 @@ export const generateIndexMigration = (collection: CollectionDef): string => {
     collection.indexes.map(
       ({ name, key }) =>
         name ??
-        Object.entries(toPlainKey(key))
+        toKeyEntries(key)
           .map(([field, direction]) => `${field}_${String(direction)}`)
           .join('_'),
     ),
