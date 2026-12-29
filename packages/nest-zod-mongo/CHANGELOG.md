@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.4](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.8.3...nest-mongo-v0.8.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **nest-mongo:** accept version 0.10 of @code-lovers/mongo ([#162](https://github.com/johnnyhuirilef/toolkit/issues/162)) ([908f155](https://github.com/johnnyhuirilef/toolkit/commit/908f155c57fe4106416570359553081248662216))
+
+
+### Code Refactoring
+
+* **nest-mongo:** create the repositories of a feature once ([#161](https://github.com/johnnyhuirilef/toolkit/issues/161)) ([8da3083](https://github.com/johnnyhuirilef/toolkit/commit/8da3083150834998f03a9330adaa63e0fe0185ff))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @code-lovers/mongo bumped to 0.10.0
+  * peerDependencies
+    * @code-lovers/mongo bumped from ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 to ^0.10.0
+
 ## [0.8.3](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.8.2...nest-mongo-v0.8.3) (2026-12-29)
 
 

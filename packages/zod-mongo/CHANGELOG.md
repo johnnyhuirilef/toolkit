@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.10.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.9.0...mongo-v0.10.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mongo:** reads refuse `sort`, `limit` and `skip` inside `options`, a `limit` or `skip` that is not a whole number from 0, and a `sort` that is not an object. See "sort, limit and skip outside the options" in MIGRATION.md.
+
+### Features
+
+* **mongo:** give every read the same rules, with and without relations ([#157](https://github.com/johnnyhuirilef/toolkit/issues/157)) ([8c9ab44](https://github.com/johnnyhuirilef/toolkit/commit/8c9ab446756ce3f85f7b3cd79d2ffd1040b53b07))
+
+
+### Bug Fixes
+
+* **mongo:** keep the find options when no relation is asked for ([#156](https://github.com/johnnyhuirilef/toolkit/issues/156)) ([2c20b81](https://github.com/johnnyhuirilef/toolkit/commit/2c20b81eb16e6c1d56779720b10dd6ad84fa122c))
+
+
+### Documentation
+
+* **mongo:** show how to keep two saves from overwriting each other ([#154](https://github.com/johnnyhuirilef/toolkit/issues/154)) ([b51331d](https://github.com/johnnyhuirilef/toolkit/commit/b51331da608e069539db4391d12a53b3bf085faf))
+
+
+### Code Refactoring
+
+* **mongo:** gather both ways to load relations in one module ([#159](https://github.com/johnnyhuirilef/toolkit/issues/159)) ([ade1560](https://github.com/johnnyhuirilef/toolkit/commit/ade15602ea5c68647273da79738ddb6f4922fc25))
+* **mongo:** keep the types that walk a document in their own module ([#160](https://github.com/johnnyhuirilef/toolkit/issues/160)) ([7b3b6cf](https://github.com/johnnyhuirilef/toolkit/commit/7b3b6cf41f99505bd4bf02393188a5eb9249bd5c))
+* **mongo:** pass every filter through one step before MongoDB ([#158](https://github.com/johnnyhuirilef/toolkit/issues/158)) ([9d0ff24](https://github.com/johnnyhuirilef/toolkit/commit/9d0ff24aff7aced33206a5f5b9c2a4b204022609))
+
 ## [0.9.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.8.0...mongo-v0.9.0) (2026-12-29)
 
 
