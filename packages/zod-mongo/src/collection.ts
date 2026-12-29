@@ -1,4 +1,5 @@
 import type { IndexDescription } from 'mongodb';
+import { isNullish } from 'radashi';
 
 import type { Infer, InferInput, ZodCompat } from './compat/zod.js';
 import type { IdStrategy, InferIdType } from './id.js';
@@ -9,11 +10,17 @@ import {
   ensureCollectionName,
   ensureIdStrategy,
   ensureIndexDescriptions,
+  ensureUpdateDefaults,
   ensureZodCompatSchema,
 } from './validation.js';
 
 export type Doc<Schema extends ZodCompat, Id extends IdStrategy> = Infer<Schema> & {
   readonly _id: InferIdType<Id>;
+};
+
+/** The value that an update writes in a field, when the update does not send that field. */
+export type UpdateDefaults<Schema extends ZodCompat> = {
+  readonly [Key in keyof InferInput<Schema>]?: () => Exclude<InferInput<Schema>[Key], undefined>;
 };
 
 export type CollectionDef<
@@ -25,6 +32,7 @@ export type CollectionDef<
   /** The configured `idStrategy`, not a document id. */
   readonly id: Id;
   readonly indexes: readonly IndexDescription[];
+  readonly updateDefaults?: Readonly<Record<string, () => unknown>>;
   /** Stored document type. Type-only: read it with `typeof`, it has no runtime value. */
   readonly $inferSelect: Doc<Schema, Id>;
   /** Input type accepted by writes. Type-only: read it with `typeof`, it has no runtime value. */
@@ -36,6 +44,8 @@ export type CollectionConfig<Schema extends ZodCompat, Id extends IdStrategy> = 
   /** How `_id` is produced. Defaults to `'objectid'`. */
   readonly idStrategy?: Id;
   readonly indexes?: (fields: IndexFields<Doc<Schema, Id>>) => readonly IndexDescription[];
+  /** Values for the fields that an update does not send, such as the date of the last change. */
+  readonly updateDefaults?: UpdateDefaults<Schema>;
 };
 
 export const defineCollection = <
@@ -54,5 +64,8 @@ export const defineCollection = <
     schema: ensureZodCompatSchema(config.schema, name),
     id: ensureIdStrategy(config.idStrategy ?? 'objectid', name),
     indexes: Object.freeze([...ensureIndexDescriptions(indexes, name)]),
+    ...(!isNullish(config.updateDefaults) && {
+      updateDefaults: Object.freeze({ ...ensureUpdateDefaults(config.updateDefaults, name) }),
+    }),
   }) as CollectionDef<Schema, Id>;
 };

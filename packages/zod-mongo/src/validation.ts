@@ -78,6 +78,21 @@ export const ensureIdStrategy = (id: IdStrategy, collectionName: string): IdStra
   return id;
 };
 
+const validateUpdateDefaults = (value: unknown): value is Readonly<Record<string, () => unknown>> =>
+  isObject(value) && Object.values(value).every((entry) => typeof entry === 'function');
+
+export const ensureUpdateDefaults = (
+  updateDefaults: unknown,
+  collectionName: string,
+): Readonly<Record<string, () => unknown>> => {
+  if (!validateUpdateDefaults(updateDefaults))
+    throw new ConfigurationError(
+      `defineCollection("${collectionName}") requires "updateDefaults" to be an object with a ` +
+        `function for each field: { updatedAt: () => new Date() }.`,
+    );
+  return updateDefaults;
+};
+
 export const ensureIndexDescriptions = <Indexes extends readonly IndexDescription[]>(
   indexes: Indexes,
   collectionName: string,

@@ -199,7 +199,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     },
 
     updateById: async (id, patch, options?) => {
-      const update = attempt(() => toUpdate(schema, patch));
+      const update = attempt(() => toUpdate(schema, patch, collection.updateDefaults));
       if (!update.ok) return update;
       return runSafe(() =>
         findOneAndModify(
@@ -215,7 +215,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     },
 
     updateOne: async (filter, patch, options?) => {
-      const update = attempt(() => toUpdate(schema, patch));
+      const update = attempt(() => toUpdate(schema, patch, collection.updateDefaults));
       if (!update.ok) return update;
       return runSafe(() =>
         findOneAndModify(coll, ensureFilter(filter), {
@@ -227,7 +227,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     },
 
     updateMany: async (filter, patch, options?) => {
-      const update = attempt(() => toUpdate(schema, patch));
+      const update = attempt(() => toUpdate(schema, patch, collection.updateDefaults));
       if (!update.ok) return update;
       return runSafe(() =>
         coll

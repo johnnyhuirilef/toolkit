@@ -6,7 +6,7 @@ export type { Infer, ZodCompat } from './compat/zod.js';
 export type { IdStrategy, InferIdType } from './id.js';
 export type { DirectedIndexField, IndexField, IndexFields } from './indexes.js';
 export { desc, index, uniqueIndex, syncIndexes, generateIndexMigration } from './indexes.js';
-export type { CollectionConfig, CollectionDef } from './collection.js';
+export type { CollectionConfig, CollectionDef, UpdateDefaults } from './collection.js';
 export { defineCollection } from './collection.js';
 export type { DatabaseLike } from './collection-like.js';
 export type { Repository } from './repository.js';
