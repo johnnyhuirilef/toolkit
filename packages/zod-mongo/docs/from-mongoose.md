@@ -69,6 +69,7 @@ const Users = defineCollection('users', {
     updatedAt: z.date().default(() => new Date()),
   }),
   indexes: (f) => [uniqueIndex(f.email)],
+  updateDefaults: { updatedAt: () => new Date() },
 });
 
 const users = createRepository(Users, client.db('myapp'));
@@ -111,7 +112,8 @@ Check these in each collection. The code compiles or runs, but the result is dif
 | Text ids in filters      | Converts them to `ObjectId`                                   | Does not convert. TypeScript rejects text, and JavaScript code gets `null`                                         |
 | Wrong types on write     | Converts `'30'` to `30`                                       | Returns a `validation` error. Use `z.coerce.number()` to convert                                                   |
 | Defaults on read         | Fills in fields missing in the database, except with `lean()` | Returns the document as stored, so the field is `undefined`                                                        |
-| `updatedAt`              | Changes on each update                                        | You send it: `updateById(id, { ...patch, updatedAt: new Date() })`                                                 |
+| `updatedAt`              | Changes on each update                                        | Changes only with `updateDefaults: { updatedAt: () => new Date() }` in the collection                              |
+| `createdAt` in an upsert | Keeps the stored date                                         | An upsert replaces the document: send the stored date, or it gets a new one                                        |
 | Result of an update      | `findByIdAndUpdate` returns the **old** document              | `updateById` and `updateOne` return the **new** document                                                           |
 | Validation of updates    | Only with `runValidators`                                     | Always, except in `unsafeUpdateMany`                                                                               |
 | `__v`                    | Added to each document and used by `save()`                   | Not added or changed. Reads return it if it is stored, but it is not in the type                                   |
@@ -203,7 +205,7 @@ do not throw, so check each result and throw to roll back. See
 Send only what changes, instead of loading, changing and saving a document:
 
 ```typescript
-await users.updateById(id, { name: 'Alice Smith', updatedAt: new Date() });
+await users.updateById(id, { name: 'Alice Smith' });
 await users.updateById(id, { loginCount: increment(1) }); // atomic
 ```
 

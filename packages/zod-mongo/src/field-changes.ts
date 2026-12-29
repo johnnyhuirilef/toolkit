@@ -228,18 +228,30 @@ const parseValues = (schema: ZodCompat, values: object): object => {
   return shake(pick(plain.partial().parse(values), (_value, key) => Object.hasOwn(values, key)));
 };
 
+type Defaults = NonNullable<CollectionDef['updateDefaults']>;
+
+/** Without fields, an update changes nothing, so there is no change to give a date to. */
+const defaultsFor = (sent: object, defaults: Defaults): object => {
+  if (isEmpty(sent)) return {};
+  const missing = Object.entries(defaults).filter(([field]) => !Object.hasOwn(sent, field));
+  return shake(Object.fromEntries(missing.map(([field, give]) => [field, give()])));
+};
+
 /** Translates a patch to the operators of MongoDB, or throws when the schema refuses it. */
-export const toUpdate = (schema: ZodCompat, patch: object): Document => {
+export const toUpdate = (schema: ZodCompat, patch: object, defaults: Defaults = {}): Document => {
   if (!isObject(patch))
     throw new InvalidQueryError('An update needs an object with the fields to change.');
   const sent: Readonly<Record<string, unknown>> = { ...shake(patch) };
   const changes = Object.entries(sent).flatMap(([field, value]) =>
     validateChange(value) ? [operationOf(ensureField(schema, field), field, value)] : [],
   );
-  const values = omit(
-    sent,
-    changes.map(([, field]) => field),
-  );
+  const values = {
+    ...defaultsFor(sent, defaults),
+    ...omit(
+      sent,
+      changes.map(([, field]) => field),
+    ),
+  };
   const operators = mapValues(
     group(changes, ([operator]) => operator),
     (operations = []) =>

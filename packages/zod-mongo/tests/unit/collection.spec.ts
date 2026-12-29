@@ -95,6 +95,16 @@ describe('defineCollection() called by untyped callers', () => {
       input: ['users', { schema, indexes: () => [{}] }],
       message: /position 0/,
     },
+    {
+      scenario: 'an update default is not a function',
+      input: ['users', { schema, updateDefaults: { name: 'Alice' } }],
+      message: /"updateDefaults"/,
+    },
+    {
+      scenario: 'updateDefaults is a function',
+      input: ['users', { schema, updateDefaults: () => ({}) }],
+      message: /"updateDefaults"/,
+    },
   ])('should throw ConfigurationError when $scenario', ({ input, message }) => {
     const { defineUntyped: sut } = setup();
 

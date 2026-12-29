@@ -31,7 +31,8 @@ Done when every use has a `file:line`.
 - **Fields:** keep each `required`, `enum`, `default`, `trim`, `lowercase`, `min`, `max` and
   `match`. A path without `required` is optional, and stored documents can also hold `null` in it.
 - **Indexes:** keep the options of each one, and above all its `name`.
-- **`timestamps`:** declare `createdAt` and `updatedAt` with a default.
+- **`timestamps`:** declare `createdAt` and `updatedAt` with a default, and add
+  `updateDefaults: { updatedAt: () => new Date() }` to the collection.
 
 Done when each path, option and index of the old schema is in the new one or is an open decision.
 
@@ -41,10 +42,10 @@ Done when each path, option and index of the old schema is in the new one or is 
   text is not valid, so check it first with `ObjectId.isValid(text)`.
 - **Results:** handle `ok: false` in each call. Where the old code let the error go up, throw
   `result.error.cause`.
-- **Updates:** send `updatedAt` in each one. Code that used the old document returned by
-  `findByIdAndUpdate` or `findOneAndUpdate` is an open decision.
-- **Upserts:** `upsertOne` replaces the whole document. An upsert that changed some fields is an
-  open decision.
+- **Updates:** code that used the old document returned by `findByIdAndUpdate` or `findOneAndUpdate`
+  is an open decision.
+- **Upserts:** `upsertOne` replaces the whole document, `createdAt` too. An upsert that changed some
+  fields is an open decision.
 - **Fields with a default:** old documents can lack them. Each read that needs one is an open
   decision: fill in the stored documents, or handle `undefined`.
 - **`populate()`:** declare the relation with `defineRelations` and load it with `with`. The id

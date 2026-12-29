@@ -17,6 +17,8 @@ import type { Result } from '../../src/index.js';
 
 // Pins every claim of docs/from-mongoose.md. If a test fails, change the guide too.
 
+const CHANGED = new Date('2100-01-01T00:00:00.000Z');
+
 const Users = defineCollection('users', {
   schema: z.object({
     name: z.string().trim().min(1),
@@ -26,6 +28,7 @@ const Users = defineCollection('users', {
     updatedAt: z.date().default(() => new Date()),
   }),
   indexes: (f) => [uniqueIndex(f.name)],
+  updateDefaults: { updatedAt: () => CHANGED },
 });
 
 const Posts = defineCollection('posts', {
@@ -169,7 +172,7 @@ describe('migrating from Mongoose', () => {
     expect(after?.role).toBe('member');
   });
 
-  it('should change updatedAt only when it is sent, and never __v', async () => {
+  it('should change updatedAt with updateDefaults or the value sent, and never __v', async () => {
     // Arrange
     const { User, users } = setup();
     const written = await User.create({ name: 'Alice' });
@@ -181,8 +184,27 @@ describe('migrating from Mongoose', () => {
     const withDate = valueOf(await users.updateById(id, { age: 32, updatedAt: later }));
 
     // Assert
-    expect(withoutDate?.updatedAt).toStrictEqual(written.updatedAt);
+    expect(withoutDate?.updatedAt).toStrictEqual(CHANGED);
     expect(withDate).toMatchObject({ age: 32, updatedAt: later, __v: 0 });
+  });
+
+  it('should replace createdAt in an upsert, where Mongoose keeps it', async () => {
+    // Arrange
+    const { User, users } = setup();
+    const createdAt = new Date('2020-01-01T00:00:00.000Z');
+    await User.create({ name: 'Alice', createdAt });
+
+    // Act
+    const byMongoose = await User.findOneAndUpdate(
+      { name: 'Alice' },
+      { age: 30 },
+      { upsert: true, returnDocument: 'after' },
+    );
+    const byLibrary = valueOf(await users.upsertOne({ name: 'Alice' }, { name: 'Alice', age: 31 }));
+
+    // Assert
+    expect(byMongoose.createdAt).toStrictEqual(createdAt);
+    expect(byLibrary.createdAt.getTime()).toBeGreaterThan(createdAt.getTime());
   });
 
   it('should return the new document where Mongoose returns the old one', async () => {

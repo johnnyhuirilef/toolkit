@@ -321,8 +321,8 @@ const updatedOne = await users.updateOne({ email: 'bob@example.com' }, { role: '
 const bulk = await users.updateMany({ role: 'admin' }, { tags: ['staff'] }); // { modifiedCount }
 ```
 
-A patch writes only the fields you send. Schema defaults apply on insert and upsert, never on
-update.
+A patch writes only the fields you send, and those in `updateDefaults`. Schema defaults apply on
+insert and upsert, never on update.
 
 If an object schema uses `.refine()` to compare its fields, an update does **not** check that rule:
 it only has the fields you send. Each field is still checked with its own rules. If the object
@@ -332,6 +332,35 @@ The third argument takes the driver's options, except the ones that would break 
 promises: `upsert`, because `upsertOne` and `upsertById` validate the whole document, and
 `includeResultMetadata`, because the methods return the document itself. To build the options apart,
 type them as `PatchOneOptions`, or `PatchManyOptions` for `updateMany`.
+
+### Give a value to the fields an update does not send
+
+The defaults of the schema fill in what an insert leaves out. `updateDefaults` does the same for an
+update:
+
+```typescript
+const Articles = defineCollection('articles', {
+  schema: z.object({
+    title: z.string(),
+    createdAt: z.date().default(() => new Date()),
+    updatedAt: z.date().default(() => new Date()),
+  }),
+  updateDefaults: { updatedAt: () => new Date() },
+});
+
+await articles.updateById(id, { title: 'New title' }); // also writes updatedAt
+```
+
+- It works in `updateById`, `updateOne` and `updateMany`. A field you send, or change with a
+  function such as `unset()`, keeps what you sent. An update without fields writes nothing.
+- Each function returns a value, which the schema validates. It does not receive the document, and
+  it cannot return a change such as `increment(1)`.
+- `unsafeUpdateMany` sends your update as it is. An upsert stores a whole document, so it uses the
+  defaults of the schema.
+- An upsert also replaces `createdAt`: send the stored date, or it gets a new one.
+
+Use it for technical data, such as a date for audits. If your domain makes decisions with the field,
+set it in your domain and send it.
 
 ### Change the stored value
 
@@ -809,8 +838,8 @@ To report a vulnerability, follow the
 | `isOk(result)`, `isErr(result)`          | `boolean`                       | Type guards for a `Result`               |
 | `toDbError(error)`                       | `DbError`                       | Map any thrown value to a `DbError`      |
 
-`config` accepts `schema` (required), `idStrategy` and `indexes`. The exported error classes are
-`ConfigurationError` and `NotFoundError`.
+`config` accepts `schema` (required), `idStrategy`, `indexes` and `updateDefaults`. The exported
+error classes are `ConfigurationError` and `NotFoundError`.
 
 ### Repository methods
 
