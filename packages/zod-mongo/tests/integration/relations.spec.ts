@@ -567,4 +567,17 @@ describe('relations', () => {
     expect(page).toStrictEqual([bob]);
     expect(updated?.name).toBe('Bobby');
   });
+
+  it('should keep every find option when no relation is asked for', async () => {
+    // Arrange
+    const { comments } = await setup();
+
+    // Act
+    const found = valueOf(
+      await comments.find({ with: {}, options: { sort: { position: -1 }, limit: 2 } }),
+    );
+
+    // Assert
+    expect(found.map(({ position }) => position)).toStrictEqual([3, 2]);
+  });
 });
