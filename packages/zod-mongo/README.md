@@ -725,6 +725,30 @@ await users.findOne({ where: { email: String(req.query.email) } });
 await users.updateOne({ _id: id }, { name: String(req.body.name) });
 ```
 
+For a search with several options, describe what a client may ask for in its own schema, and build
+the query from the parsed values:
+
+```typescript
+const SORTS = {
+  cheapest: { price: 1, _id: 1 },
+  newest: { _id: -1 },
+} as const;
+
+const ProductSearch = z.strictObject({
+  minPrice: z.coerce.number().default(0),
+  sort: z.enum(['cheapest', 'newest']).default('cheapest'),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+const { minPrice, sort, limit } = ProductSearch.parse(req.query);
+
+await products.find({ where: { price: { $gte: minPrice } }, sort: SORTS[sort], limit });
+```
+
+The client names a search, not a field: it cannot send an operator, sort by a private field or ask
+for every document, and you can rename a field without breaking it. `z.strictObject` is from Zod 4.
+With Zod 3, write `z.object({ ... }).strict()`.
+
 As a second barrier, disable server-side JavaScript in `mongod.conf` with
 `security.javascriptEnabled: false`. That blocks `$where`.
 
