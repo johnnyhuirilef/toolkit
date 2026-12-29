@@ -1,13 +1,4 @@
-import {
-  ok,
-  err,
-  toDbError,
-  createRepositories,
-  createRepository,
-  syncIndexes,
-} from '@code-lovers/mongo';
-import type { AnyRelations, CollectionDef, DatabaseLike } from '@code-lovers/mongo';
-import { Logger } from '@nestjs/common';
+import { ok, err, toDbError } from '@code-lovers/mongo';
 import type { Provider } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
 import type { Db } from 'mongodb';
@@ -21,12 +12,7 @@ import type {
   MongoConnection,
   MongoOptionsFactory,
 } from './zod-mongo.interfaces';
-import {
-  getConnectionToken,
-  getOptionsToken,
-  getRepositoryToken,
-  MONGO_CORE_OPTIONS,
-} from './zod-mongo.tokens';
+import { MONGO_CORE_OPTIONS } from './zod-mongo.tokens';
 import { ensureSingleOptionsSource, ensureValidOptions, hasUri } from './zod-mongo.validation';
 
 // --- Connection trio (pure functions, no NestJS, no logging) ---
@@ -112,43 +98,3 @@ export const createOptionsProviders = (
     },
   ];
 };
-
-// --- Repository provider factory ---
-
-type RepositorySource = {
-  readonly collection: CollectionDef;
-  readonly create: (database: DatabaseLike) => object;
-};
-
-const toRepositorySources = (
-  feature: readonly CollectionDef[] | AnyRelations,
-): readonly RepositorySource[] =>
-  'relations' in feature
-    ? Object.entries(feature.collections).map(([key, collection]) => ({
-        collection,
-        create: (database) => createRepositories(feature, database)[key] as object,
-      }))
-    : feature.map((collection) => ({
-        collection,
-        create: (database) => createRepository(collection, database),
-      }));
-
-export const createRepositoryProviders = (
-  feature: readonly CollectionDef[] | AnyRelations,
-  connectionName?: string,
-): Provider[] =>
-  toRepositorySources(feature).map(({ collection, create }) => ({
-    provide: getRepositoryToken(collection.name, connectionName),
-    useFactory: async (database: DatabaseLike, moduleOptions: MongoConnectionOptions) => {
-      if (moduleOptions.syncIndexes !== false) {
-        const result = await syncIndexes(collection, database);
-        if (!result.ok)
-          Logger.warn(
-            `Index sync failed for "${collection.name}": ${result.error.message}`,
-            'MongoModule',
-          );
-      }
-      return create(database);
-    },
-    inject: [getConnectionToken(connectionName), getOptionsToken(connectionName)],
-  }));

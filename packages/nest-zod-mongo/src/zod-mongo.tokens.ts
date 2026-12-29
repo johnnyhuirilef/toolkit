@@ -42,3 +42,6 @@ export const getOptionsToken = (connectionName: string = DEFAULT_CONNECTION_NAME
 export const MONGO_CORE_OPTIONS = '@code-lovers/nest-mongo/core/options';
 export const MONGO_CORE_CONNECTION = '@code-lovers/nest-mongo/core/connection';
 export const MONGO_CORE_ID = '@code-lovers/nest-mongo/core/id';
+
+// Internal — local to one `forFeature` registration, which does not export it.
+export const MONGO_FEATURE_REPOSITORIES = '@code-lovers/nest-mongo/feature/repositories';

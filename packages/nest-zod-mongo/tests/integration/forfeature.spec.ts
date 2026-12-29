@@ -1,12 +1,12 @@
-import { defineCollection, createRepository } from '@code-lovers/mongo';
-import type { Repository } from '@code-lovers/mongo';
-import type { Db, MongoClient } from 'mongodb';
+import { defineCollection, isErr } from '@code-lovers/mongo';
+import type { Repository, Result } from '@code-lovers/mongo';
+import { Test } from '@nestjs/testing';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as z from 'zod';
 
 import { startContainer, stopContainer, getUri, clientOptions } from './setup';
-import { establishConnection, createRepositoryProviders } from '../../src/zod-mongo.providers';
-import { DEFAULT_CONNECTION_NAME } from '../../src/zod-mongo.tokens';
+import { MongoModule } from '../../src/zod-mongo.module';
+import { getRepositoryToken } from '../../src/zod-mongo.tokens';
 
 const UserCollection = defineCollection('users', {
   schema: z.object({ name: z.string() }),
@@ -15,53 +15,48 @@ const UserCollection = defineCollection('users', {
 
 type UserRepo = Repository<typeof UserCollection>;
 
-let database: Db;
-let repo: UserRepo;
-let client: MongoClient;
+const valueOf = <T>(result: Result<T>): T => {
+  if (isErr(result)) throw new Error(result.error.message);
+  return result.value;
+};
 
-describe('createRepositoryProviders (forFeature integration)', () => {
+const connect = (connectionName: string, databaseName: string) => [
+  MongoModule.forRoot({ uri: getUri(), databaseName, connectionName, clientOptions }),
+  MongoModule.forFeature([UserCollection], connectionName),
+];
+
+const setup = async () => {
+  const module = await Test.createTestingModule({
+    imports: [...connect('main', 'main_db'), ...connect('analytics', 'analytics_db')],
+  }).compile();
+  return {
+    module,
+    main: module.get<UserRepo>(getRepositoryToken('users', 'main')),
+    analytics: module.get<UserRepo>(getRepositoryToken('users', 'analytics')),
+  };
+};
+
+describe('forFeature (integration)', () => {
   beforeAll(async () => {
     await startContainer();
-    const result = await establishConnection(DEFAULT_CONNECTION_NAME, {
-      uri: getUri(),
-      databaseName: 'test_forfeature',
-      clientOptions,
-    });
-    database = result.db;
-    client = result.wrapper.client;
-    const provider = createRepositoryProviders([UserCollection])[0] as {
-      useFactory: (database_: Db, options: unknown) => Promise<UserRepo>;
-    };
-    repo = await provider.useFactory(database, { syncIndexes: true });
   }, 90_000);
 
   afterAll(async () => {
-    await client.close();
     await stopContainer();
   });
 
-  it('repository can insert and findById documents', async () => {
-    const createResult = await repo.insert({ name: 'Alice' });
-    expect(createResult.ok).toBe(true);
-    if (!createResult.ok) return;
+  it('should inject a repository that writes only in its own connection', async () => {
+    // Arrange
+    const { module, main, analytics } = await setup();
 
-    const findResult = await repo.findById(createResult.value._id);
-    expect(findResult.ok).toBe(true);
-    if (!findResult.ok) return;
-    expect(findResult.value?.name).toBe('Alice');
-  });
+    // Act
+    const { _id } = valueOf(await main.insert({ name: 'Alice' }));
+    const inMain = valueOf(await main.findById(_id));
+    const inAnalytics = valueOf(await analytics.findById(_id));
+    await module.close();
 
-  it('isolates repositories per named connection — tokens differ', async () => {
-    const analyticsResult = await establishConnection('analytics', {
-      uri: getUri(),
-      databaseName: 'analytics_db',
-      clientOptions,
-    });
-    const analyticsRepo = createRepository(
-      UserCollection,
-      analyticsResult.db as unknown as Parameters<typeof createRepository>[1],
-    );
-    expect(typeof analyticsRepo.insert).toBe('function');
-    await analyticsResult.wrapper.client.close();
+    // Assert
+    expect(inMain).toStrictEqual({ _id, name: 'Alice' });
+    expect(inAnalytics).toBeNull();
   });
 });

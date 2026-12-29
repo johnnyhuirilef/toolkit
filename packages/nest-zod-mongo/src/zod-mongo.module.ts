@@ -1,10 +1,10 @@
-import type { AnyRelations, CollectionDef } from '@code-lovers/mongo';
 import type { DynamicModule } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 
 import { MongoCoreModule } from './mongo-core.module';
 import type { MongoOptions, MongoAsyncOptions } from './zod-mongo.interfaces';
-import { createRepositoryProviders } from './zod-mongo.providers';
+import { registerRepositories } from './zod-mongo.repositories';
+import type { Feature } from './zod-mongo.repositories';
 
 @Module({})
 export class MongoModule {
@@ -23,15 +23,7 @@ export class MongoModule {
   }
 
   /** Registers a repository per collection. With relations, their reads accept `with`. */
-  static forFeature(
-    feature: readonly CollectionDef[] | AnyRelations,
-    connectionName?: string,
-  ): DynamicModule {
-    const providers = createRepositoryProviders(feature, connectionName);
-    return {
-      module: MongoModule,
-      providers,
-      exports: providers,
-    };
+  static forFeature(feature: Feature, connectionName?: string): DynamicModule {
+    return { module: MongoModule, ...registerRepositories(feature, connectionName) };
   }
 }

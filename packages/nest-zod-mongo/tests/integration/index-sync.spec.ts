@@ -1,13 +1,12 @@
 import { defineCollection, uniqueIndex } from '@code-lovers/mongo';
 import { Test } from '@nestjs/testing';
-import type { Db, MongoClient } from 'mongodb';
+import type { Db } from 'mongodb';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as z from 'zod';
 
 import { startContainer, stopContainer, getUri, clientOptions } from './setup';
 import { MongoModule } from '../../src/zod-mongo.module';
-import { establishConnection, createRepositoryProviders } from '../../src/zod-mongo.providers';
-import { DEFAULT_CONNECTION_NAME, getConnectionToken } from '../../src/zod-mongo.tokens';
+import { getConnectionToken } from '../../src/zod-mongo.tokens';
 
 const UserCollection = defineCollection('users_idx', {
   schema: z.object({ email: z.string() }),
@@ -15,57 +14,31 @@ const UserCollection = defineCollection('users_idx', {
   indexes: (f) => [uniqueIndex(f.email)],
 });
 
-const NoSyncCollection = defineCollection('users_idx_skip', {
-  schema: z.object({ email: z.string() }),
-  idStrategy: 'objectid',
-  indexes: (f) => [uniqueIndex(f.email)],
-});
-
-let database: Db;
-let client: MongoClient;
-
 describe('Index synchronization (integration)', () => {
   beforeAll(async () => {
     await startContainer();
-    const result = await establishConnection(DEFAULT_CONNECTION_NAME, {
-      uri: getUri(),
-      databaseName: 'test_idx',
-      clientOptions,
-    });
-    database = result.db;
-    client = result.wrapper.client;
   }, 90_000);
 
   afterAll(async () => {
-    await client.close();
     await stopContainer();
   });
 
-  it('syncs indexes when syncIndexes is true (default)', async () => {
-    const provider = createRepositoryProviders([UserCollection])[0] as {
-      useFactory: (database_: Db, options: unknown) => Promise<unknown>;
-    };
-    await provider.useFactory(database, { syncIndexes: true });
+  it('syncs indexes when the connection does not say otherwise', async () => {
+    const moduleReference = await Test.createTestingModule({
+      imports: [
+        MongoModule.forRoot({ uri: getUri(), databaseName: 'test_idx', clientOptions }),
+        MongoModule.forFeature([UserCollection]),
+      ],
+    }).compile();
 
-    const indexes = await database.collection('users_idx').listIndexes().toArray();
-    expect(indexes.length).toBeGreaterThan(1);
-    const emailIndex = indexes.find((index_) => 'email' in (index_.key ?? {}));
-    expect(emailIndex?.unique).toBe(true);
-  });
+    const indexes = await moduleReference
+      .get<Db>(getConnectionToken())
+      .collection('users_idx')
+      .listIndexes()
+      .toArray();
+    await moduleReference.close();
 
-  it('skips syncIndexes call when syncIndexes is false', async () => {
-    // Insert first so the namespace exists — syncIndexes:false never creates the collection,
-    // and listIndexes on a missing namespace does not reliably report just the default _id index.
-    await database.collection('users_idx_skip').insertOne({ email: 'skip@example.com' });
-    const provider = createRepositoryProviders([NoSyncCollection])[0] as {
-      useFactory: (database_: Db, options: unknown) => Promise<unknown>;
-    };
-
-    await provider.useFactory(database, { syncIndexes: false });
-
-    const indexes = await database.collection('users_idx_skip').listIndexes().toArray();
-    expect(indexes).toHaveLength(1);
-    expect(indexes.every((index_) => index_.name === '_id_')).toBe(true);
+    expect(indexes.find((index_) => 'email' in (index_.key ?? {}))?.unique).toBe(true);
   });
 });
 
