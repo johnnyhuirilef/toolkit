@@ -53,7 +53,7 @@ describe('MongoHealthIndicator', () => {
     expect(payload).not.toContain(networkError.message);
   });
 
-  it('logs the full original error via NestJS Logger', async () => {
+  it('logs the kind, the message and the stack of the original error', async () => {
     const { indicator } = setup();
     const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
     const originalError = new Error('connection refused: 10.0.0.5:27017');
@@ -61,8 +61,9 @@ describe('MongoHealthIndicator', () => {
     await indicator.isHealthy('mongodb', mockDb('reject', originalError));
 
     expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('connection refused: 10.0.0.5:27017'),
-      expect.anything(),
+      'MongoDB health check failed (unknown): connection refused: 10.0.0.5:27017',
+      originalError.stack,
+      'MongoHealthIndicator',
     );
     errorSpy.mockRestore();
   });

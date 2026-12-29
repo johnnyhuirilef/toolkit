@@ -263,6 +263,17 @@ describe('ensureSingleOptionsSource', () => {
     );
   });
 
+  it.each([
+    ['an arrow function as useClass', { useClass: () => ({}) }, /"useClass".*not a class/],
+    ['an arrow function as useExisting', { useExisting: () => ({}) }, /"useExisting".*not a class/],
+    ['a class as useFactory', { useFactory: class Options {} }, /a class in "useFactory"/],
+  ])('rejects %s, which Nest would only report as a TypeError', (_, asyncOptions, message) => {
+    const act = () => callEnsureSingleOptionsSourceAsUntypedCaller(asyncOptions);
+
+    expect(act).toThrow(MongoConfigurationError);
+    expect(act).toThrow(message);
+  });
+
   it('returns the async options unchanged when exactly one mechanism is provided', () => {
     const { ensureSingleOptionsSource: sut } = setup();
     const asyncOptions = {

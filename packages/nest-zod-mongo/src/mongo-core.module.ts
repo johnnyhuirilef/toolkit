@@ -4,6 +4,7 @@ import { isErr } from '@code-lovers/mongo';
 import type { DynamicModule, OnApplicationShutdown, Provider } from '@nestjs/common';
 import { Global, Inject, Logger, Module } from '@nestjs/common';
 
+import { logFailure } from './failure-log';
 import { closeConnection } from './shutdown';
 import type {
   MongoAsyncOptions,
@@ -100,8 +101,9 @@ export class MongoCoreModule implements OnApplicationShutdown {
     const start = Date.now();
     const result = await closeConnection(this.connection);
     if (isErr(result)) {
-      Logger.error(
-        `MongoDB connection "${connectionName}" failed to close: ${result.error.message}`,
+      logFailure(
+        `MongoDB connection "${connectionName}" failed to close`,
+        result.error,
         'MongoModule',
       );
       return;

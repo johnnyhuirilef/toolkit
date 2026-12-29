@@ -59,7 +59,8 @@ describe('Graceful shutdown (integration)', () => {
   it("connection a's shutdown failure does not block connection b's shutdown; the outcome reports a as failed and b as closed", async () => {
     const clientA = new MongoClient(getUri(), clientOptions);
     await clientA.connect();
-    vi.spyOn(clientA, 'close').mockRejectedValue(new Error('boom'));
+    const failure = new Error('boom');
+    vi.spyOn(clientA, 'close').mockRejectedValue(failure);
     const clientB = new MongoClient(getUri(), clientOptions);
 
     const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(vi.fn());
@@ -84,7 +85,11 @@ describe('Graceful shutdown (integration)', () => {
     try {
       await moduleReference.close();
 
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('"a"'), 'MongoModule');
+      expect(errorSpy).toHaveBeenCalledWith(
+        'MongoDB connection "a" failed to close (unknown): boom',
+        failure.stack,
+        'MongoModule',
+      );
       expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/"b".*closed/), 'MongoModule');
     } finally {
       // The mocked close() left clientA's real connection open; restore the mock and close it

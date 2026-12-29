@@ -28,8 +28,8 @@ const setup = () => {
 describe('MongoModule.forRoot', () => {
   it('throws MongoConfigurationError when neither uri nor mongoClient provided', async () => {
     vi.spyOn(console, 'error').mockImplementation(vi.fn());
-    const invalidOptions = { databaseName: 'test_db' } as unknown as MongoOptions;
-    await expect(establishConnection(DEFAULT_CONNECTION_NAME, invalidOptions)).rejects.toThrow(
+    const { establishAsUntypedCaller } = setupUntypedCaller();
+    await expect(establishAsUntypedCaller({ databaseName: 'test_db' })).rejects.toThrow(
       MongoConfigurationError,
     );
   });

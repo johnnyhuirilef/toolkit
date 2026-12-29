@@ -1,43 +1,26 @@
 import { err, ok } from '@code-lovers/mongo';
 import type { DbError, Err, Ok } from '@code-lovers/mongo';
-import type { ClientSession } from 'mongodb';
+import { MongoClient, MongoServerError } from 'mongodb';
 import { describe, it, expect, expectTypeOf, vi } from 'vitest';
 
 import { MongoTransactionService } from '../../src/transaction/mongo-transaction.service.js';
-import type { MongoClientWrapper } from '../../src/zod-mongo.interfaces';
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
 
+// Without a command in it, a driver transaction starts and ends without reaching a server.
 const setup = () => {
-  const reference = { sessionObject: null as unknown as ClientSession };
-  const withTransaction = vi.fn(async (function_: (s: ClientSession) => Promise<unknown>) => {
-    await function_(reference.sessionObject);
-    return undefined;
-  });
-  reference.sessionObject = { withTransaction } as unknown as ClientSession;
-  const { sessionObject } = reference;
-  const withSession = vi.fn(async (function_: (s: ClientSession) => Promise<void>) => {
-    await function_(sessionObject);
-  });
-  const wrapper = {
-    client: { withSession },
-    close: vi.fn(),
-  } as unknown as MongoClientWrapper;
-  const sut = new MongoTransactionService(wrapper);
-  return { withTransaction, sessionObject, withSession, wrapper, sut };
+  const client = new MongoClient('mongodb://127.0.0.1:1');
+  const sut = new MongoTransactionService({ client, close: () => Promise.resolve(ok(null)) });
+  return { client, sut };
 };
 
 // ─── MongoTransactionService ──────────────────────────────────────────────────
 
 describe('MongoTransactionService', () => {
-  it('S1: callback receives the ClientSession from withTransaction', async () => {
-    const { sessionObject, sut } = setup();
-    let received: ClientSession | undefined;
-    await sut.run((s) => {
-      received = s;
-      return Promise.resolve(ok(undefined));
-    });
-    expect(received).toBe(sessionObject);
+  it('S1: runs the callback inside a driver transaction', async () => {
+    const { sut } = setup();
+    const result = await sut.run((session) => Promise.resolve(ok(session.inTransaction())));
+    expect(result).toStrictEqual(ok(true));
   });
 
   it('S2: returns the callback Result unwrapped', async () => {
@@ -69,29 +52,24 @@ describe('MongoTransactionService', () => {
   });
 
   it('should return err(DbError) when the commit fails after the callback returned ok', async () => {
-    const { withTransaction, sut } = setup();
-    withTransaction.mockImplementation(async (work) => {
-      await work({} as ClientSession);
-      throw new Error('commit failed');
-    });
+    const { sut } = setup();
 
-    const result = await sut.run(() => Promise.resolve(ok(42)));
+    const result = await sut.run((session) => {
+      vi.spyOn(session, 'commitTransaction').mockRejectedValue(
+        new MongoServerError({ message: 'commit failed' }),
+      );
+      return Promise.resolve(ok(42));
+    });
 
     expect(result).toMatchObject({ ok: false, error: { message: 'commit failed' } });
   });
 
-  it('S4: resolves to err when withSession rejects — does not throw', async () => {
-    const failingWrapper = {
-      client: {
-        withSession: vi.fn().mockRejectedValue(new Error('driver error')),
-      },
-      close: vi.fn(),
-    } as unknown as MongoClientWrapper;
-    const sut = new MongoTransactionService(failingWrapper);
+  it('S4: resolves to err when the session cannot start — does not throw', async () => {
+    const { client, sut } = setup();
+    vi.spyOn(client, 'withSession').mockRejectedValue(new Error('driver error'));
+
     const result = await sut.run(() => Promise.resolve(ok('never')));
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error).toMatchObject({ kind: 'unknown' });
-    }
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'unknown' } });
   });
 });

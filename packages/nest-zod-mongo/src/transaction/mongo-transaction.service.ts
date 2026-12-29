@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongodb';
 import { isError, isObject, tryit } from 'radashi';
 
+import { TransactionRolledBack } from '../zod-mongo.errors.js';
 import type { MongoClientWrapper } from '../zod-mongo.interfaces.js';
 
 // The driver aborts only when its callback throws, and retries only when it receives its own
@@ -11,7 +12,7 @@ import type { MongoClientWrapper } from '../zod-mongo.interfaces.js';
 const toRollbackError = (error: unknown): Error => {
   if (isError(error) && 'hasErrorLabel' in error) return error;
   if ((isError(error) || isObject(error)) && 'cause' in error) return toRollbackError(error.cause);
-  return new Error('Transaction rolled back: the callback returned err');
+  return new TransactionRolledBack('Transaction rolled back: the callback returned err');
 };
 
 @Injectable()
