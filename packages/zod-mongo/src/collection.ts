@@ -1,4 +1,5 @@
 import type { IndexDescription } from 'mongodb';
+import { isNullish } from 'radashi';
 
 import type { Infer, InferInput, ZodCompat } from './compat/zod.js';
 import type { IdStrategy, InferIdType } from './id.js';
@@ -63,7 +64,7 @@ export const defineCollection = <
     schema: ensureZodCompatSchema(config.schema, name),
     id: ensureIdStrategy(config.idStrategy ?? 'objectid', name),
     indexes: Object.freeze([...ensureIndexDescriptions(indexes, name)]),
-    ...(config.updateDefaults && {
+    ...(!isNullish(config.updateDefaults) && {
       updateDefaults: Object.freeze({ ...ensureUpdateDefaults(config.updateDefaults, name) }),
     }),
   }) as CollectionDef<Schema, Id>;

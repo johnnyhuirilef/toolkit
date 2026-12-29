@@ -101,6 +101,11 @@ describe('defineCollection() called by untyped callers', () => {
       message: /"updateDefaults"/,
     },
     {
+      scenario: 'updateDefaults is false',
+      input: ['users', { schema, updateDefaults: false }],
+      message: /"updateDefaults"/,
+    },
+    {
       scenario: 'updateDefaults is a function',
       input: ['users', { schema, updateDefaults: () => ({}) }],
       message: /"updateDefaults"/,

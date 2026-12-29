@@ -354,7 +354,8 @@ await articles.updateById(id, { title: 'New title' }); // also writes updatedAt
 - It works in `updateById`, `updateOne` and `updateMany`. A field you send, or change with a
   function such as `unset()`, keeps what you sent. An update without fields writes nothing.
 - Each function returns a value, which the schema validates. It does not receive the document, and
-  it cannot return a change such as `increment(1)`.
+  it cannot return a change such as `increment(1)`. For an enum or a literal, write
+  `() => 'member' as const`.
 - `unsafeUpdateMany` sends your update as it is. An upsert stores a whole document, so it uses the
   defaults of the schema.
 - An upsert also replaces `createdAt`: send the stored date, or it gets a new one.

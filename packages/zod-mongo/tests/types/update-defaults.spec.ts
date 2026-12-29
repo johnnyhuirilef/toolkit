@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import * as z from 'zod';
 
-import { defineCollection, increment } from '../../src/index.js';
+import { defineCollection, increment, index } from '../../src/index.js';
 import type { CollectionDef, UpdateDefaults } from '../../src/index.js';
 
 const schema = z.object({
@@ -35,6 +35,25 @@ describe('types of updateDefaults', () => {
 
   it('should refuse another field, another type, a promise and a change', () => {
     expectTypeOf(refused).toBeFunction();
+  });
+
+  it('should take a literal with `as const`, and keep the other options typed', () => {
+    const items = defineCollection('items', {
+      schema: z.object({
+        role: z.enum(['admin', 'member']),
+      }),
+      idStrategy: 'uuid',
+      indexes: (f) => [index(f.role)],
+      updateDefaults: {
+        role: () => 'member' as const,
+      },
+    });
+    expectTypeOf(items.id).toEqualTypeOf<'uuid'>();
+    defineCollection('items', {
+      schema: z.object({ role: z.enum(['admin', 'member']) }),
+      // @ts-expect-error - the schema has no such role
+      updateDefaults: { role: () => 'owner' as const },
+    });
   });
 
   it('should not change the types of the collection', () => {

@@ -112,7 +112,7 @@ Check these in each collection. The code compiles or runs, but the result is dif
 | Text ids in filters      | Converts them to `ObjectId`                                   | Does not convert. TypeScript rejects text, and JavaScript code gets `null`                                         |
 | Wrong types on write     | Converts `'30'` to `30`                                       | Returns a `validation` error. Use `z.coerce.number()` to convert                                                   |
 | Defaults on read         | Fills in fields missing in the database, except with `lean()` | Returns the document as stored, so the field is `undefined`                                                        |
-| `updatedAt`              | Changes on each update                                        | Changes only with `updateDefaults: { updatedAt: () => new Date() }` in the collection                              |
+| `updatedAt`              | Changes on each update                                        | Changes if you send it, or with `updateDefaults: { updatedAt: () => new Date() }` in the collection                |
 | `createdAt` in an upsert | Keeps the stored date                                         | An upsert replaces the document: send the stored date, or it gets a new one                                        |
 | Result of an update      | `findByIdAndUpdate` returns the **old** document              | `updateById` and `updateOne` return the **new** document                                                           |
 | Validation of updates    | Only with `runValidators`                                     | Always, except in `unsafeUpdateMany`                                                                               |
