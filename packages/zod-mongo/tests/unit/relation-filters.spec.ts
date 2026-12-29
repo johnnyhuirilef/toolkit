@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
 import { createRepositories, defineCollection, defineRelations } from '../../src/index.js';
-import type { DatabaseLike } from '../../src/index.js';
+import type { DatabaseLike, Pages, Repository } from '../../src/index.js';
 
 const Users = defineCollection('users', { schema: z.object({ name: z.string() }) });
 const Posts = defineCollection('posts', {
@@ -30,14 +30,16 @@ const setup = (related: readonly Document[] = []) => {
       aggregate: (pipeline: unknown) => answer(`${collection}.aggregate`, pipeline, related),
       find: (where: unknown) => answer(`${collection}.find`, where, []),
       deleteMany: (where: unknown) => answer(`${collection}.deleteMany`, where, []),
+      countDocuments: (where: unknown) => {
+        answer(`${collection}.countDocuments`, where, []);
+        return Promise.resolve(0);
+      },
     }),
   } as unknown as DatabaseLike;
   const { posts } = createRepositories(relations, database);
   // Reflect.apply performs an untyped call, exactly like a plain JS caller.
-  const call = (
-    method: 'find' | 'findOne' | 'count' | 'exists' | 'deleteMany',
-    input: unknown,
-  ): unknown => Reflect.apply(posts[method], undefined, [input]);
+  const call = (method: keyof typeof posts, ...input: readonly unknown[]): unknown =>
+    Reflect.apply(posts[method], undefined, input);
   return { call, commands };
 };
 
@@ -160,4 +162,74 @@ describe('filters by relation', () => {
       input: { $and: [{ authorId: { $nin: [id] } }] },
     });
   });
+
+  // Every method is here by its type: a new one does not compile until someone decides what it does
+  // with a condition on a relation.
+  const PATCH = { title: 'b' };
+  const FILTERED = { author: { some: {} } };
+  const METHODS: Readonly<
+    Record<keyof Repository<typeof Posts>, readonly unknown[] | 'has no filter'>
+  > = {
+    find: [{ where: FILTERED }],
+    findOne: [{ where: FILTERED }],
+    pages: [{ where: FILTERED }],
+    count: [FILTERED],
+    exists: [FILTERED],
+    upsertOne: [FILTERED, { ...PATCH, authorId: new ObjectId() }],
+    updateOne: [FILTERED, PATCH],
+    updateMany: [FILTERED, PATCH],
+    unsafeUpdateMany: [FILTERED, { $set: PATCH }],
+    deleteOne: [FILTERED],
+    deleteMany: [FILTERED],
+    findById: 'has no filter',
+    insert: 'has no filter',
+    insertMany: 'has no filter',
+    upsertById: 'has no filter',
+    updateById: 'has no filter',
+    deleteById: 'has no filter',
+    aggregate: 'has no filter',
+    session: 'has no filter',
+  };
+  const READS: ReadonlySet<string> = new Set(['find', 'findOne', 'pages', 'count', 'exists']);
+  const settle = async (result: unknown): Promise<unknown> =>
+    typeof result === 'object' && result !== null && Symbol.asyncIterator in result
+      ? (result as Pages<unknown>)[Symbol.asyncIterator]().next()
+      : result;
+  const filtered = Object.entries(METHODS).flatMap(([method, input]) =>
+    input === 'has no filter'
+      ? []
+      : [{ method: method as keyof typeof METHODS, input, reads: READS.has(method) }],
+  );
+
+  it.each(filtered.filter(({ reads }) => reads))(
+    'should resolve a relation in the filter of $method',
+    async ({ method, input }) => {
+      // Arrange
+      const { call, commands } = setup();
+
+      // Act
+      await settle(call(method, ...input));
+
+      // Assert
+      expect(commands[0]?.name).toBe('users.aggregate');
+      expect(commands[1]?.input).toStrictEqual({ $and: [{ authorId: { $in: [] } }] });
+    },
+  );
+
+  it.each(filtered.filter(({ reads }) => !reads))(
+    'should refuse a relation in the filter of $method',
+    async ({ method, input }) => {
+      // Arrange
+      const { call, commands } = setup();
+
+      // Act
+      const result = await call(method, ...input);
+
+      // Assert
+      expect(result).toMatchObject({
+        error: { kind: 'validation', message: expect.stringContaining('A write cannot') },
+      });
+      expect(commands).toStrictEqual([]);
+    },
+  );
 });
