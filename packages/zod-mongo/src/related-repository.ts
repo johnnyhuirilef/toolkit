@@ -119,9 +119,20 @@ const NESTED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'strategy']);
 const RELATED_KEYS: ReadonlySet<string> = new Set([...SHARED_KEYS, 'options']);
 const RELATED_PAGE_KEYS: ReadonlySet<string> = new Set([...RELATED_KEYS, 'after']);
 
+const DIRECTIONS: ReadonlyMap<unknown, 1 | -1> = new Map<unknown, 1 | -1>([
+  ['asc', 1],
+  ['ascending', 1],
+  ['desc', -1],
+  ['descending', -1],
+]);
+
+// The driver translates these words for find(), but not inside an aggregation.
+const toDirections = (sort: object): Document =>
+  mapValues({ ...sort }, (direction: unknown) => DIRECTIONS.get(direction) ?? direction);
+
 // MongoDB rejects `{ $limit: 0 }`, while find() reads 0 as "no limit".
 const page = ({ sort, skip, limit }: UntypedQuery): Document[] => [
-  ...(sort ? [{ $sort: sort }] : []),
+  ...(sort ? [{ $sort: toDirections(sort) }] : []),
   ...(skip ? [{ $skip: skip }] : []),
   ...(limit ? [{ $limit: limit }] : []),
 ];
