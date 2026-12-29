@@ -3,7 +3,7 @@ import { isObject } from 'radashi';
 
 import type { CollectionDef } from './collection.js';
 import { ConfigurationError } from './errors.js';
-import { toPlainKey } from './indexes.js';
+import { toKeyEntries } from './indexes.js';
 import { validateRelation } from './relations.js';
 import type { AnyRelations } from './relations.js';
 
@@ -22,7 +22,7 @@ const validateIndexOf = (
   field: string,
   { key, partialFilterExpression }: IndexDescription,
 ): boolean => {
-  const [first] = Object.entries(toPlainKey(key));
+  const [first] = toKeyEntries(key);
   return first?.[0] === field && DIRECTIONS.has(first[1]) && !partialFilterExpression;
 };
 

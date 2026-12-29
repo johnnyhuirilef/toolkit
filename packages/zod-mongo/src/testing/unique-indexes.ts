@@ -2,7 +2,7 @@ import { MongoServerError } from 'mongodb';
 import type { Document, IndexDescription } from 'mongodb';
 import { isEmpty } from 'radashi';
 
-import { toPlainKey } from '../indexes.js';
+import { toKeyEntries } from '../indexes.js';
 import type { QueryEngine } from './query-engine.js';
 import { entriesAt, oncePerDocument, toKey, validateStored } from './stored-values.js';
 import type { Stored } from './stored-values.js';
@@ -51,12 +51,12 @@ export const toUniqueIndexes = (
     .filter(({ unique }) => unique)
     .map(({ key, sparse = false, partialFilterExpression: partial, collation }) => {
       ensureSupported({ collation });
-      const keyPattern = toPlainKey(key);
+      const entries = toKeyEntries(key);
       return {
-        keyPattern,
+        keyPattern: Object.fromEntries(entries),
         toEntries: oncePerDocument(
           entriesOf({
-            fields: Object.keys(keyPattern),
+            fields: entries.map(([field]) => field),
             sparse,
             validateIncluded: (document) =>
               !partial || !isEmpty(aggregate([document], [{ $match: partial }])),

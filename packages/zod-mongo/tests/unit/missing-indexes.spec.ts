@@ -56,6 +56,17 @@ describe('missingIndexes()', () => {
       indexes: (f) => [index([f.post.id, f.text])],
     },
     { scenario: 'a hashed index', indexes: () => [{ key: { 'post.id': 'hashed' } }] },
+    {
+      scenario: 'a compound index before a field that is a whole number',
+      indexes: () => [
+        {
+          key: new Map([
+            ['post.id', 1],
+            ['2024', 1],
+          ]),
+        },
+      ],
+    },
     { scenario: 'a raw Map key', indexes: () => [{ key: new Map([['post.id', 1]]) }] },
   ])('should accept $scenario', ({ indexes }) => {
     // Arrange
