@@ -116,6 +116,7 @@ Check these in each collection. The code compiles or runs, but the result is dif
 | `createdAt` in an upsert | Keeps the stored date                                         | An upsert replaces the document: send the stored date, or it gets a new one                                        |
 | Result of an update      | `findByIdAndUpdate` returns the **old** document              | `updateById` and `updateOne` return the **new** document                                                           |
 | Validation of updates    | Only with `runValidators`                                     | Always, except in `unsafeUpdateMany`                                                                               |
+| Concurrent saves         | `optimisticConcurrency` option in the schema                  | Put the [version in the filter][concurrent-saves] of `upsertOne`                                                   |
 | `__v`                    | Added to each document and used by `save()`                   | Not added or changed. Reads return it if it is stored, but it is not in the type                                   |
 | Operators in one update  | `updateOne` with `$inc` or `$push` changes one document       | `unsafeUpdateMany` changes **every** match. For one, use `increment`, `append`, `remove` or `unset` in `updateOne` |
 | Fields not in the schema | Left out, except with `strict: false`                         | Left out                                                                                                           |
@@ -244,3 +245,5 @@ expects.
 [nest-mongo]: https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-zod-mongo#readme
 [nest-ts-valid]:
   https://github.com/johnnyhuirilef/toolkit/tree/main/packages/nest-ts-valid-mongodb#readme
+[concurrent-saves]:
+  https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#keep-two-saves-from-overwriting-each-other
