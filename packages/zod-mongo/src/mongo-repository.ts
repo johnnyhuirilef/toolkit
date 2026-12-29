@@ -11,9 +11,11 @@ import type { Fields, Selected } from './fields.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
 import { toPage } from './page-after.js';
+import { toPages } from './pages.js';
+import type { PagesQuery, PagesSort } from './pages.js';
 import { ensurePatchOptions } from './patch-options.js';
 import { ensureFilter, ensureFindQuery, PAGE_KEYS, SINGLE_BATCH, toFindOptions } from './query.js';
-import type { SelectQuery } from './query.js';
+import type { SelectQuery, UntypedFind } from './query.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
 import type { Result } from './result.js';
@@ -78,6 +80,19 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     return id.ok ? ok({ ...validated, _id: id.value }) : id;
   };
 
+  const readMany = async <Read extends Document>({
+    where,
+    ...rest
+  }: UntypedFind & { readonly where?: object }): Promise<Read[]> => {
+    // eslint-disable-next-line unicorn/no-array-method-this-argument -- a driver collection, not an array
+    const cursor = coll.find<Read>(where ? ensureFilter(where) : {}, {
+      ...SINGLE_BATCH,
+      ...sessionOptions,
+      ...toFindOptions(rest),
+    });
+    return cursor.toArray();
+  };
+
   return {
     findById: (id, options) =>
       runSafe(async () => {
@@ -95,17 +110,21 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       query: SelectQuery<TDoc, F> & { readonly after?: unknown } = {},
       ...extraArguments: unknown[]
     ) =>
-      runSafe(async () => {
-        const { where, ...rest } = toPage(ensureFindQuery(query, extraArguments, PAGE_KEYS));
-        const filter = where ? ensureFilter(where) : {};
-        // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
-        const cursor = coll.find<Selected<TDoc, F> & Document>(filter, {
-          ...SINGLE_BATCH,
-          ...sessionOptions,
-          ...toFindOptions(rest),
-        });
-        return cursor.toArray();
-      }),
+      runSafe(async () =>
+        readMany<Selected<TDoc, F> & Document>(
+          toPage(ensureFindQuery(query, extraArguments, PAGE_KEYS)),
+        ),
+      ),
+
+    pages: <const S extends PagesSort<TDoc>, const F extends Fields<TDoc>>(
+      query: PagesQuery<TDoc, F, S> = {},
+      ...extraArguments: unknown[]
+    ) =>
+      toPages(
+        async (request) => readMany<Selected<TDoc, F> & Document>(toPage(request)),
+        query,
+        extraArguments,
+      ),
 
     count: (filter) =>
       runSafe(() =>

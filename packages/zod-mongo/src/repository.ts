@@ -4,6 +4,7 @@ import type { CollectionDef } from './collection.js';
 import type { Infer, ZodCompat } from './compat/zod.js';
 import type { Patch } from './field-changes.js';
 import type { EveryField, Fields, Selected } from './fields.js';
+import type { ById, Pages, PagesQuery, PagesSort } from './pages.js';
 import type { PatchManyOptions, PatchOneOptions } from './patch-options.js';
 import type {
   FieldSelection,
@@ -35,6 +36,13 @@ export type Repository<Definition extends CollectionDef> = {
   find<const F extends Fields<Select<Definition>> = EveryField>(
     query?: SelectQuery<Select<Definition>, F>,
   ): Promise<Result<Selected<Select<Definition>, F>[]>>;
+  /** The documents of a large read, page by page. Nothing is read until a `for await`. */
+  pages<
+    const S extends PagesSort<Select<Definition>> = ById,
+    const F extends Fields<Select<Definition>> = EveryField,
+  >(
+    query?: PagesQuery<Select<Definition>, F, S>,
+  ): Pages<Selected<Select<Definition>, F>>;
   count(filter?: Where<Select<Definition>>): Promise<Result<number>>;
   exists(filter: Where<Select<Definition>>): Promise<Result<boolean>>;
   insert(data: Definition['$inferInsert']): Promise<Result<Select<Definition>>>;

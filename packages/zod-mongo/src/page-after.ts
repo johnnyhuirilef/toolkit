@@ -110,12 +110,14 @@ type Paged = {
   readonly sort?: unknown;
   readonly skip?: number;
   readonly after?: unknown;
+  readonly options?: object;
 };
 
 /** Turns `after` into a condition of `where`. */
 export const toPage = <Query extends Paged>(query: Query): Omit<Query, 'after'> => {
   if (!('after' in query)) return query;
-  if (query.skip) throw new InvalidQueryError('"after" cannot be combined with "skip".');
+  if (query.skip || get(query.options, 'skip'))
+    throw new InvalidQueryError('"after" cannot be combined with "skip".');
   // Also for the first page, so a wrong sort fails before the second one.
   const order = ensureOrder(query.sort);
   const firstPage = omit(query, ['after']);
