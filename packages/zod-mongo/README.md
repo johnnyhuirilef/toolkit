@@ -430,6 +430,40 @@ await users.upsertOne({ email: alice.email }, alice);
 do not reject each other. Add a unique index on the fields you filter by: without one, MongoDB can
 still insert a document per call. It needs a MongoDB server 4.2 or later.
 
+### Keep two saves from overwriting each other
+
+Two processes load the same document, both change it, and both save it. The last one wins, and the
+other change is lost with no error. To prevent it, store a version and put the one you loaded in the
+filter:
+
+```typescript
+const Orders = defineCollection('orders', {
+  schema: z.object({ total: z.number(), version: z.number().int() }),
+  idStrategy: 'uuid',
+});
+const orders = createRepository(Orders, client.db('shop'));
+
+type Order = { readonly id: string; readonly total: number; readonly version: number };
+
+// A new order has version 0.
+const save = ({ id, total, version }: Order) =>
+  orders.upsertOne({ _id: id, version }, { total, version: version + 1 });
+
+const saved = await save(order);
+if (!saved.ok && saved.error.kind === 'duplicate-key') {
+  // Another process saved it first: load it again, and repeat the change.
+}
+```
+
+It is a single write. If the stored version is another one, nothing matches the filter, so MongoDB
+tries to insert a document with an `_id` that exists, and refuses it.
+
+- Every write of the collection must change the version. In an update, add `version: increment(1)`.
+- If another process deleted the document, the save creates it again.
+- Another unique index gives the same `kind`. In `error.cause`, the `keyPattern` of the driver is
+  `{ _id: 1 }` when the version was old.
+- With the `'string'` strategy or your own schema for ids, the data also needs the `_id`.
+
 ### Delete
 
 ```typescript
