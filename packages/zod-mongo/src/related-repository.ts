@@ -6,13 +6,14 @@ import type { CollectionDef } from './collection.js';
 import { ConfigurationError, InvalidQueryError } from './errors.js';
 import { toProjection } from './fields.js';
 import type { EveryField, Fields, Selected, Selection } from './fields.js';
+import type { Filters } from './filters.js';
 import { createRepository } from './mongo-repository.js';
 import { findPages } from './pages.js';
 import type { ById, PageOrder, Pages, PagesSort } from './pages.js';
 import { LINKS, loadQueried, validateQueried } from './queried-relations.js';
 import type { Aggregate, RelationPlan } from './queried-relations.js';
 import type { FieldSelection, FindQuery, Page, ReadOptions, Sort } from './query.js';
-import { ensureQuery, toReadRequest } from './read-request.js';
+import { ensureFilter, ensureQuery, toReadRequest } from './read-request.js';
 import type { ReadRequest, UntypedQuery } from './read-request.js';
 import { findFirst, findMany, readWithFind, SINGLE_BATCH } from './reads.js';
 import type { FilterPlan } from './relation-filters.js';
@@ -35,7 +36,6 @@ import type {
 } from './relations.js';
 import type { Repository } from './repository.js';
 import type { Result } from './result.js';
-import { attempt, runSafe } from './run-safe.js';
 
 type RelatedQuery<Definition extends CollectionDef, Filter, W, Exact, F> = Omit<
   FindQuery<Select<Definition>>,
@@ -341,43 +341,32 @@ export const createRepositories = <Definition extends AnyRelations>(
   };
 
   const bind = (definition: CollectionDef, key: string, session?: ClientSession): object => {
-    const base = createRepository(definition, database, shake({ session }));
-
     const collection: CollectionLike<Document> = database.collection(definition.name);
 
-    const resolveWhere = async <Filter>(
-      where: Filter,
-      options?: object | null,
-    ): Promise<Filter | Document> => {
-      if (!isObject(where)) return where;
-      const shared: AggregateOptions = {
-        ...SINGLE_BATCH,
-        // A Buffer would lose the subtype of a stored id, such as that of a UUID.
-        promoteBuffers: false,
-        ...shake({ session }),
-        ...Object.fromEntries(
-          Object.entries(options ?? {}).filter(([name]) => FILTER_OPTIONS.has(name)),
-        ),
-      };
-      const aggregate: Aggregate = (name, pipeline) =>
-        database
-          .collection(name)
-          .aggregate([...pipeline], shared)
-          .toArray();
-      return resolveFilter(aggregate, planFilter(table, key, where));
+    const filters: Filters = {
+      toRead: (filter, options = {}) => {
+        const shared: AggregateOptions = {
+          ...SINGLE_BATCH,
+          // A Buffer would lose the subtype of a stored id, such as that of a UUID.
+          promoteBuffers: false,
+          ...shake({ session }),
+          ...Object.fromEntries(
+            Object.entries(options).filter(([name]) => FILTER_OPTIONS.has(name)),
+          ),
+        };
+        const aggregate: Aggregate = (name, pipeline) =>
+          database
+            .collection(name)
+            .aggregate([...pipeline], shared)
+            .toArray();
+        return resolveFilter(aggregate, planFilter(table, key, ensureFilter(filter)));
+      },
+      // MongoDB would read the relation as a stored field, and inside $nor that matches everything.
+      toWrite: (filter) => {
+        ensureStoredOnly(planFilter(table, key, ensureFilter(filter)), 'A write');
+        return filter;
+      },
     };
-
-    // MongoDB would read the relation as a stored field, and inside $nor that matches everything.
-    const storedOnly =
-      <Rest extends readonly unknown[], Value>(
-        write: (filter: Document, ...rest: Rest) => Promise<Result<Value>>,
-      ) =>
-      async (filter: Document, ...rest: Rest): Promise<Result<Value>> => {
-        const checked = attempt(() => {
-          if (isObject(filter)) ensureStoredOnly(planFilter(table, key, filter), 'A write');
-        });
-        return checked.ok ? write(filter, ...rest) : checked;
-      };
 
     const readRelated = async (request: ReadRequest): Promise<Document[]> => {
       const { plans, stages } = planRelations(table, key, request);
@@ -403,31 +392,17 @@ export const createRepositories = <Definition extends AnyRelations>(
 
     // Without relations this is a plain find(), so it keeps every driver option.
     const read = async (requested: ReadRequest): Promise<Document[]> => {
-      const where = await resolveWhere(requested.where, requested.options);
+      const where = requested.where && (await filters.toRead(requested.where, requested.options));
       const request = { ...requested, where };
       return isEmpty(ensureRelations(request.with)) ? readPlain(request) : readRelated(request);
     };
 
     return {
-      ...base,
-      upsertOne: storedOnly(base.upsertOne.bind(base)),
-      updateOne: storedOnly(base.updateOne.bind(base)),
-      updateMany: storedOnly(base.updateMany.bind(base)),
-      unsafeUpdateMany: storedOnly(base.unsafeUpdateMany.bind(base)),
-      deleteOne: storedOnly(base.deleteOne.bind(base)),
-      deleteMany: storedOnly(base.deleteMany.bind(base)),
+      ...createRepository(definition, database, { ...shake({ session }), filters }),
       find: (query?: UntypedQuery, ...extra: unknown[]) => findMany(read, query, extra, ['with']),
       pages: (query?: UntypedQuery, ...extra: unknown[]) => findPages(read, query, extra, ['with']),
       findOne: (query: UntypedQuery, ...extra: unknown[]) =>
         findFirst(read, query, extra, ['with']),
-      count: async (filter?: Document) => {
-        const resolved = await runSafe(() => resolveWhere(filter));
-        return resolved.ok ? base.count(resolved.value) : resolved;
-      },
-      exists: async (filter: Document) => {
-        const resolved = await runSafe(() => resolveWhere(filter));
-        return resolved.ok ? base.exists(resolved.value) : resolved;
-      },
       session: (clientSession: ClientSession) => bind(definition, key, clientSession),
     };
   };

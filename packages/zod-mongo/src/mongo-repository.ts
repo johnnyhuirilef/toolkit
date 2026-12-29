@@ -8,13 +8,14 @@ import type { Infer, ZodCompat } from './compat/zod.js';
 import { MissingIdError, NotFoundError, toDbError } from './errors.js';
 import { toUpdate } from './field-changes.js';
 import type { Fields, Selected } from './fields.js';
+import { STORED_FILTERS } from './filters.js';
+import type { Filters } from './filters.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
 import { findPages } from './pages.js';
 import type { PagesQuery, PagesSort } from './pages.js';
 import { ensurePatchOptions } from './patch-options.js';
 import type { SelectOneQuery, SelectQuery } from './query.js';
-import { ensureFilter } from './read-request.js';
 import { findFirst, findMany, readWithFind, SINGLE_BATCH } from './reads.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
@@ -22,7 +23,10 @@ import type { Result } from './result.js';
 import { attempt, runSafe } from './run-safe.js';
 import { ensureCollectionDefinition, ensureDatabaseLike } from './validation.js';
 
-type RepositoryInternal = { session?: ClientSession };
+type RepositoryInternal = {
+  readonly session?: ClientSession;
+  readonly filters?: Filters;
+};
 
 // The server picks the `_id` during the write. Reading it first would let a concurrent insert slip
 // in between, and MongoDB rejects a replacement that changes `_id`. `$literal` keeps stored text
@@ -41,7 +45,7 @@ const replaceKeepingId = (replacement: Readonly<object>, newId: unknown): readon
 export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy>(
   collection: CollectionDef<Schema, Id>,
   database: DatabaseLike,
-  internal: RepositoryInternal = {},
+  { session, filters = STORED_FILTERS }: RepositoryInternal = {},
 ): Repository<CollectionDef<Schema, Id>> => {
   ensureCollectionDefinition(collection);
   ensureDatabaseLike(database);
@@ -49,7 +53,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
   const coll: CollectionLike<TDoc> = database.collection<TDoc>(collection.name);
   const schema = collection.schema;
   const idStrategy = collection.id;
-  const sessionOptions = shake({ session: internal.session });
+  const sessionOptions = shake({ session });
 
   // A collection schema always describes an object, which ZodCompat does not state.
   const parse = (data: unknown) => schema.parse(data) as Infer<Schema> & object;
@@ -107,16 +111,18 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     ) => findPages(read<F>(), query, extraArguments),
 
     count: (filter) =>
-      runSafe(() =>
-        coll.countDocuments(filter === undefined ? {} : ensureFilter(filter), sessionOptions),
+      runSafe(async () =>
+        coll.countDocuments(
+          filter === undefined ? {} : await filters.toRead(filter),
+          sessionOptions,
+        ),
       ),
 
-    exists: async (filter) => {
-      const result = await runSafe(() =>
-        coll.countDocuments(ensureFilter(filter), { ...sessionOptions, limit: 1 }),
-      );
-      return result.ok ? { ok: true, value: result.value > 0 } : result;
-    },
+    exists: (filter) =>
+      runSafe(async () => {
+        const where = await filters.toRead(filter);
+        return (await coll.countDocuments(where, { ...sessionOptions, limit: 1 })) > 0;
+      }),
 
     insert: async (data) => {
       const parsed = parseSchema(data);
@@ -165,7 +171,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       if (!parsed.ok) return parsed;
       const newId = resolveId(parsed.value);
       const replaced = await runSafe(() =>
-        findOneAndModify(coll, ensureFilter(filter), {
+        findOneAndModify(coll, filters.toWrite(filter), {
           kind: 'update',
           update: replaceKeepingId(parsed.value, newId.ok ? newId.value : null),
           options: { ...sessionOptions, upsert: newId.ok },
@@ -198,7 +204,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       const update = attempt(() => toUpdate(schema, patch, collection.updateDefaults));
       if (!update.ok) return update;
       return runSafe(() =>
-        findOneAndModify(coll, ensureFilter(filter), {
+        findOneAndModify(coll, filters.toWrite(filter), {
           kind: 'update',
           update: update.value,
           options: { ...sessionOptions, ...ensurePatchOptions(options) },
@@ -211,7 +217,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
       if (!update.ok) return update;
       return runSafe(() =>
         coll
-          .updateMany(ensureFilter(filter), update.value, {
+          .updateMany(filters.toWrite(filter), update.value, {
             ...sessionOptions,
             ...ensurePatchOptions(options),
           })
@@ -222,7 +228,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     unsafeUpdateMany: (filter, update, options?) =>
       runSafe(() =>
         coll
-          .updateMany(ensureFilter(filter), update, { ...sessionOptions, ...options })
+          .updateMany(filters.toWrite(filter), update, { ...sessionOptions, ...options })
           .then((result) => ({ modifiedCount: result.modifiedCount })),
       ),
 
@@ -240,13 +246,16 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
 
     deleteOne: (filter) =>
       runSafe(() =>
-        findOneAndModify(coll, ensureFilter(filter), { kind: 'delete', options: sessionOptions }),
+        findOneAndModify(coll, filters.toWrite(filter), {
+          kind: 'delete',
+          options: sessionOptions,
+        }),
       ),
 
     deleteMany: (filter) =>
       runSafe(() =>
         coll
-          .deleteMany(ensureFilter(filter), sessionOptions)
+          .deleteMany(filters.toWrite(filter), sessionOptions)
           .then((result) => ({ deletedCount: result.deletedCount })),
       ),
 
@@ -258,6 +267,7 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
           .then((records) => records.map((r) => outputSchema.parse(r))),
       ),
 
-    session: (clientSession) => createRepository(collection, database, { session: clientSession }),
+    session: (clientSession) =>
+      createRepository(collection, database, { session: clientSession, filters }),
   };
 };
