@@ -1,3 +1,4 @@
+import { MongoServerError } from 'mongodb';
 import { isNullish } from 'radashi';
 
 export class UnsupportedInMemoryError extends Error {
@@ -7,6 +8,10 @@ export class UnsupportedInMemoryError extends Error {
     super(`The in-memory database does not support ${subject}. Test it with a real MongoDB.`);
   }
 }
+
+/** An error of the server, with the code that MongoDB gives it. */
+export const toServerError = (code: number, message: string): MongoServerError =>
+  new MongoServerError({ message, code });
 
 // They change how a server works, not what it answers.
 const WITHOUT_EFFECT: ReadonlySet<string> = new Set([

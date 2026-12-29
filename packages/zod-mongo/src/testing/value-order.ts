@@ -20,6 +20,9 @@ const TYPES: readonly ((value: unknown) => boolean)[] = [
   (value) => isRegExp(value),
 ];
 
+/** NaN counts, as it is a number for MongoDB. For the `isNumber` of radashi it is not. */
+export const validateDouble = (value: unknown): value is number => typeof value === 'number';
+
 const typeOf = (value: unknown): number => {
   const position = TYPES.findIndex((validateType) => validateType(value));
   if (position === -1) throw new UnsupportedInMemoryError('the comparison of this BSON type');
@@ -35,12 +38,20 @@ const firstDifference = (differences: readonly number[]): number =>
 
 const compareBytes = (left: Uint8Array, right: Uint8Array): number => Buffer.compare(left, right);
 
+// MongoDB puts NaN before every number, and equal to itself. A subtraction cannot tell the order
+// of NaN, nor that an infinity is equal to itself.
+const compareDoubles = (left: number, right: number): number => {
+  if (left === right) return 0;
+  if (Number.isNaN(left) || Number.isNaN(right))
+    return Number(Number.isNaN(right)) - Number(Number.isNaN(left));
+  return left < right ? -1 : 1;
+};
+
 const compareNumbers = (left: number | Long, right: number | Long): number => {
-  if (typeof left === 'number' && typeof right === 'number') return left - right;
   // A Long is here only when a number cannot hold it, so it is beyond every whole number.
   return Long.isLong(left) && Long.isLong(right)
     ? left.compare(right)
-    : Number(left.toString()) - Number(right.toString());
+    : compareDoubles(Number(left.toString()), Number(right.toString()));
 };
 
 const compareObjects = (left: object, right: object): number => {
@@ -57,6 +68,10 @@ const compareObjects = (left: object, right: object): number => {
   });
   return firstDifference([...fields, own.length - others.length]);
 };
+
+/** A range such as `$lt: 5` never has NaN in it, although NaN sorts before every number. */
+export const validateComparable = (left: unknown, right: unknown): boolean =>
+  validateSameType(left, right) && Number.isNaN(left) === Number.isNaN(right);
 
 /** Negative, zero or positive, as the function that `sort` takes. */
 export const compareValues = (left: unknown, right: unknown): number => {

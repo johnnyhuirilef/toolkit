@@ -2,24 +2,13 @@ import { evalExpr } from 'mingo/core';
 import type { Context } from 'mingo/core';
 import { Lazy } from 'mingo/lazy';
 import * as pipeline from 'mingo/operators/pipeline';
-import { MongoServerError } from 'mongodb';
 import type { Document } from 'mongodb';
-import {
-  isArray,
-  isEmpty,
-  isNullish,
-  isNumber,
-  isObject,
-  isPlainObject,
-  omit,
-  pick,
-  sum,
-} from 'radashi';
+import { isArray, isEmpty, isNullish, isObject, isPlainObject, omit, pick, sum } from 'radashi';
 
 import { copy, entriesAt, toKey, valuesAt } from './stored-values.js';
 import type { Stored } from './stored-values.js';
-import { UnsupportedInMemoryError } from './supported-options.js';
-import { compareValues } from './value-order.js';
+import { toServerError, UnsupportedInMemoryError } from './supported-options.js';
+import { compareValues, validateDouble } from './value-order.js';
 
 type Options = Parameters<typeof pipeline.$lookup>[2];
 type Rows = Parameters<typeof pipeline.$lookup>[0];
@@ -31,9 +20,6 @@ export type ReadCollection = (name: string) => readonly Stored[];
 
 // MongoDB accepts booleans, and an `_id: true` next to excluded fields. mingo accepts neither.
 const toFlag = (value: unknown): unknown => (typeof value === 'boolean' ? Number(value) : value);
-
-const refuse = (code: number, message: string): MongoServerError =>
-  new MongoServerError({ message, code });
 
 const validateNested = (value: unknown): value is object =>
   isPlainObject(value) && !Object.keys(value).some((name) => name.startsWith('$'));
@@ -61,7 +47,7 @@ const ensureNoArray =
   };
 
 const $project = (rows: Rows, fields: Document, options: Options): Rows => {
-  if (isEmpty(fields)) throw refuse(51_272, '$project needs a field');
+  if (isEmpty(fields)) throw toServerError(51_272, '$project needs a field');
   const flags = Object.fromEntries(
     Object.entries(fields).map(([path, value]) => [path, toFlag(value)]),
   );
@@ -108,12 +94,12 @@ const $match = (rows: Rows, filter: Document, options: Options): Rows =>
 
 const $limit = (rows: Rows, limit: number, options: Options): Rows => {
   if (Number.isInteger(limit) && limit > 0) return pipeline.$limit(rows, limit, options);
-  throw refuse(15_958, 'the limit must be positive');
+  throw toServerError(15_958, 'the limit must be positive');
 };
 
 const $count = (rows: Rows, ...[name]: [string, Options]): Rows => {
   if (!name || name.startsWith('$') || name.includes('.'))
-    throw refuse(40_156, '$count needs the name of a field');
+    throw toServerError(40_156, '$count needs the name of a field');
   const { length } = rows.collect<Stored>();
   return Lazy(length === 0 ? [] : [{ [name]: length }]);
 };
@@ -138,9 +124,9 @@ type Accumulator = (values: readonly unknown[]) => unknown;
 
 const toNumbers = (values: readonly unknown[]): readonly number[] =>
   values.filter((value) => {
-    if (!isNumber(value) && !isNullish(value) && typeof value === 'object' && '_bsontype' in value)
+    if (!isNullish(value) && typeof value === 'object' && '_bsontype' in value)
       throw new UnsupportedInMemoryError('the sum of this BSON type');
-    return isNumber(value);
+    return validateDouble(value);
   });
 
 const toExtreme =
@@ -186,7 +172,7 @@ const toAccumulated = (
 };
 
 const $group = (rows: Rows, definition: Document, options: Options): Rows => {
-  if (!('_id' in definition)) throw refuse(15_955, '$group needs an _id');
+  if (!('_id' in definition)) throw toServerError(15_955, '$group needs an _id');
   const { _id: id, ...fields } = definition;
   const groups = rows
     .collect<Stored>()
@@ -218,7 +204,7 @@ const validateOnTheWay = (value: unknown, [field, ...rest]: readonly string[]): 
 
 const $facet = (rows: Rows, facets: Record<string, Document[]>, options: Options): Rows => {
   if (Object.values(facets).some((stages) => stages.some((stage) => '$facet' in stage)))
-    throw refuse(40_600, '$facet cannot be inside $facet');
+    throw toServerError(40_600, '$facet cannot be inside $facet');
   return pipeline.$facet(rows, facets, options);
 };
 
@@ -263,7 +249,7 @@ const joinWith =
 
 /** The stages of a pipeline whose result is the same as in MongoDB. */
 export const createStages = (read: ReadCollection): Stages => ({
-  ...pick(pipeline, ['$facet', '$replaceRoot', '$replaceWith', '$skip', '$unset', '$unwind']),
+  ...pick(pipeline, ['$replaceRoot', '$replaceWith', '$skip', '$unset']),
   $addFields: $set,
   $count,
   $facet,

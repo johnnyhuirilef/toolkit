@@ -50,6 +50,10 @@ const STORED: readonly Document[] = [
   { _id: 20, a: { c: 1, d: 2 } },
   { _id: 21, a: 2.5 },
   { _id: 22, a: [] },
+  { _id: 23, a: Number.NaN },
+  { _id: 24, a: Infinity },
+  { _id: 25, a: -Infinity },
+  { _id: 26, a: [Number.NaN, 3] },
 ];
 
 const FILTERS: Readonly<Record<string, Document>> = {
@@ -84,6 +88,24 @@ const FILTERS: Readonly<Record<string, Document>> = {
   '$lt a number': { a: { $lt: 5 } },
   '$lte a number': { a: { $lte: 5 } },
   '$gt a big number': { a: { $gt: BIG } },
+  '$eq NaN': { a: { $eq: Number.NaN } },
+  '$ne NaN': { a: { $ne: Number.NaN } },
+  '$gt NaN': { a: { $gt: Number.NaN } },
+  '$gte NaN': { a: { $gte: Number.NaN } },
+  '$lt NaN': { a: { $lt: Number.NaN } },
+  '$lte NaN': { a: { $lte: Number.NaN } },
+  '$eq Infinity': { a: { $eq: Infinity } },
+  '$ne Infinity': { a: { $ne: Infinity } },
+  '$gt Infinity': { a: { $gt: Infinity } },
+  '$gte Infinity': { a: { $gte: Infinity } },
+  '$lt Infinity': { a: { $lt: Infinity } },
+  '$lte Infinity': { a: { $lte: Infinity } },
+  '$eq -Infinity': { a: { $eq: -Infinity } },
+  '$ne -Infinity': { a: { $ne: -Infinity } },
+  '$gt -Infinity': { a: { $gt: -Infinity } },
+  '$gte -Infinity': { a: { $gte: -Infinity } },
+  '$lt -Infinity': { a: { $lt: -Infinity } },
+  '$lte -Infinity': { a: { $lte: -Infinity } },
   '$gt a text': { a: { $gt: 'Z' } },
   '$gt an id': { a: { $gt: LOW } },
   '$gte a UUID': { a: { $gte: OTHER_ID } },
@@ -205,6 +227,8 @@ const UPDATES: Readonly<Record<string, Document | Document[]>> = {
   '$mul': { $mul: { a: 3 } },
   '$max': { $max: { a: 30 } },
   '$max of another type': { $max: { a: 'x' } },
+  '$min with NaN': { $min: { a: Number.NaN } },
+  '$max with Infinity': { $max: { a: Infinity } },
   '$min of a missing field': { $min: { n: 3 } },
   '$push to a number': { $push: { a: 1 } },
   '$push to a missing path': { $push: { 'n.l': 1 } },
@@ -239,6 +263,8 @@ const STORED_LISTS: readonly Document[] = [
 ];
 
 const LIST_UPDATES: Readonly<Record<string, Document>> = {
+  '$inc with NaN': { $inc: { n: Number.NaN } },
+  '$mul with NaN': { $mul: { n: Number.NaN } },
   '$push': { $push: { l: { k: 'z' } } },
   '$push at a position': { $push: { l: { $each: [7, 8], $position: 1 } } },
   '$push at the end, backwards': { $push: { l: { $each: [7], $position: -1 } } },
@@ -268,6 +294,10 @@ const LIST_UPDATES: Readonly<Record<string, Document>> = {
 };
 
 const PIPELINES: Readonly<Record<string, Document[]>> = {
+  'sum and average with NaN': [
+    { $match: { _id: { $in: [2, 3, 23] } } },
+    { $group: { _id: null, total: { $sum: '$a' }, average: { $avg: '$a' } } },
+  ],
   'join by a field': [
     { $lookup: { from: 'items', localField: 'a', foreignField: 'a', as: 'same' } },
     { $project: { ids: '$same._id' } },
@@ -410,6 +440,27 @@ const EXPRESSIONS: Readonly<Record<string, unknown>> = {
   '$ne': { $ne: ['$a', 5] },
   '$gt null': { $gt: ['$a', null] },
   '$gte a number': { $gte: ['$a', 5] },
+  '$eq NaN': { $eq: ['$a', Number.NaN] },
+  '$ne NaN': { $ne: ['$a', Number.NaN] },
+  '$gt NaN': { $gt: ['$a', Number.NaN] },
+  '$gte NaN': { $gte: ['$a', Number.NaN] },
+  '$lt NaN': { $lt: ['$a', Number.NaN] },
+  '$lte NaN': { $lte: ['$a', Number.NaN] },
+  '$eq Infinity': { $eq: ['$a', Infinity] },
+  '$ne Infinity': { $ne: ['$a', Infinity] },
+  '$gt Infinity': { $gt: ['$a', Infinity] },
+  '$gte Infinity': { $gte: ['$a', Infinity] },
+  '$lt Infinity': { $lt: ['$a', Infinity] },
+  '$lte Infinity': { $lte: ['$a', Infinity] },
+  '$eq -Infinity': { $eq: ['$a', -Infinity] },
+  '$ne -Infinity': { $ne: ['$a', -Infinity] },
+  '$gt -Infinity': { $gt: ['$a', -Infinity] },
+  '$gte -Infinity': { $gte: ['$a', -Infinity] },
+  '$lt -Infinity': { $lt: ['$a', -Infinity] },
+  '$lte -Infinity': { $lte: ['$a', -Infinity] },
+  '$in with NaN': { $in: ['$a', [Number.NaN]] },
+  '$in with Infinity': { $in: ['$a', [Infinity]] },
+  '$in with -Infinity': { $in: ['$a', [-Infinity]] },
   '$lt a list': { $lt: ['$a', [6]] },
   '$lte a date': { $lte: ['$a', TODAY] },
   '$in': { $in: ['$a', [5, 'apple', null]] },
@@ -427,6 +478,7 @@ const EXPRESSIONS: Readonly<Record<string, unknown>> = {
   '$subtract': { $subtract: ['$b.c', 1] },
   '$subtract of any type': { $subtract: ['$a', 1] },
   '$multiply': { $multiply: ['$b.c', 2] },
+  '$multiply with a null': { $multiply: ['$a', null] },
   '$multiply of any type': { $multiply: ['$a', 2] },
   '$concat': { $concat: ['x', '$nope'] },
   '$concat of two': { $concat: ['x', 'y'] },
@@ -453,7 +505,29 @@ const EXPRESSIONS: Readonly<Record<string, unknown>> = {
 };
 
 // One document of each shape.
-const EXPRESSION_IDS = [0, 1, 2, 3, 6, 7, 8, 9, 12, 13, 14, 21, 22];
+const EXPRESSION_IDS = [0, 1, 2, 3, 6, 7, 8, 9, 12, 13, 14, 21, 22, 23, 24, 25, 26];
+
+// A Decimal128 or a big number is not here: the in-memory database refuses to calculate with them.
+const OPERANDS: readonly unknown[] = [
+  null,
+  '$nope',
+  'x',
+  '',
+  2,
+  Number.NaN,
+  true,
+  TODAY,
+  { $literal: { a: 1 } },
+  { $literal: [1] },
+];
+
+const OPERAND_LISTS: readonly (readonly unknown[])[] = [
+  ...OPERANDS.map((operand) => [operand]),
+  ...OPERANDS.flatMap((left) => OPERANDS.map((right) => [left, right])),
+  [2, 'x', null],
+  [2, null, 'x'],
+  [{ $literal: [1] }, 1, null],
+];
 
 /** What a call gives: its value, or the kind of its error. The text of an error can differ. */
 const outcomeOf = async (operation: () => Promise<unknown>): Promise<unknown> => {
@@ -636,6 +710,31 @@ describe('the in-memory database gives the same as MongoDB', () => {
 
   it.each(Object.entries(PIPELINES))('should aggregate: %s', async (_, pipeline) => {
     const { inMemory, inMongo } = await compare((items) => items.aggregate(pipeline).toArray());
+    expect(inMemory).toStrictEqual(inMongo);
+  });
+
+  it.each([
+    '$add',
+    '$arrayElemAt',
+    '$concat',
+    '$concatArrays',
+    '$ifNull',
+    '$multiply',
+    '$slice',
+    '$subtract',
+  ])('should give the same for %s with operands of every type', async (operator) => {
+    const { inMemory, inMongo } = await compare((items) =>
+      Promise.all(
+        OPERAND_LISTS.map(async (operands) => ({
+          operands,
+          outcome: await outcomeOf(() =>
+            items
+              .aggregate([{ $match: { _id: 0 } }, { $project: { x: { [operator]: operands } } }])
+              .toArray(),
+          ),
+        })),
+      ),
+    );
     expect(inMemory).toStrictEqual(inMongo);
   });
 
