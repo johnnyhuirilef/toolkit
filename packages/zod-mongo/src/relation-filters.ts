@@ -3,8 +3,8 @@ import { BSON } from 'mongodb';
 import { isArray, isEmpty, isNullish, isPlainObject, map, unique } from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
-import { keyOf } from './queried-relations.js';
-import type { Aggregate } from './queried-relations.js';
+import { keyOf } from './id.js';
+import type { Aggregate } from './reads.js';
 import { findRelation } from './relations.js';
 import type { RelationTable } from './relations.js';
 
@@ -91,12 +91,22 @@ export const planFilter = (table: RelationTable, key: string, where: object): Fi
   }),
 });
 
-export const validateRelated = ({ conditions }: FilterPlan): boolean =>
+const validateRelated = ({ conditions }: FilterPlan): boolean =>
   conditions.some(
     (condition) =>
       condition.kind === 'related' ||
       (condition.kind === 'group' && condition.members.some((member) => validateRelated(member))),
   );
+
+export const ensureStoredOnly = (
+  table: RelationTable,
+  key: string,
+  where: object,
+  subject: string,
+): void => {
+  if (validateRelated(planFilter(table, key, where)))
+    throw new InvalidQueryError(`${subject} cannot filter by a relation with "some" or "none".`);
+};
 
 // A command cannot exceed 16 MB. This leaves 1 MB for the rest of the query.
 const MAX_FILTER_BYTES = 15 * 1024 * 1024;
