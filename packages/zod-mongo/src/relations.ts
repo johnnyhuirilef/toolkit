@@ -1,12 +1,11 @@
 import { isEmpty, isObject, mapValues } from 'radashi';
 
 import type { CollectionDef } from './collection.js';
+import type { IsUnion, KeyOf, ObjectIn, ValueAt } from './document-types.js';
 import { ConfigurationError } from './errors.js';
-import type { IsUnion } from './field-changes.js';
 import type { EveryField, ExactFields, Fields as Selectable, Selected } from './fields.js';
 import { FIELD_PATH, indexFields } from './indexes.js';
-import type { ObjectIn, ValueAt } from './indexes.js';
-import type { FindQuery, KeyOf, Sort, Where } from './query.js';
+import type { FindQuery, Sort, Where } from './query.js';
 
 export type Collections = Readonly<Record<string, CollectionDef>>;
 export type Select<Definition extends CollectionDef> = Definition['$inferSelect'];

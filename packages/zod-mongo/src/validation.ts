@@ -9,10 +9,8 @@ import type { IdStrategy } from './id.js';
 
 const describeType = (value: unknown): string => (value === null ? 'null' : typeof value);
 
-// Checks exactly what the repository dereferences on a schema — parseSchema's `.parse()` and
-// parsePartialSchema's own runtime probe for an optional `.partial()`. ZodCompat's `_output`
-// field is a TypeScript-only phantom marker (declared for inference, never assigned at runtime),
-// so a real Zod schema instance does not carry it — checking for it would reject every real schema.
+// Checks only `.parse()`. ZodCompat's `_output` field is a type-only marker that a real Zod schema
+// does not have, so checking for it would reject every real schema.
 export const validateZodCompat = (value: unknown): value is ZodCompat =>
   isObject(value) && 'parse' in value && typeof value.parse === 'function';
 

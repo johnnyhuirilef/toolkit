@@ -4,9 +4,7 @@ import { InvalidQueryError } from './errors.js';
 import { toSelection } from './fields.js';
 import type { Selection } from './fields.js';
 import { startAfter } from './page-after.js';
-
-/** The direction of each field. `object` is MongoDB's `{ $meta: 'textScore' }`. */
-export type Order = Readonly<Record<string, 1 | -1 | object>>;
+import type { Order } from './page-after.js';
 
 /** A checked query. It reads the same with `find` and with an aggregation. */
 export type ReadRequest = {

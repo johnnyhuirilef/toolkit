@@ -1,10 +1,10 @@
-import type { Binary, IndexDescription, IndexDirection, ObjectId } from 'mongodb';
+import type { IndexDescription, IndexDirection } from 'mongodb';
 import { dedent, isEmpty, isNullish, isObject, tryit } from 'radashi';
 
 import type { DatabaseLike } from './collection-like.js';
 import type { CollectionDef } from './collection.js';
+import type { KeyOf, ObjectIn, ValueAt } from './document-types.js';
 import { ConfigurationError, toDbError } from './errors.js';
-import type { KeyOf } from './query.js';
 import { err, ok } from './result.js';
 import type { Result } from './result.js';
 
@@ -18,28 +18,6 @@ export type DirectedIndexField = {
   readonly direction: IndexDirection;
 };
 type IndexKey = IndexField | DirectedIndexField;
-
-/** A value without fields of its own. Every BSON class carries `_bsontype`. */
-export type Leaf =
-  | string
-  | number
-  | bigint
-  | boolean
-  | null
-  | undefined
-  | Date
-  | RegExp
-  | ObjectId
-  | Binary
-  | { readonly _bsontype: unknown };
-
-// The indexable objects inside T: skips leaves, looks through arrays, keeps every union member.
-export type ObjectIn<T> = T extends Leaf
-  ? never
-  : T extends readonly (infer Item)[]
-    ? ObjectIn<Item>
-    : T;
-export type ValueAt<T, Key> = T extends unknown ? (Key extends keyof T ? T[Key] : never) : never;
 
 /** A reference to every field of `T`, nested ones and those of any union member included. */
 export type IndexFields<T> = {
