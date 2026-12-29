@@ -284,7 +284,8 @@ reads again from the start.
 - `size` is 1000 if you do not pass it. Without `sort`, the pages follow the `_id`.
 - `sort` has the rules of [`after`](#read-page-by-page): it ends in `_id`, and its fields always
   have one value. Declare an index for it, because every page is a query.
-- An error is the last value. To go on after it, pass the last document you used as `after`.
+- An error is the last value. To go on after it, pass the last document you used as `after`. If you
+  use `fields`, it must have those of the sort.
 - Leaving the loop early is safe: nothing stays open between pages. For the same reason, you can
   take as long as you need with each one.
 - It is not a snapshot. A document that changes its place in the sort during the read can come twice

@@ -119,7 +119,7 @@ export type Repositories<Definition extends AnyRelations> = {
 
 type UntypedQuery = {
   readonly after?: unknown;
-  readonly fields?: unknown;
+  readonly fields?: object;
   readonly where?: object;
   readonly sort?: object;
   readonly limit?: number;

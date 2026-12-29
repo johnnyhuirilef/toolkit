@@ -1,4 +1,5 @@
-import { isEmpty, isObject, shake } from 'radashi';
+import { BSON } from 'mongodb';
+import { isEmpty, shake } from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
 import { toSelection } from './fields.js';
@@ -46,7 +47,7 @@ export type PagesQuery<T, F, S> = Pick<FindQuery<T>, 'where'> &
 
 type UntypedPages = {
   readonly where?: object;
-  readonly fields?: unknown;
+  readonly fields?: object;
   readonly sort?: object;
   readonly size?: unknown;
   readonly after?: unknown;
@@ -64,33 +65,41 @@ const ensureSize = (size: unknown): number => {
   return size;
 };
 
-type Disclosure = { readonly fields: unknown; readonly hidden: readonly string[] };
+type Disclosure = { readonly fields: object; readonly hidden: readonly string[] };
 
 /** The next page needs the fields of the sort, so they are read even if the query leaves them out. */
-const disclose = (fields: unknown, sorted: readonly string[]): Disclosure => {
-  if (!isObject(fields)) return { fields, hidden: [] };
-  const flags = new Map<string, unknown>(Object.entries(shake(fields)));
-  const includes = [...flags].some(([name, flag]) =>
-    name === '_id' ? flag === true : flag !== false,
+const disclose = (fields: object, sorted: readonly string[]): Disclosure => {
+  const { includes, paths, hidesId } = toSelection(fields);
+  const hidden = sorted.filter((name) =>
+    name === '_id' ? hidesId : paths.includes(name) !== includes,
   );
-  const hidden = sorted.filter(
-    (name) => flags.get(name) === false || (includes && name !== '_id' && !flags.has(name)),
+  // MongoDB gives the _id without a flag, and next to no other flag `_id: true` would ask for
+  // nothing else.
+  const own = Object.entries(shake(fields)).filter(
+    ([name]) => name !== '_id' && !hidden.includes(name),
   );
-  const shown = [...flags].filter(([name]) => !hidden.includes(name));
-  const added = includes ? hidden.map((name) => [name, true] as const) : [];
-  return { fields: Object.fromEntries([...shown, ...added]), hidden };
+  const added = includes ? sorted.map((name) => [name, true] as const) : [];
+  return { fields: Object.fromEntries([...own, ...added]), hidden };
 };
 
 const HIDDEN = Symbol('hidden');
 
 const withoutHidden = <Doc extends object>(document: Doc, hidden: readonly string[]): Doc =>
-  shake(
-    { ...document, ...Object.fromEntries(hidden.map((name) => [name, HIDDEN])) },
-    (value) => value === HIDDEN,
-  );
+  isEmpty(hidden)
+    ? document
+    : shake(
+        { ...document, ...Object.fromEntries(hidden.map((name) => [name, HIDDEN])) },
+        (value) => value === HIDDEN,
+      );
 
+/** Copies, because the caller can change a date or a buffer of the document it got. */
 const valuesOf = (document: object, names: readonly string[]): object =>
-  Object.fromEntries(Object.entries(document).filter(([name]) => names.includes(name)));
+  BSON.deserialize(
+    BSON.serialize(
+      Object.fromEntries(Object.entries(document).filter(([name]) => names.includes(name))),
+    ),
+    { promoteBuffers: false },
+  );
 
 type Plan = {
   readonly first: PageRequest;
@@ -104,13 +113,16 @@ const planPages = (
   keys: readonly string[],
 ): Plan => {
   const allowed = new Set([...PAGES_KEYS, ...keys]);
-  const { size = DEFAULT_SIZE, ...rest } = ensureFindQuery(query, extraArguments, allowed);
-  const sort = rest.sort ?? BY_ID;
-  // Checked as they came: the requests always have `after`, and the fields of the sort.
+  const {
+    size = DEFAULT_SIZE,
+    sort = BY_ID,
+    fields: requested = {},
+    ...rest
+  } = ensureFindQuery(query, extraArguments, allowed);
+  // Here too, so that a wrong sort does not depend on how many pages there are.
   toPage({ ...rest, sort, after: rest.after });
-  toSelection(rest.fields);
   const sorted = Object.keys(sort);
-  const { fields, hidden } = disclose(rest.fields, sorted);
+  const { fields, hidden } = disclose(requested, sorted);
   return { first: { ...rest, sort, fields, limit: ensureSize(size) }, sorted, hidden };
 };
 

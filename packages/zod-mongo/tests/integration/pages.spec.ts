@@ -12,7 +12,13 @@ const Authors = defineCollection('authors', {
   schema: z.object({ name: z.string(), active: z.boolean() }),
 });
 const Posts = defineCollection('posts', {
-  schema: z.object({ title: z.string(), score: z.number(), authorId: objectId }),
+  schema: z.object({
+    title: z.string(),
+    score: z.number(),
+    createdAt: z.date(),
+    seo: z.object({ slug: z.string(), views: z.number() }),
+    authorId: objectId,
+  }),
 });
 const relations = defineRelations({ authors: Authors, posts: Posts }, (r) => ({
   posts: { author: r.one.authors({ from: r.posts.authorId }) },
@@ -68,6 +74,8 @@ describe('pages', () => {
       Array.from({ length: TOTAL }, (_, position) => ({
         title: `Post ${String(position)}`,
         score: position % 3,
+        createdAt: new Date(2026, 0, 1 + (position % 4)),
+        seo: { slug: `post-${String(position)}`, views: position },
         authorId: position % 2 === 0 ? ana._id : luis._id,
       })),
     );
@@ -134,6 +142,13 @@ describe('pages', () => {
     { fields: { score: false } },
     { fields: { score: false, _id: false } },
     { fields: { _id: false } },
+    { fields: { score: false, _id: true } },
+    { fields: { title: false, _id: true } },
+    { fields: { title: false } },
+    { fields: { seo: { views: false } } },
+    { fields: { seo: { views: false }, score: false, _id: false } },
+    { fields: { seo: { slug: true } } },
+    { fields: { seo: { slug: true }, _id: false } },
     { fields: { title: undefined } },
     { fields: {} },
   ])('should give only the fields $fields, sorted by one of them or not', async ({ fields }) => {
@@ -186,17 +201,20 @@ describe('pages', () => {
   it('should not depend on what the caller does with a page', async () => {
     // Arrange
     const { posts } = await setup();
+    const everything = valueOf(await posts.find({ sort: { createdAt: 1, _id: 1 } }));
     const titles: string[] = [];
 
     // Act
-    for await (const page of posts.pages({ size: 4 }))
+    for await (const page of posts.pages({ sort: { createdAt: 1, _id: 1 }, size: 2 }))
       for (const post of valueOf(page)) {
         titles.push(post.title);
+        if (titles.length > TOTAL) return expect.unreachable('the read does not end');
+        post.createdAt.setTime(0);
         Object.assign(post, { _id: new ObjectId('ffffffffffffffffffffffff') });
       }
 
     // Assert
-    expect(titles).toHaveLength(TOTAL);
+    expect(titles).toStrictEqual(everything.map(({ title }) => title));
   });
 
   it('should end with an error when a page fails', async () => {
@@ -245,6 +263,7 @@ describe('pages', () => {
       query: { sort: { score: 1, _id: 1 }, fields: { title: true, score: false } },
       message: 'only true, or only false',
     },
+    { scenario: 'null as the sort', query: { sort: null }, message: 'ends in _id' },
     { scenario: 'null as the fields', query: { fields: null }, message: '"fields"' },
     { scenario: 'an unknown field', query: { fields: { $a: true } }, message: '"$a"' },
   ])('should refuse $scenario with one validation error', async ({ query, message }) => {
