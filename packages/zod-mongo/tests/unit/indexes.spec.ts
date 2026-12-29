@@ -230,12 +230,12 @@ describe('generateIndexMigration() edge cases', () => {
 
   it('should drop the index by its MongoDB name in down() when the key is a Map', () => {
     const { mapOutput } = setupMigration();
-    expect(mapOutput).toContain('dropIndexes(["email_1_name_-1"])');
+    expect(mapOutput).toContain('index: ["email_1_name_-1"]');
   });
 
   it('should drop a named index by its own name', () => {
     const { namedOutput } = setupMigration();
-    expect(namedOutput).toContain('dropIndexes(["by_email"])');
+    expect(namedOutput).toContain('index: ["by_email"]');
   });
 
   it('should generate parsable JavaScript when the collection name contains a quote', () => {
