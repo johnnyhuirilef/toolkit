@@ -16,6 +16,23 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/testing.d.mts",
+        "default": "./dist/testing.mjs"
+      },
+      "require": {
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
+      }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "testing": [
+        "./dist/testing.d.cts"
+      ]
     }
   },
   "files": [
@@ -63,10 +80,14 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
+    "mingo": "^7.2.8",
     "mongodb": ">=5.0.0",
     "zod": ">=3.0.0"
   },
   "peerDependenciesMeta": {
+    "mingo": {
+      "optional": true
+    },
     "zod": {
       "optional": false
     }
@@ -78,6 +99,7 @@
   "devDependencies": {
     "@testcontainers/mongodb": "^12.2.3",
     "jsonc-eslint-parser": "^2.0.0",
+    "mingo": "^7.2.8",
     "mongoose": "^9.13.6",
     "tsdown": "^0.22.3",
     "tsx": "^4.0.0",

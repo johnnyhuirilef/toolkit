@@ -1,6 +1,7 @@
 import type { AggregateOptions, Document } from 'mongodb';
 import { shake } from 'radashi';
 
+import { openCollection } from './collection-like.js';
 import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import { toProjection } from './fields.js';
 import { ensureFilter, ensureReadQuery, toReadRequest } from './read-request.js';
@@ -41,8 +42,7 @@ export type Aggregate = (
 export const aggregateIn =
   (database: DatabaseLike, options: AggregateOptions): Aggregate =>
   (name, pipeline) =>
-    database
-      .collection(name)
+    openCollection(database, name)
       .aggregate([...pipeline], { ...SINGLE_BATCH, ...options })
       .toArray();
 

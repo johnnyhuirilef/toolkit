@@ -52,6 +52,7 @@ Still choosing? See the
 - [Indexes](#indexes)
 - [Aggregation](#aggregation)
 - [See the commands](#see-the-commands)
+- [Testing](#testing)
 - [Security](#security)
 - [API reference](#api-reference)
 
@@ -829,6 +830,91 @@ client.on('commandFailed', ({ requestId, failure }) => {
 > `command` contains your filters and your documents, personal data included. In production, log
 > only `commandName` and `duration`.
 
+## Testing
+
+Test your services without a server or Docker. `createInMemoryDatabase` takes the place of a `Db`,
+so your tests run the real repositories, with their validation, ids, defaults and relations:
+
+```bash
+npm install --save-dev mingo
+```
+
+```typescript
+import { createRepository } from '@code-lovers/mongo';
+import { createInMemoryDatabase } from '@code-lovers/mongo/testing';
+
+const setup = () => {
+  const users = createRepository(Users, createInMemoryDatabase()); // empty each time
+  return { users, sut: createSignUp({ users }) };
+};
+
+it('should save the user', async () => {
+  const { users, sut } = setup();
+
+  await sut.execute({ name: 'Ana', email: 'ana@example.com' });
+
+  expect(await users.count()).toStrictEqual({ ok: true, value: 1 });
+});
+```
+
+With Vitest 4.1, a fixture gives an empty repository to each test:
+
+```typescript
+import { test as base } from 'vitest';
+
+const test = base.extend('users', () => createRepository(Users, createInMemoryDatabase()));
+
+test('should start empty', async ({ users }) => {
+  expect(await users.count()).toStrictEqual({ ok: true, value: 0 });
+});
+```
+
+- A repeated `_id` always fails. For your unique indexes, call `syncIndexes(Users, database)` first.
+- **What it cannot do gives an error**, not a false result: sessions, transactions, `collation`,
+  `Decimal128`, and any operator or driver option that is not in the table.
+- Arrays directly inside arrays are the one shape where a filter can differ from MongoDB.
+
+| In memory   | Supported                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository  | Every method, except inside a session                                                                                                                               |
+| Filters     | Comparison, `$and`, `$or`, `$nor`, `$not`, `$exists`, `$type`, `$regex`, `$mod`, `$all`, `$elemMatch`, `$size`, `$expr`                                             |
+| Raw updates | `$set`, `$unset`, `$inc`, `$mul`, `$min`, `$max`, `$rename`, `$push`, `$addToSet`, `$pull`, `$pullAll`, `$pop`, `arrayFilters`                                      |
+| `aggregate` | `$match`, `$sort`, `$skip`, `$limit`, `$project`, `$set`, `$unset`, `$lookup`, `$unwind`, `$group`, `$count`, `$facet`, `$replaceRoot`, `$replaceWith`              |
+| Expressions | Comparison and logic, `$cond`, `$ifNull`, `$add`, `$subtract`, `$multiply`, `$concat`, `$literal`, `$mergeObjects`, and those of lists such as `$map` and `$filter` |
+
+[mingo](https://github.com/kofrasa/mingo) runs the queries, and our tests compare each operator with
+MongoDB 7. Only a real server proves an index, a transaction or the speed of a query.
+
+For that, start one MongoDB for the file, and give each test its own database:
+
+```typescript
+import { randomUUID } from 'node:crypto';
+import { MongoDBContainer } from '@testcontainers/mongodb';
+import { MongoClient } from 'mongodb';
+import { test as base } from 'vitest';
+
+const test = base
+  .extend('container', { scope: 'file' }, async ({}, { onCleanup }) => {
+    const container = await new MongoDBContainer('mongo:7').start();
+    onCleanup(async () => {
+      await container.stop();
+    });
+    return container;
+  })
+  .extend('client', { scope: 'file' }, ({ container }, { onCleanup }) => {
+    const client = new MongoClient(container.getConnectionString(), { directConnection: true });
+    onCleanup(() => client.close());
+    return client;
+  })
+  .extend('database', ({ client }, { onCleanup }) => {
+    const database = client.db(randomUUID());
+    onCleanup(async () => {
+      await database.dropDatabase();
+    });
+    return database;
+  });
+```
+
 ## Security
 
 Zod validates **documents**. It does not validate **filters**, **pipelines** or `unsafeUpdateMany`
@@ -885,6 +971,7 @@ To report a vulnerability, follow the
 | ---------------------------------------- | ------------------------------- | ---------------------------------------- |
 | `defineCollection(name, config)`         | `CollectionDef`                 | Describe a collection                    |
 | `createRepository(collection, db)`       | `Repository<typeof Collection>` | Bind a collection to a database          |
+| `createInMemoryDatabase()`               | A database for tests            | From `@code-lovers/mongo/testing`        |
 | `defineRelations(collections, callback)` | `Relations`                     | Declare how collections are connected    |
 | `createRepositories(relations, db)`      | An object of repositories       | Repositories whose reads accept `with`   |
 | `missingIndexes(relations)`              | `readonly MissingIndex[]`       | Relations without a declared index       |
