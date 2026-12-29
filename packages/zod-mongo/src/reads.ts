@@ -1,7 +1,7 @@
-import type { Document } from 'mongodb';
+import type { AggregateOptions, Document } from 'mongodb';
 import { shake } from 'radashi';
 
-import type { CollectionLike } from './collection-like.js';
+import type { CollectionLike, DatabaseLike } from './collection-like.js';
 import { toProjection } from './fields.js';
 import { ensureFilter, ensureReadQuery, toReadRequest } from './read-request.js';
 import type { ReadRequest, UntypedQuery } from './read-request.js';
@@ -31,6 +31,20 @@ export const readWithFind =
     });
     return cursor.toArray();
   };
+
+/** Runs a pipeline over a collection, by its name in the database. */
+export type Aggregate = (
+  collection: string,
+  pipeline: readonly Document[],
+) => Promise<readonly Document[]>;
+
+export const aggregateIn =
+  (database: DatabaseLike, options: AggregateOptions): Aggregate =>
+  (name, pipeline) =>
+    database
+      .collection(name)
+      .aggregate([...pipeline], { ...SINGLE_BATCH, ...options })
+      .toArray();
 
 export const findMany = <Read>(
   read: Reader<Read>,
