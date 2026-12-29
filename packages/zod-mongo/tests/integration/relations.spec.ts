@@ -570,14 +570,14 @@ describe('relations', () => {
 
   it('should keep every find option when no relation is asked for', async () => {
     // Arrange
-    const { comments } = await setup();
+    const { users, alice } = await setup();
 
     // Act
     const found = valueOf(
-      await comments.find({ with: {}, options: { sort: { position: -1 }, limit: 2 } }),
+      await users.find({ with: {}, sort: { name: 1 }, limit: 1, options: { showRecordId: true } }),
     );
 
     // Assert
-    expect(found.map(({ position }) => position)).toStrictEqual([3, 2]);
+    expect(found).toStrictEqual([{ ...alice, $recordId: expect.anything() }]);
   });
 });

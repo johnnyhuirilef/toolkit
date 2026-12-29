@@ -159,6 +159,33 @@ If you already use `@code-lovers/mongo`, only this can need a change:
 | 0.8     | `updateRaw` is now `unsafeUpdateMany`                                                                                         | See [below](#updateraw-is-now-unsafeupdatemany)                                               |
 | 0.8     | Reads refuse the `projection` option                                                                                          | See [below](#projection-is-now-fields)                                                        |
 | 0.8     | An update no longer fails when the schema has rules between fields                                                            | With Zod 3 and `zod/mini`, an update with every field did check them. Check them in your code |
+| 0.10    | Reads refuse `sort`, `limit` and `skip` inside `options`, a negative `limit`, and a sort that is not an object                | See [below](#sort-limit-and-skip-outside-the-options)                                         |
+
+### `sort`, `limit` and `skip` outside the options
+
+There were two places for them, and with relations the ones inside `options` could be ignored. Now
+there is one. TypeScript reports each place, and JavaScript code gets a `validation` error:
+
+```typescript
+// Before
+await users.find({ where, options: { sort: { name: 1 }, limit: 10, comment: 'members' } });
+
+// After
+await users.find({ where, sort: { name: 1 }, limit: 10, options: { comment: 'members' } });
+```
+
+If a query had both, the one outside `options` won: delete the other.
+
+Reads with and without `with` now have the same rules. These also give a `validation` error:
+
+- **A negative `limit`.** The driver read `-10` as "10 documents, in one batch". Write `10`: every
+  read already comes in one batch.
+- **A `limit` or `skip` that is not a whole number**, such as `NaN` or `'10'` from a query string.
+  `NaN` meant "no limit".
+- **A `sort` that is not a plain object**, such as `'name'`, `[['name', 1]]` or a `Map`. Write
+  `{ name: 1 }`.
+- **A `with` or an `options` that is not an object**, such as `with: isAdmin && { author: true }`
+  when it gives `false`. Write `isAdmin ? { author: true } : undefined`.
 
 ### `upsert` in an update
 

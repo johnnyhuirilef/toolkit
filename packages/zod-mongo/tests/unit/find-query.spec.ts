@@ -11,7 +11,11 @@ const Users = defineCollection('users', {
 });
 
 type User = typeof Users.$inferSelect;
-type DriverOptions = { sort?: { name?: number }; skip?: number; limit?: number };
+type DriverOptions = {
+  sort?: { name?: number };
+  skip?: number;
+  limit?: number;
+};
 
 const USERS: readonly User[] = [
   { _id: '1', name: 'Carol', role: 'admin' },
@@ -67,37 +71,6 @@ describe('find()', () => {
     });
 
     expect(result).toStrictEqual({ ok: true, value: [USERS[0]] });
-  });
-
-  it('should pass driver options through', async () => {
-    const { users } = setup();
-
-    const result = await users.find({ options: { limit: 2 } });
-
-    expect(result).toStrictEqual({ ok: true, value: USERS.slice(0, 2) });
-  });
-
-  it('should keep driver options when a query field is explicitly undefined', async () => {
-    const { users } = setup();
-
-    const result = await users.find({ limit: undefined, options: { limit: 2 } });
-
-    expect(result).toStrictEqual({ ok: true, value: USERS.slice(0, 2) });
-  });
-});
-
-describe('query precedence', () => {
-  it('should prefer the query sort over the one inside options', async () => {
-    const { users } = setup();
-
-    const result = await users.find({
-      where: { role: 'admin' },
-      sort: { name: 1 },
-      limit: 1,
-      options: { sort: { name: -1 }, limit: 3 },
-    });
-
-    expect(result).toStrictEqual({ ok: true, value: [USERS[1]] });
   });
 });
 

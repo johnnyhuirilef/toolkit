@@ -1,12 +1,13 @@
 import { BSON } from 'mongodb';
-import { isEmpty, shake } from 'radashi';
+import { isEmpty, shake, unique } from 'radashi';
 
 import { InvalidQueryError } from './errors.js';
-import { toSelection } from './fields.js';
-import { toPage } from './page-after.js';
+import type { Selection } from './fields.js';
 import type { After } from './page-after.js';
-import { ensureFindQuery } from './query.js';
-import type { FieldSelection, FindQuery, KnownSort, ReadOptions, Sort } from './query.js';
+import type { FieldSelection, FindQuery, KnownSort, Sort } from './query.js';
+import { ensureQuery, toReadRequest } from './read-request.js';
+import type { ReadRequest, UntypedQuery } from './read-request.js';
+import type { Reader } from './reads.js';
 import { ok } from './result.js';
 import type { Result } from './result.js';
 import { attempt, runSafe } from './run-safe.js';
@@ -38,24 +39,11 @@ export type PageOrder<T, S> = {
   readonly after?: After<T, S> | undefined;
 } & { readonly sort?: SortOfPages<T, S> };
 
-/** The driver's options, without those that would change what a page is. */
-export type PagesOptions<Options = ReadOptions> = Omit<Options, 'limit' | 'skip' | 'sort'>;
-
-export type PagesQuery<T, F, S> = Pick<FindQuery<T>, 'where'> &
+export type PagesQuery<T, F, S> = Pick<FindQuery<T>, 'where' | 'options'> &
   FieldSelection<T, F> &
-  PageOrder<T, S> & { readonly options?: PagesOptions };
+  PageOrder<T, S>;
 
-type UntypedPages = {
-  readonly where?: object;
-  readonly fields?: object;
-  readonly sort?: object;
-  readonly size?: unknown;
-  readonly after?: unknown;
-  readonly options?: object;
-};
-
-/** What `find` reads for one page. */
-export type PageRequest = Omit<UntypedPages, 'size'> & { readonly limit: number };
+type UntypedPages = Omit<UntypedQuery, 'limit' | 'skip'> & { readonly size?: unknown };
 
 const PAGES_KEYS = ['where', 'sort', 'fields', 'size', 'after', 'options'];
 
@@ -65,21 +53,19 @@ const ensureSize = (size: unknown): number => {
   return size;
 };
 
-type Disclosure = { readonly fields: object; readonly hidden: readonly string[] };
+type Disclosure = { readonly selection: Selection; readonly hidden: readonly string[] };
 
 /** The next page needs the fields of the sort, so they are read even if the query leaves them out. */
-const disclose = (fields: object, sorted: readonly string[]): Disclosure => {
-  const { includes, paths, hidesId } = toSelection(fields);
+const disclose = (
+  { includes, paths, hidesId }: Selection,
+  sorted: readonly string[],
+): Disclosure => {
   const hidden = sorted.filter((name) =>
     name === '_id' ? hidesId : paths.includes(name) !== includes,
   );
-  // MongoDB gives the _id without a flag, and next to no other flag `_id: true` would ask for
-  // nothing else.
-  const own = Object.entries(shake(fields)).filter(
-    ([name]) => name !== '_id' && !hidden.includes(name),
-  );
-  const added = includes ? sorted.map((name) => [name, true] as const) : [];
-  return { fields: Object.fromEntries([...own, ...added]), hidden };
+  const own = paths.filter((path) => !hidden.some((name) => `${path}.`.startsWith(`${name}.`)));
+  const added = includes ? sorted.filter((name) => name !== '_id') : [];
+  return { selection: { includes, paths: unique([...own, ...added]), hidesId: false }, hidden };
 };
 
 const HIDDEN = Symbol('hidden');
@@ -101,69 +87,78 @@ const valuesOf = (document: object, names: readonly string[]): object =>
     { promoteBuffers: false },
   );
 
+/** Where a page starts. The first one can have no document before it. */
+type Position = { readonly after: unknown };
+
 type Plan = {
-  readonly first: PageRequest;
-  readonly sorted: readonly string[];
+  readonly first: Position;
+  readonly toRequest: (position: Position) => ReadRequest;
+  /** Where the page after these documents starts, if there can be one. */
+  readonly next: (documents: readonly object[]) => Position | undefined;
   readonly hidden: readonly string[];
 };
 
 const planPages = (
   query: UntypedPages,
   extraArguments: readonly unknown[],
-  keys: readonly string[],
+  extraKeys: readonly string[],
 ): Plan => {
-  const allowed = new Set([...PAGES_KEYS, ...keys]);
   const {
     size = DEFAULT_SIZE,
     sort = BY_ID,
-    fields: requested = {},
+    after,
     ...rest
-  } = ensureFindQuery(query, extraArguments, allowed);
-  // Here too, so that a wrong sort does not depend on how many pages there are.
-  toPage({ ...rest, sort, after: rest.after });
-  const sorted = Object.keys(sort);
-  const { fields, hidden } = disclose(requested, sorted);
-  return { first: { ...rest, sort, fields, limit: ensureSize(size) }, sorted, hidden };
-};
-
-/** The request for the page after these documents, if there can be one. */
-const requestAfter = (
-  { first, sorted }: Plan,
-  documents: readonly object[],
-): PageRequest | undefined => {
-  const last = documents.at(-1);
-  if (!last || documents.length < first.limit) return undefined;
-  return { ...first, after: valuesOf(last, sorted) };
+  } = ensureQuery(query, extraArguments, [...PAGES_KEYS, ...extraKeys]);
+  // Here too, so that a wrong query does not depend on how many pages there are.
+  const requested = toReadRequest({ ...rest, sort, after });
+  const limit = ensureSize(size);
+  const sorted = Object.keys(requested.sort ?? {});
+  const { selection, hidden } = disclose(requested.selection, sorted);
+  return {
+    first: { after },
+    toRequest: (position) => ({
+      ...toReadRequest({ ...rest, sort, ...position }),
+      selection,
+      limit,
+    }),
+    next: (documents) => {
+      const last = documents.at(-1);
+      return last && documents.length >= limit ? { after: valuesOf(last, sorted) } : undefined;
+    },
+    hidden,
+  };
 };
 
 /** Describes the pages that `read` gives, one request at a time. */
-export const toPages = <Doc extends object>(
-  read: (request: PageRequest) => Promise<readonly Doc[]>,
-  query: UntypedPages,
+export const findPages = <Doc extends object>(
+  read: Reader<Doc>,
+  query: UntypedPages = {},
   extraArguments: readonly unknown[] = [],
-  keys: readonly string[] = [],
+  extraKeys: readonly string[] = [],
 ): Pages<Doc> => {
-  const readPage = (request: PageRequest) => runSafe(() => read(request));
+  const readPage = (plan: Plan, position: Position) =>
+    runSafe(async () => read(plan.toRequest(position)));
   return {
     async *[Symbol.asyncIterator]() {
-      const plan = attempt(() => planPages(query, extraArguments, keys));
+      const plan = attempt(() => planPages(query, extraArguments, extraKeys));
       if (!plan.ok) {
         yield plan;
         return;
       }
+      const { first, next, hidden } = plan.value;
       // Each request needs the last document of the page before. Recursion would also keep every
       // earlier page in memory.
-      let request: PageRequest | undefined = plan.value.first;
-      while (request) {
-        const page: Result<readonly Doc[]> = await readPage(request);
+      let position: Position | undefined = first;
+      while (position) {
+        const page: Result<readonly Doc[]> = await readPage(plan.value, position);
         if (!page.ok) {
           yield page;
           return;
         }
         // Before the page is given: from then on its documents belong to the caller.
-        request = requestAfter(plan.value, page.value);
+        position = next(page.value);
         if (!isEmpty(page.value))
-          yield ok(page.value.map((document) => withoutHidden(document, plan.value.hidden)));
+          yield ok(page.value.map((document) => withoutHidden(document, hidden)));
       }
     },
   };

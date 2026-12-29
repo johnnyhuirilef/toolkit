@@ -159,7 +159,7 @@ describe('createRepositories()', () => {
     {
       scenario: 'a list of relations',
       query: { where: {}, with: ['author'] },
-      message: 'no relation "0"',
+      message: '"with" as an object',
     },
     {
       scenario: 'a bare filter in a relation',

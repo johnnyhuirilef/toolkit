@@ -10,12 +10,12 @@ import { toUpdate } from './field-changes.js';
 import type { Fields, Selected } from './fields.js';
 import { generateId } from './id.js';
 import type { IdStrategy, InferIdType } from './id.js';
-import { toPage } from './page-after.js';
-import { toPages } from './pages.js';
+import { findPages } from './pages.js';
 import type { PagesQuery, PagesSort } from './pages.js';
 import { ensurePatchOptions } from './patch-options.js';
-import { ensureFilter, ensureFindQuery, PAGE_KEYS, SINGLE_BATCH, toFindOptions } from './query.js';
-import type { SelectQuery, UntypedFind } from './query.js';
+import type { SelectOneQuery, SelectQuery } from './query.js';
+import { ensureFilter } from './read-request.js';
+import { findFirst, findMany, readWithFind, SINGLE_BATCH } from './reads.js';
 import type { Repository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
 import type { Result } from './result.js';
@@ -80,51 +80,31 @@ export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy
     return id.ok ? ok({ ...validated, _id: id.value }) : id;
   };
 
-  const readMany = async <Read extends Document>({
-    where,
-    ...rest
-  }: UntypedFind & { readonly where?: object }): Promise<Read[]> => {
-    // eslint-disable-next-line unicorn/no-array-method-this-argument -- a driver collection, not an array
-    const cursor = coll.find<Read>(where ? ensureFilter(where) : {}, {
-      ...SINGLE_BATCH,
-      ...sessionOptions,
-      ...toFindOptions(rest),
-    });
-    return cursor.toArray();
-  };
+  const read = <F extends Fields<TDoc>>() =>
+    readWithFind<Selected<TDoc, F> & Document>(coll, sessionOptions);
 
   return {
     findById: (id, options) =>
-      runSafe(async () => {
-        const query = { fields: options?.fields, options: omit(options ?? {}, ['fields']) };
-        return coll.findOne({ _id: id }, { ...sessionOptions, ...toFindOptions(query) });
+      findFirst(readWithFind(coll, sessionOptions), {
+        where: { _id: id },
+        fields: options?.fields,
+        options: omit(options ?? {}, ['fields']),
       }),
 
-    findOne: (query, ...extraArguments: unknown[]) =>
-      runSafe(async () => {
-        const { where, ...rest } = ensureFindQuery(query, extraArguments);
-        return coll.findOne(ensureFilter(where), { ...sessionOptions, ...toFindOptions(rest) });
-      }),
+    findOne: <const F extends Fields<TDoc>>(
+      query: SelectOneQuery<TDoc, F>,
+      ...extraArguments: unknown[]
+    ) => findFirst(read<F>(), query, extraArguments),
 
     find: <const F extends Fields<TDoc>>(
-      query: SelectQuery<TDoc, F> & { readonly after?: unknown } = {},
+      query?: SelectQuery<TDoc, F>,
       ...extraArguments: unknown[]
-    ) =>
-      runSafe(async () =>
-        readMany<Selected<TDoc, F> & Document>(
-          toPage(ensureFindQuery(query, extraArguments, PAGE_KEYS)),
-        ),
-      ),
+    ) => findMany(read<F>(), query, extraArguments),
 
     pages: <const S extends PagesSort<TDoc>, const F extends Fields<TDoc>>(
-      query: PagesQuery<TDoc, F, S> = {},
+      query?: PagesQuery<TDoc, F, S>,
       ...extraArguments: unknown[]
-    ) =>
-      toPages(
-        async (request) => readMany<Selected<TDoc, F> & Document>(toPage(request)),
-        query,
-        extraArguments,
-      ),
+    ) => findPages(read<F>(), query, extraArguments),
 
     count: (filter) =>
       runSafe(() =>

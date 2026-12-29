@@ -6,10 +6,7 @@ import type {
   FindOptions,
   SortDirection,
 } from 'mongodb';
-import { isEmpty, isNullish, isObject, shake } from 'radashi';
 
-import { InvalidQueryError } from './errors.js';
-import { toProjection, toSelection } from './fields.js';
 import type { EveryField, ExactFields, Fields } from './fields.js';
 import type { After } from './page-after.js';
 
@@ -56,10 +53,13 @@ export type Where<T, Related = unknown> = FieldConditions<T> &
 
 export type Sort<T> = Readonly<Partial<Record<KeyOf<T> | NestedPath<T>, SortDirection>>>;
 
-type RefusedProjection = { readonly projection?: never };
+type RefusedOptions = Readonly<Partial<Record<'projection' | 'sort' | 'limit' | 'skip', never>>>;
 
-/** The driver's options for a read. `fields` replaces `projection`, so the result has its type. */
-export type ReadOptions = Readonly<Omit<FindOptions, 'projection'>> & RefusedProjection;
+/**
+ * The driver's options for a read, without those that the query itself has. `fields` replaces
+ * `projection`, so the result has its type.
+ */
+export type ReadOptions = Readonly<Omit<FindOptions, keyof RefusedOptions>> & RefusedOptions;
 
 export type FieldSelection<T, F> = {
   /** The fields to read, which MongoDB calls a projection. Without it, all of them. */
@@ -104,56 +104,3 @@ export type PageQuery<T, F extends Fields<T>, S extends Sort<T>> = Omit<
   Page<T, S>;
 export type SelectOneQuery<T, F extends Fields<T> = EveryField> = FindOneQuery<T> &
   FieldSelection<T, F>;
-
-const QUERY_KEYS: readonly string[] = ['fields', 'where', 'sort', 'limit', 'skip', 'options'];
-const ONE_KEYS: ReadonlySet<string> = new Set(QUERY_KEYS);
-export const PAGE_KEYS: ReadonlySet<string> = new Set([...QUERY_KEYS, 'after']);
-
-// The guards below protect untyped callers: a missing filter, a bare filter or the 0.4 signature
-// would otherwise match every document.
-export const ensureFilter = <Value>(filter: Value): Value & object => {
-  if (!isObject(filter))
-    throw new InvalidQueryError('A filter object is required. Pass {} to match every document.');
-  return filter;
-};
-
-export const ensureFindQuery = <Query extends { readonly where?: unknown }>(
-  query: Query,
-  extraArguments: readonly unknown[] = [],
-  allowedKeys: ReadonlySet<string> = ONE_KEYS,
-): Query => {
-  if (!isObject(query) || !isEmpty(extraArguments.filter((extra) => !isNullish(extra))))
-    throw new InvalidQueryError(`Pass a single query object: { ${[...allowedKeys].join(', ')} }.`);
-  const unknownKey = Object.keys(query).find((key) => !allowedKeys.has(key));
-  if (!isNullish(unknownKey))
-    throw new InvalidQueryError(
-      `Unknown query key "${unknownKey}". Pass filters as { where: { ... } }.`,
-    );
-  if (query.where !== undefined) ensureFilter(query.where);
-  return query;
-};
-
-// Every read collects all its documents, so a second round trip for those after the first 101 only
-// adds latency. MongoDB still splits a reply at 16 MB. This is the largest 32-bit integer.
-export const SINGLE_BATCH = Object.freeze({ batchSize: 2 ** 31 - 1 });
-
-export const ensureReadOptions = <Options extends object>(options: Options): Options => {
-  if ('projection' in options && !isNullish(options.projection))
-    throw new InvalidQueryError(
-      '"projection" is not allowed here. Say what to read with fields: { name: true }.',
-    );
-  return options;
-};
-
-export type UntypedFind = {
-  readonly fields?: unknown;
-  readonly sort?: unknown;
-  readonly limit?: number;
-  readonly skip?: number;
-  readonly options?: object;
-};
-
-export const toFindOptions = ({ fields, sort, limit, skip, options }: UntypedFind): object => ({
-  ...ensureReadOptions(options ?? {}),
-  ...shake({ projection: toProjection(toSelection(fields)), sort, limit, skip }),
-});
