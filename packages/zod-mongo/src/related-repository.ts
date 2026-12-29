@@ -436,7 +436,7 @@ export const createRepositories = <Definition extends AnyRelations>(
     const read = async (requested: UntypedQuery): Promise<readonly Document[]> => {
       const where = await resolveWhere(requested.where, requested.options);
       const query = { ...requested, ...shake({ where }) };
-      if (query.with) return readRelated(query);
+      if (!isEmpty(shake(query.with ?? {}))) return readRelated(query);
       // eslint-disable-next-line unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument -- a driver collection, not an array
       const cursor = collection.find(where ?? {}, {
         ...SINGLE_BATCH,
