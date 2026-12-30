@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.12.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.3...mongo-v0.12.0) (2026-12-30)
+
+
+### Features
+
+* **mongo:** ask for a whole variant when a union is updated ([#182](https://github.com/johnnyhuirilef/toolkit/issues/182)) ([83eb8d8](https://github.com/johnnyhuirilef/toolkit/commit/83eb8d80d6f2ca1fdf69bca72c3c6bc1e02a5117))
+* **mongo:** limit a repository to one variant of a union ([#183](https://github.com/johnnyhuirilef/toolkit/issues/183)) ([70c01c7](https://github.com/johnnyhuirilef/toolkit/commit/70c01c7d5ae1752d976f9e86fd4001b030445e4e))
+
+
+### Bug Fixes
+
+* **mongo:** keep stored values behind a transform and inside an intersection ([#180](https://github.com/johnnyhuirilef/toolkit/issues/180)) ([172752c](https://github.com/johnnyhuirilef/toolkit/commit/172752cbdc5644af0f6e4e7c99f7e018b2e02d81))
+* **mongo:** keep stored values when a union is updated ([#178](https://github.com/johnnyhuirilef/toolkit/issues/178)) ([eab655d](https://github.com/johnnyhuirilef/toolkit/commit/eab655dc1f69288695f6f36d26bc91e7a38b1f66))
+* **nest-mongo:** accept version 0.12 of @code-lovers/mongo ([#184](https://github.com/johnnyhuirilef/toolkit/issues/184)) ([517b181](https://github.com/johnnyhuirilef/toolkit/commit/517b18145e604d23dc640351546bf4cdf46e05e4))
+
+
+### Tests
+
+* **mongo:** check the stored documents instead of the calls to the driver ([#181](https://github.com/johnnyhuirilef/toolkit/issues/181)) ([e15c783](https://github.com/johnnyhuirilef/toolkit/commit/e15c783bb9767c9690a5c14a942b256f162d8d2e))
+
 ## [0.11.3](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.2...mongo-v0.11.3) (2026-12-30)
 
 
