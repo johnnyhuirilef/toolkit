@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.3](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.2...mongo-v0.11.3) (2026-12-30)
+
+
+### Documentation
+
+* **mongo:** add a guide, a rule and a prompt to move from ts-valid-mongodb ([#175](https://github.com/johnnyhuirilef/toolkit/issues/175)) ([64ed5d4](https://github.com/johnnyhuirilef/toolkit/commit/64ed5d4d0d766b17e1863e69732e52dd151afbd1))
+
 ## [0.11.2](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.1...mongo-v0.11.2) (2026-12-30)
 
 
