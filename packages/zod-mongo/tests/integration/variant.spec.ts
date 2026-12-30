@@ -101,16 +101,17 @@ describe('variant() on MongoDB', () => {
     const sessions: unknown[] = [];
     const record = ({ command }: CommandStartedEvent) => sessions.push(command['lsid']?.id);
     client.on('commandStarted', record);
+    // The driver 5 does not return the result of the function given to withSession().
+    const session = client.startSession();
 
     // Act
-    const result = await client.withSession(async (session) => {
-      const found = await shops.session(session).find();
-      return { found, id: session.id };
-    });
+    const found = await shops.session(session).find();
+    const id = session.id?.id;
     client.off('commandStarted', record);
+    await session.endSession();
 
     // Assert
-    expect(result.found).toStrictEqual({ ok: true, value: [SHOP] });
-    expect(sessions[0]).toStrictEqual(result.id?.id);
+    expect(found).toStrictEqual({ ok: true, value: [SHOP] });
+    expect(sessions[0]).toStrictEqual(id);
   });
 });
