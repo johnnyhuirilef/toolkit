@@ -85,21 +85,28 @@ type ChangeOf<Stored, Input> =
   | RemoveOf<Stored>
   | UnsetOf<Stored>;
 
-type PatchOf<Stored, Input> = {
+type FieldsOf<Stored, Input> = {
   readonly [Key in keyof Input]?:
     | Input[Key]
-    // In a collection of several shapes, the stored one is unknown until the write.
-    | (IsUnion<Stored> extends false
-        ? Key extends keyof Stored
-          ? ChangeOf<Stored[Key], Input[Key]>
-          : never
-        : never);
+    | (Key extends keyof Stored ? ChangeOf<Stored[Key], Input[Key]> : never);
 };
+
+// The keys are renamed because `Omit` loses them in an object that accepts any field.
+type WholeVariant<Input, Defaulted> = Input extends unknown
+  ? { readonly [Key in keyof Input as Key extends Defaulted ? never : Key]: Input[Key] } & {
+      readonly [Key in keyof Input as Key extends Defaulted ? Key : never]?: Input[Key];
+    }
+  : never;
+
+// In a collection of several shapes, the stored one is unknown until the write.
+type PatchOf<Stored, Input, Defaulted> =
+  IsUnion<Stored> extends false ? FieldsOf<Stored, Input> : WholeVariant<Input, Defaulted>;
 
 /** What an update can write in each field: a new value, or a change of the stored one. */
 export type Patch<Definition extends CollectionDef> = PatchOf<
   Definition['$inferSelect'],
-  Definition['$inferInsert']
+  Definition['$inferInsert'],
+  keyof NonNullable<Definition['updateDefaults']>
 >;
 
 const validateChange = (value: unknown): value is AnyChange =>

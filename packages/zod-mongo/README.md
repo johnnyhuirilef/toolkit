@@ -430,6 +430,9 @@ const events = createRepository(Events, db);
 await events.updateById(id, { type: 'purchase', amount: 9, currency: 'CLP' });
 ```
 
+- TypeScript asks for the fields of the variant, except those in
+  [`updateDefaults`](#give-a-value-to-the-fields-an-update-does-not-send), which the update writes
+  for you.
 - Send the fields that have a default too, such as `currency`. Without them the result is an error,
   because the default could replace the stored value.
 - With `z.discriminatedUnion()`, the update removes the fields that only the other variants declare.

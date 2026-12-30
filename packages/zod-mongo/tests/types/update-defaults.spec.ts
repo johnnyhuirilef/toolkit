@@ -16,6 +16,11 @@ type Defaults = UpdateDefaults<typeof schema>;
 const refused = () => [
   // @ts-expect-error - the schema has no such field
   defineCollection('a', { schema, updateDefaults: { updateAt: () => new Date() } }),
+  defineCollection('a', {
+    schema,
+    // @ts-expect-error - one of the two fields is not in the schema
+    updateDefaults: { updatedAt: () => new Date(), updateAt: () => new Date() },
+  }),
   // @ts-expect-error - the field is a date
   defineCollection('a', { schema, updateDefaults: { updatedAt: () => 'today' } }),
   // @ts-expect-error - an update does not wait for a value
@@ -56,12 +61,16 @@ describe('types of updateDefaults', () => {
     });
   });
 
-  it('should not change the types of the collection', () => {
+  it('should give the collection the names of its fields', () => {
     const items = defineCollection('items', {
       schema,
       updateDefaults: { updatedAt: () => new Date() },
     });
-    expectTypeOf(items).toEqualTypeOf<CollectionDef<typeof schema, 'objectid'>>();
+    expectTypeOf(items).toEqualTypeOf<CollectionDef<typeof schema, 'objectid', 'updatedAt'>>();
+    expectTypeOf(items).toExtend<CollectionDef<typeof schema, 'objectid'>>();
     expectTypeOf(items).toExtend<CollectionDef>();
+    const plain = defineCollection('items', { schema });
+    expectTypeOf(plain).toEqualTypeOf<CollectionDef<typeof schema, 'objectid', never>>();
+    expectTypeOf(plain).toExtend<CollectionDef>();
   });
 });

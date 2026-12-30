@@ -43,11 +43,15 @@ const replaceKeepingId = (replacement: Readonly<object>, newId: unknown): readon
   },
 ];
 
-export const createRepository = <Schema extends ZodCompat, Id extends IdStrategy>(
-  collection: CollectionDef<Schema, Id>,
+export const createRepository = <
+  Schema extends ZodCompat,
+  Id extends IdStrategy,
+  Defaulted extends string = string,
+>(
+  collection: CollectionDef<Schema, Id, Defaulted>,
   database: DatabaseLike,
   { session, filters = STORED_FILTERS }: RepositoryInternal = {},
-): Repository<CollectionDef<Schema, Id>> => {
+): Repository<CollectionDef<Schema, Id, Defaulted>> => {
   ensureCollectionDefinition(collection);
   ensureDatabaseLike(database);
   type TDoc = Doc<Schema, Id>;
