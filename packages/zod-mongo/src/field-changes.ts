@@ -8,8 +8,10 @@ import { InvalidFieldError, InvalidQueryError, validateIssues } from './errors.j
 import type { DbError } from './errors.js';
 import { attempt } from './run-safe.js';
 import {
+  declaredFields,
   elementSchemas,
   fieldSchema,
+  fieldsOfOtherVariants,
   numberSchemas,
   validateOptional,
   validateOverwrites,
@@ -210,6 +212,24 @@ const operationOf = (schema: ZodCompat, field: string, requested: AnyChange): Op
 const hasPartial = (schema: ZodCompat): schema is ZodCompat & { partial(): ZodCompat<object> } =>
   'partial' in schema && typeof schema.partial === 'function';
 
+/**
+ * A schema without `partial()` parses the values as a whole document and adds its defaults. The
+ * stored document can already have another value there, or can need the default, so neither
+ * writing it nor leaving it out is safe.
+ */
+const ensureNoDefaults = (schema: ZodCompat, values: object, parsed: object): object => {
+  const declared = declaredFields(schema);
+  const added = Object.keys(parsed).filter(
+    (field) => declared.has(field) && !Object.hasOwn(values, field),
+  );
+  if (!isEmpty(added))
+    throw new InvalidQueryError(
+      `The update has to send ${added.map((field) => `"${field}"`).join(', ')} too. The schema ` +
+        `needs the whole document, so its default could replace the stored value.`,
+    );
+  return parsed;
+};
+
 const parseValues = (schema: ZodCompat, values: object): object => {
   if (validateOverwrites(schema))
     throw new InvalidQueryError(
@@ -217,7 +237,8 @@ const parseValues = (schema: ZodCompat, values: object): object => {
         'Use unsafeUpdateMany().',
     );
   const plain = withoutObjectRules(schema);
-  if (!hasPartial(plain)) return shake(new Object(schema.parse(values)));
+  if (!hasPartial(plain))
+    return ensureNoDefaults(schema, values, shake(new Object(schema.parse(values))));
   // ponytail: Zod 4 fills in `.default()` values for keys the patch never sent; writing them
   // would reset stored fields, so only keys the caller supplied survive.
   return shake(pick(plain.partial().parse(values), (_value, key) => Object.hasOwn(values, key)));
@@ -230,6 +251,19 @@ const defaultsFor = (sent: object, defaults: Defaults): object => {
   if (isEmpty(sent)) return {};
   const missing = Object.entries(defaults).filter(([field]) => !Object.hasOwn(sent, field));
   return shake(Object.fromEntries(missing.map(([field, give]) => [field, give()])));
+};
+
+// The _id cannot change, and MongoDB reads a dot as a path inside another field.
+const validateRemovable = (field: string): boolean => field !== '_id' && !field.includes('.');
+
+/** Without this, a document that changes to another variant would keep the fields of the first. */
+const removalsFor = (schema: ZodCompat, written: object): Readonly<Document> => {
+  const removed = fieldsOfOtherVariants(schema, written).filter((field) =>
+    validateRemovable(field),
+  );
+  return isEmpty(removed)
+    ? {}
+    : { $unset: Object.fromEntries(removed.map((field) => [field, ''])) };
 };
 
 /** Translates a patch to the operators of MongoDB, or throws when the schema refuses it. */
@@ -252,7 +286,7 @@ export const toUpdate = (schema: ZodCompat, patch: object, defaults: Defaults = 
     (operations = []) =>
       Object.fromEntries(operations.map(([, field, operand]) => [field, operand])),
   );
-  return isEmpty(values) && !isEmpty(changes)
-    ? operators
-    : { $set: parseValues(schema, values), ...operators };
+  if (isEmpty(values) && !isEmpty(changes)) return operators;
+  const written = parseValues(schema, values);
+  return { $set: written, ...removalsFor(schema, written), ...operators };
 };
