@@ -1,0 +1,7 @@
+import type { Repository } from 'typeorm';
+
+export const run = async (users: Repository<User>, id: string) => {
+  await users.find({ where: { email: 'a' } });
+  await users.findOneBy({ email: 'a' });
+  await users.delete({ email: 'a' });
+};

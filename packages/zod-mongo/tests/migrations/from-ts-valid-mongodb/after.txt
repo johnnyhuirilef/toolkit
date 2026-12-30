@@ -1,0 +1,22 @@
+import type { Model } from 'ts-valid-mongodb';
+
+export const run = async (users: Model<User>, id: string, filter: Filter<User>) => {
+  await users.find({ where: { email: 'a' } });
+  await users.find();
+  await users.find({ email: 'a' }, { limit: 1 });
+  await users.findOne({ where: { email: 'a' } });
+  await users.findOne({ where: filter });
+  await users.updateById(id, { name: 'New' });
+  await users.updateById(id, {
+    // The reason stays
+    name: 'New',
+  });
+  await users.updateById(id, { mode: 'advanced', values: { $inc: { visits: 1 } } });
+  await users.updateById(id, { values: { name: 'New' } }, { session });
+  await users.updateOne({ email: 'a' }, patch);
+  await users.updateMany(filter, { role: 'admin' });
+  await users.deleteMany({ email: 'a' });
+  await users.deleteOne({ email: 'a' });
+  const names = await users.find({ where: { role: 'admin' } }).then((list) => list.find((user) => user.name));
+  cache.delete(id);
+};

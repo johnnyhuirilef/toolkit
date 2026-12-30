@@ -40,13 +40,14 @@ of repositories. For a new project, prefer `@code-lovers/nest-mongo`.
 
 Moving to these packages:
 
-| You have                        | Do this                                                                    |
-| ------------------------------- | -------------------------------------------------------------------------- |
-| `@wenu/mongo`                   | Follow the [migration guide](packages/zod-mongo/MIGRATION.md)              |
-| `@wenu/nest-mongo`              | Follow the [migration guide](packages/nest-zod-mongo/MIGRATION.md)         |
-| Mongoose, or `@nestjs/mongoose` | Follow the [guide from Mongoose](packages/zod-mongo/docs/from-mongoose.md) |
-| The MongoDB driver              | Follow the [guide from the driver](packages/zod-mongo/docs/from-driver.md) |
-| `@ioni/nest-ts-valid-mongodb`   | Follow the [migration guide](packages/nest-ts-valid-mongodb/MIGRATION.md)  |
+| You have                        | Do this                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------ |
+| `@wenu/mongo`                   | Follow the [migration guide](packages/zod-mongo/MIGRATION.md)                              |
+| `@wenu/nest-mongo`              | Follow the [migration guide](packages/nest-zod-mongo/MIGRATION.md)                         |
+| Mongoose, or `@nestjs/mongoose` | Follow the [guide from Mongoose](packages/zod-mongo/docs/from-mongoose.md)                 |
+| The MongoDB driver              | Follow the [guide from the driver](packages/zod-mongo/docs/from-driver.md)                 |
+| `ts-valid-mongodb`              | Follow the [guide from ts-valid-mongodb](packages/zod-mongo/docs/from-ts-valid-mongodb.md) |
+| `@ioni/nest-ts-valid-mongodb`   | Follow the [migration guide](packages/nest-ts-valid-mongodb/MIGRATION.md)                  |
 
 ## Development
 
