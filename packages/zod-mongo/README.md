@@ -409,6 +409,44 @@ the whole value, `z.custom()` or `z.intersection()`, and a collection whose sche
 MongoDB returns an error if the stored value is `null`, and if a field can hold two kinds of arrays,
 only you know which one is stored.
 
+### Update a union
+
+When the schema of the collection is a union, an update has to send **all** the fields of one
+variant, because the update alone does not say which variant is stored:
+
+```typescript
+const Events = defineCollection('events', {
+  schema: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('click'), x: z.number(), y: z.number() }),
+    z.object({
+      type: z.literal('purchase'),
+      amount: z.number(),
+      currency: z.string().default('USD'),
+    }),
+  ]),
+});
+const events = createRepository(Events, db);
+
+await events.updateById(id, { type: 'purchase', amount: 9, currency: 'CLP' });
+```
+
+- Send the fields that have a default too, such as `currency`. Without them the result is an error,
+  because the default could replace the stored value.
+- With `z.discriminatedUnion()`, the update removes the fields that only the other variants declare.
+  If the document was a click, it loses `x` and `y`. A variant that accepts any field, such as
+  `z.looseObject()`, loses nothing.
+
+To update only some fields, use a repository for one variant of the same collection, and put the
+variant in the filter:
+
+```typescript
+const Purchase = z.object({ type: z.literal('purchase'), amount: z.number() });
+const purchases = createRepository(defineCollection('events', { schema: Purchase }), db);
+
+// The result is null if the document is not a purchase
+await purchases.updateOne({ _id: id, type: 'purchase' }, { amount: increment(5) });
+```
+
 ### Update without validation
 
 `unsafeUpdateMany` sends a MongoDB update as it is. Use it for what the methods above do not cover,

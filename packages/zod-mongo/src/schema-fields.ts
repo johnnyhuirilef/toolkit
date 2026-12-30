@@ -34,6 +34,8 @@ const TRANSPARENT_KINDS: ReadonlySet<string> = new Set([
   'ZodLazy',
 ]);
 const UNION_KINDS: ReadonlySet<string> = new Set(['union', 'ZodUnion', 'ZodDiscriminatedUnion']);
+const INTERSECTION_KINDS: ReadonlySet<string> = new Set(['intersection', 'ZodIntersection']);
+const CLOSED_KINDS: ReadonlySet<string> = new Set(['never', 'ZodNever']);
 const NUMBER_KINDS: ReadonlySet<string> = new Set(['number', 'ZodNumber']);
 const ARRAY_KINDS: ReadonlySet<string> = new Set(['array', 'ZodArray']);
 const OPEN_KINDS: ReadonlySet<string> = new Set(['any', 'unknown', 'ZodAny', 'ZodUnknown']);
@@ -104,6 +106,68 @@ export const fieldSchema = (schema: ZodCompat, field: string): ZodCompat | undef
   const shape = get(unwrap(schema), 'shape');
   const found: unknown = isObject(shape) ? new Map(Object.entries(shape)).get(field) : undefined;
   return validateZodCompat(found) ? found : undefined;
+};
+
+/** The objects that a document can be made of: the variants of a union, the sides of an intersection. */
+const objectsOf = (schema: unknown): readonly unknown[] =>
+  alternatives(schema).flatMap((found) =>
+    INTERSECTION_KINDS.has(kindOf(found))
+      ? [get(definitionOf(found), 'left'), get(definitionOf(found), 'right')].flatMap((side) =>
+          objectsOf(side),
+        )
+      : [found],
+  );
+
+const shapesOf = (schema: unknown): readonly unknown[] =>
+  objectsOf(schema).map((object) => get(object, 'shape'));
+
+/** Every field that the schema declares, in any of its variants. */
+export const declaredFields = (schema: unknown): ReadonlySet<string> =>
+  new Set(shapesOf(schema).flatMap((shape) => (isObject(shape) ? Object.keys(shape) : [])));
+
+/** Whether the object keeps fields that it does not declare, which could have any name. */
+const validateOpen = (object: unknown): boolean => {
+  const catchall = get(definitionOf(object), 'catchall');
+  const strict = isNullish(catchall) || CLOSED_KINDS.has(kindOf(catchall));
+  return !strict || get(definitionOf(object), 'unknownKeys') === 'passthrough';
+};
+
+const validateVariantOf =
+  (discriminator: string, document: object) =>
+  (variant: unknown): boolean => {
+    const value: unknown = new Map(Object.entries(document)).get(discriminator);
+    const field = validateZodCompat(variant) ? fieldSchema(variant, discriminator) : undefined;
+    return !isNullish(value) && !isNullish(field) && attempt(() => field.parse(value)).ok;
+  };
+
+/** What the document can be, after every discriminator of the schema and of the unions inside it. */
+const variantsOf = (schema: unknown, document: object): readonly unknown[] => {
+  const definition = definitionOf(unwrap(schema));
+  const discriminator = get(definition, 'discriminator');
+  const options = get(definition, 'options');
+  if (!isString(discriminator) || !isArray(options)) return [schema];
+  const validateVariant = validateVariantOf(discriminator, document);
+  return options
+    .filter((option) => alternatives(option).some((variant) => validateVariant(variant)))
+    .flatMap((option) => variantsOf(option, document));
+};
+
+/**
+ * The fields that a whole document of a discriminated union cannot have, because only the other
+ * variants declare them. Empty when anything leaves a doubt about it, since they will be removed.
+ */
+export const fieldsOfOtherVariants = (schema: ZodCompat, document: object): readonly string[] => {
+  const own = variantsOf(schema, document);
+  const known =
+    !isEmpty(own) &&
+    shapesOf(schema).every((shape) => isObject(shape)) &&
+    !own.flatMap((variant) => objectsOf(variant)).some((object) => validateOpen(object));
+  if (!known) return [];
+  const ownFields = new Set(own.flatMap((variant) => [...declaredFields(variant)]));
+  // MongoDB reads a dot as a path inside another field.
+  return [...declaredFields(schema)].filter(
+    (field) => !ownFields.has(field) && !field.includes('.'),
+  );
 };
 
 const NO_VALUE = undefined;
