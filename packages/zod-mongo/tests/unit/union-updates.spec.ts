@@ -232,7 +232,19 @@ describe('update of other schemas without partial()', () => {
   it.each([
     {
       name: 'Zod 4',
-      schema: z.intersection(z.object({ tag: z.string() }), EVENTS['Zod 4']),
+      // Not strict: the first releases of Zod 4 refuse there the fields of the other side.
+      schema: z.intersection(
+        z.object({ tag: z.string() }),
+        z.discriminatedUnion('type', [
+          z.object({ type: z.literal('click'), at: z.number(), x: z.number(), label: z.string() }),
+          z.object({
+            type: z.literal('purchase'),
+            at: z.number(),
+            amount: z.number(),
+            currency: z.string(),
+          }),
+        ]),
+      ),
     },
     {
       name: 'Zod 3',
