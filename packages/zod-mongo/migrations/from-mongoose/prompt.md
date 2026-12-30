@@ -60,6 +60,10 @@ Done when each path, option and index of the old schema is in the new one or is 
 - **NestJS:** replace `MongooseModule` and `@InjectModel` as the last section of the guide shows,
   only for this model.
 - **Middleware:** move it to a function, and call it from every place where it ran before.
+- **Tests that replace the model with mocks:** use `createInMemoryDatabase()` from
+  `@code-lovers/mongo/testing`, which runs the real repository. It needs `mingo` as a development
+  dependency: if it is not installed, it is an open decision. A test that gets an
+  `UnsupportedInMemoryError` needs a real server.
 
 If you declared relations, print `missingIndexes(relations)` in a test. Each result is an open
 decision, because a new index is a change in the database.

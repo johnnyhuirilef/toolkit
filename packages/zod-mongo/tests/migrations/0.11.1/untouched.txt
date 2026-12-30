@@ -1,0 +1,6 @@
+await db.collection('users').dropIndexes();
+await db.collection('users').dropIndexes({ maxTimeMS: 1000 });
+await db.collection('users').dropIndex('email_1');
+await db.command({ dropIndexes: 'users', index: ['email_1'] });
+const dropIndexes = (names) => names;
+dropIndexes(['email_1']);

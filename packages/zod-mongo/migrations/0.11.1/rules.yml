@@ -1,0 +1,15 @@
+# Mechanical part of the migration to @code-lovers/mongo 0.11.1. See ../../MIGRATION.md.
+# The generated files are JavaScript. The second rule is for projects that turned them into TypeScript.
+id: drop-indexes-by-name
+language: JavaScript
+severity: warning
+message: dropIndexes ignores the names and drops every index of the collection
+rule: { pattern: '$DB.collection($NAME).dropIndexes([$$$INDEXES])' }
+fix: '$DB.command({ dropIndexes: $NAME, index: [$$$INDEXES] })'
+---
+id: drop-indexes-by-name-typescript
+language: TypeScript
+severity: warning
+message: dropIndexes ignores the names and drops every index of the collection
+rule: { pattern: '$DB.collection($NAME).dropIndexes([$$$INDEXES])' }
+fix: '$DB.command({ dropIndexes: $NAME, index: [$$$INDEXES] })'

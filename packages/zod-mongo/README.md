@@ -772,12 +772,9 @@ writeFileSync('migrations/20260101-users-indexes.js', generateIndexMigration(Use
 > [!WARNING]
 >
 > Migration files generated with version 0.11.0 or earlier drop **every** index of the collection
-> when you undo them, except the one of `_id`. In those files, change the line of `down` that has
-> `dropIndexes([...])` to this one, with the same names:
->
-> ```js
-> await db.command({ dropIndexes: 'users', index: ['email_1'] });
-> ```
+> when you undo them, except the one of `_id`.
+> [Fix those files](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/MIGRATION.md#migration-files-that-drop-every-index)
+> before you undo one.
 
 ### Find the indexes that are missing
 
