@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as z3 from 'zod/v3';
 import * as z from 'zod/v4';
 
-import { createRepository, defineCollection } from '../../src/index.js';
+import { createRepository, defineCollection, increment } from '../../src/index.js';
 import type { ZodCompat } from '../../src/index.js';
 import { createInMemoryDatabase } from '../../src/testing/index.js';
 
@@ -135,13 +135,18 @@ describe('update of other schemas without partial()', () => {
 
   it('should keep the fields of the variants when one of them hides its own', async () => {
     // Arrange
-    const Hidden = z
-      .object({ type: z.literal('hidden'), label: z.string().optional() })
-      .transform((value) => value);
-    const schema = z.discriminatedUnion('type', [
-      Hidden,
+    const union = z.union([
+      z.union([
+        z.object({ type: z.literal('hidden'), size: z.number() }),
+        z
+          .object({ type: z.literal('hidden'), label: z.string().optional() })
+          .transform((value) => value),
+      ]),
       z.object({ type: z.literal('click'), label: z.string() }),
     ]);
+    // The types of Zod 3.25 refuse a transform as a variant of z.discriminatedUnion().
+    const definition = { ...union.def, discriminator: 'type' };
+    const schema = union.clone(definition);
     const stored = { _id: 'a', type: 'hidden', label: 'kept' };
     const { events, read } = await setup(schema, [stored]);
 
@@ -277,5 +282,18 @@ describe('fields that an update of a discriminated union must keep', () => {
 
     // Assert
     expect(await read()).toStrictEqual([{ _id: 'a', type: 'a', kind: 'two', second: 2 }]);
+  });
+
+  it('should refuse a whole variant together with a change of a field of another one', async () => {
+    // Arrange
+    const { events, read } = await setup(EVENTS['Zod 4']);
+    const click = { type: 'click', at: 2, x: 1, label: 'buy' };
+
+    // Act
+    const result = await events.updateById('sale', { ...click, amount: increment(1) });
+
+    // Assert
+    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
+    expect(await read()).toStrictEqual([CLICK, PURCHASE]);
   });
 });
