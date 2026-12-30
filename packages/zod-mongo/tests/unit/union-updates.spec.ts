@@ -61,6 +61,28 @@ describe.each(Object.entries(EVENTS))(
       expect(await read()).toStrictEqual([CLICK, PURCHASE]);
     });
 
+    it('should take from updateDefaults the fields that the update does not send', async () => {
+      // Arrange
+      const database = createInMemoryDatabase();
+      await database.collection('events').insertMany([CLICK]);
+      const events = createRepository(
+        defineCollection('events', {
+          schema,
+          idStrategy: 'string',
+          updateDefaults: { at: () => 7 },
+        }),
+        database,
+      );
+
+      // Act
+      await events.updateById('click', { type: 'click', x: 9, label: 'sell' });
+
+      // Assert
+      expect(await database.collection('events').find({}).toArray()).toStrictEqual([
+        { ...CLICK, at: 7, x: 9, label: 'sell' },
+      ]);
+    });
+
     it('should keep the optional fields that the update does not send', async () => {
       // Arrange
       const { events, read } = await setup(schema);

@@ -18,43 +18,56 @@ export type Doc<Schema extends ZodCompat, Id extends IdStrategy> = Infer<Schema>
   readonly _id: InferIdType<Id>;
 };
 
+/** A field of the documents. In a union, a field that every variant has. */
+type SharedField<Schema extends ZodCompat> = keyof InferInput<Schema> & string;
+
 /** The value that an update writes in a field, when the update does not send that field. */
-export type UpdateDefaults<Schema extends ZodCompat> = {
-  readonly [Key in keyof InferInput<Schema>]?: () => Exclude<InferInput<Schema>[Key], undefined>;
+export type UpdateDefaults<
+  Schema extends ZodCompat,
+  Field extends SharedField<Schema> = SharedField<Schema>,
+> = {
+  readonly [Key in Field]?: () => Exclude<InferInput<Schema>[Key], undefined>;
 };
 
 export type CollectionDef<
   Schema extends ZodCompat = ZodCompat,
   Id extends IdStrategy = IdStrategy,
+  /** The fields of `updateDefaults`. An update of a union can leave them out. */
+  Defaulted extends string = string,
 > = {
   readonly name: string;
   readonly schema: Schema;
   /** The configured `idStrategy`, not a document id. */
   readonly id: Id;
   readonly indexes: readonly IndexDescription[];
-  readonly updateDefaults?: Readonly<Record<string, () => unknown>>;
+  readonly updateDefaults?: Readonly<Record<Defaulted, () => unknown>>;
   /** Stored document type. Type-only: read it with `typeof`, it has no runtime value. */
   readonly $inferSelect: Doc<Schema, Id>;
   /** Input type accepted by writes. Type-only: read it with `typeof`, it has no runtime value. */
   readonly $inferInsert: InferInput<Schema>;
 };
 
-export type CollectionConfig<Schema extends ZodCompat, Id extends IdStrategy> = {
+export type CollectionConfig<
+  Schema extends ZodCompat,
+  Id extends IdStrategy,
+  Defaulted extends SharedField<Schema> = SharedField<Schema>,
+> = {
   readonly schema: Schema;
   /** How `_id` is produced. Defaults to `'objectid'`. */
   readonly idStrategy?: Id;
   readonly indexes?: (fields: IndexFields<Doc<Schema, Id>>) => readonly IndexDescription[];
   /** Values for the fields that an update does not send, such as the date of the last change. */
-  readonly updateDefaults?: UpdateDefaults<Schema>;
+  readonly updateDefaults?: UpdateDefaults<Schema, Defaulted>;
 };
 
 export const defineCollection = <
   const Schema extends ZodCompat,
   const Id extends IdStrategy = 'objectid',
+  Defaulted extends SharedField<Schema> = never,
 >(
   name: string,
-  config: CollectionConfig<Schema, Id>,
-): CollectionDef<Schema, Id> => {
+  config: CollectionConfig<Schema, Id, Defaulted>,
+): CollectionDef<Schema, Id, Defaulted> => {
   ensureCollectionName(name);
   ensureCollectionConfig(config, name);
   const indexes = config.indexes?.(indexFields<Doc<Schema, Id>>()) ?? [];
@@ -67,5 +80,5 @@ export const defineCollection = <
     ...(!isNullish(config.updateDefaults) && {
       updateDefaults: Object.freeze({ ...ensureUpdateDefaults(config.updateDefaults, name) }),
     }),
-  }) as CollectionDef<Schema, Id>;
+  }) as CollectionDef<Schema, Id, Defaulted>;
 };
