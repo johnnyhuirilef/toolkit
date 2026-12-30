@@ -8,11 +8,11 @@ import { InvalidFieldError, InvalidQueryError, validateIssues } from './errors.j
 import type { DbError } from './errors.js';
 import { attempt } from './run-safe.js';
 import {
-  declaredFields,
   elementSchemas,
   fieldSchema,
   fieldsOfOtherVariants,
   numberSchemas,
+  validateFilledField,
   validateOptional,
   validateOverwrites,
   withoutObjectRules,
@@ -218,9 +218,8 @@ const hasPartial = (schema: ZodCompat): schema is ZodCompat & { partial(): ZodCo
  * writing it nor leaving it out is safe.
  */
 const ensureNoDefaults = (schema: ZodCompat, values: object, parsed: object): object => {
-  const declared = declaredFields(schema);
   const added = Object.keys(parsed).filter(
-    (field) => declared.has(field) && !Object.hasOwn(values, field),
+    (field) => !Object.hasOwn(values, field) && validateFilledField(schema, field),
   );
   if (!isEmpty(added))
     throw new InvalidQueryError(

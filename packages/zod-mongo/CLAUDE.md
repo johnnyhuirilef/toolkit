@@ -22,10 +22,12 @@ src/
   collection.ts     — defineCollection(), CollectionDef<Schema, Id>, internal Doc<Schema, Id>
   repository.ts     — Repository<Definition> interface
   relations.ts      — defineRelations() and the types of relations and `with`
-  related-repository.ts — createRepositories(); turns `with` into $lookup stages
+  related-repository.ts — createRepositories(); repositories that accept `with`
   missing-indexes.ts    — missingIndexes(): relations whose `to` has no declared index
   relation-filters.ts   — turns `some` and `none` inside `where` into $in and $nin with ids
-  queried-relations.ts  — loads the relations with `strategy: 'query'` after the main command
+  relation-loading.ts   — loads the relations of `with`, by $lookup or by a second query
+  field-changes.ts — increment(), append(), remove(), unset(), Patch; turns a patch into operators
+  schema-fields.ts — the only module that reads inside a schema: its variants, fields and defaults
   mongo-repository.ts — createRepository()
   result.ts         — Result<T, E>, Ok, Err, ok(), err(), isOk(), isErr()
   errors.ts         — DbError, DbErrorKind, toDbError(), ConfigurationError
@@ -145,9 +147,10 @@ returns), not which internal branch executed. Do not attempt to inject `MONGO_MA
 nominal. Works with Zod 3 and Zod 4 without importing from either. `Infer<T extends ZodCompat>`
 extracts `T['_output']`.
 
-`ZodCompat` does not expose `.partial()`. The `parsePartialSchema` function in `mongo-repository.ts`
-defensively probes for it at runtime. When adding schema-level features, check against `ZodCompat`,
-not a concrete `ZodObject`.
+`ZodCompat` does not expose `.partial()` nor the definition of a schema. `parseValues` in
+`field-changes.ts` looks for `partial()` at runtime, and `schema-fields.ts` reads the definition.
+When it cannot tell what a schema does, an update must be refused or must remove nothing: guessing
+loses stored data.
 
 ## Code standards
 
