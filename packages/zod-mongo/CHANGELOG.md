@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.2](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.1...mongo-v0.11.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **mongo:** add a rule and a prompt that fix the generated index migrations ([#172](https://github.com/johnnyhuirilef/toolkit/issues/172)) ([8b071a2](https://github.com/johnnyhuirilef/toolkit/commit/8b071a220644cb14cb698734503e22c67255d91a))
+
 ## [0.11.1](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.0...mongo-v0.11.1) (2026-12-29)
 
 
