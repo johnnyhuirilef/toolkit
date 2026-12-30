@@ -163,6 +163,33 @@ If you already use `@code-lovers/mongo`, only this can need a change:
 | 0.10    | Reads refuse `sort`, `limit` and `skip` inside `options`, a negative `limit`, and a sort that is not an object                | See [below](#sort-limit-and-skip-outside-the-options)                                         |
 | 0.11    | Nothing                                                                                                                       | [`createInMemoryDatabase`][testing], for tests without a server                               |
 | 0.11.1  | The files that `generateIndexMigration()` wrote, also those of `@wenu/mongo`                                                  | See [below](#migration-files-that-drop-every-index)                                           |
+| 0.12    | In a collection whose whole schema is a union, an intersection or a transform, updates that send only some fields             | See [below](#updates-of-a-union)                                                              |
+
+### Updates of a union
+
+This is only for collections whose **whole** schema is a union, an intersection, a `.transform()`, a
+`.pipe()` or a `z.preprocess()`. An update that left out a field with a default replaced the stored
+value with that default. Now it changes nothing and returns an error that names the field.
+
+```typescript
+// Before: the stored currency became 'USD', its default
+await events.updateById(id, { type: 'purchase', amount: 9 });
+
+// After: only the amount changes, and the result is null if it is not a purchase
+await events.variant('purchase').updateById(id, { amount: 9 });
+```
+
+- In a union, TypeScript now reports an update without all the required fields of a variant. It
+  already failed when it ran. A missing field **with a default** is only reported when it runs.
+- An update that changes the variant removes the fields that only the other variants declare.
+- `variant()` needs a `z.discriminatedUnion()`. With the other schemas, send every field.
+
+No rule can do it, because the change depends on which variant is stored. Your coding agent can look
+for these updates:
+
+```text
+Read node_modules/@code-lovers/mongo/migrations/0.12.0/prompt.md and follow it.
+```
 
 ### Migration files that drop every index
 

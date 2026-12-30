@@ -405,9 +405,10 @@ await products.updateOne({ _id: id, stock: { $gte: 2 } }, { stock: increment(-2)
 ```
 
 These do not take changes, and `unsafeUpdateMany` is the way out: a field with a `.transform()` of
-the whole value, `z.custom()` or `z.intersection()`, and a collection whose schema is a union.
-MongoDB returns an error if the stored value is `null`, and if a field can hold two kinds of arrays,
-only you know which one is stored.
+the whole value, `z.custom()` or `z.intersection()`, and a collection whose schema is a union. For a
+`z.discriminatedUnion()`, use the repository of [one variant](#work-with-one-variant). MongoDB
+returns an error if the stored value is `null`, and if a field can hold two kinds of arrays, only
+you know which one is stored.
 
 ### Update a union
 
