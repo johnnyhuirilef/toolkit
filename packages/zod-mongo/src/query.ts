@@ -7,7 +7,7 @@ import type {
   SortDirection,
 } from 'mongodb';
 
-import type { KeyOf } from './document-types.js';
+import type { KeyOf, ValueAt } from './document-types.js';
 import type { EveryField, ExactFields, Fields } from './fields.js';
 import type { After } from './page-after.js';
 
@@ -35,9 +35,14 @@ type RootOperators<T, Related> = {
 } & Pick<Filter<T>, '$text' | '$where' | '$comment'>;
 
 // Distributes over Member so a union document accepts the fields of any of its variants, while
-// $and/$or/$nor keep accepting the whole union.
-type FieldConditions<Member> = Member extends unknown
-  ? { readonly [Key in keyof Member]?: Condition<Member[Key]> }
+// $and/$or/$nor keep accepting the whole union. An operator can compare with the values of several
+// variants, as `$in` does, while a plain value still says which variant the other fields belong to.
+type FieldConditions<T, Member = T> = Member extends unknown
+  ? {
+      readonly [Key in keyof Member]?:
+        | Condition<Member[Key]>
+        | Operators<AlternativeType<ValueAt<T, Key>>>;
+    }
   : never;
 
 /**

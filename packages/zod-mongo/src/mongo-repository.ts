@@ -18,15 +18,19 @@ import type { PagesQuery, PagesSort } from './pages.js';
 import { ensurePatchOptions } from './patch-options.js';
 import type { SelectOneQuery, SelectQuery } from './query.js';
 import { findFirst, findMany, readWithFind, SINGLE_BATCH } from './reads.js';
-import type { Repository } from './repository.js';
+import type { Reader } from './reads.js';
+import type { Repository, VariantRepository } from './repository.js';
 import { collectOk, err, ok } from './result.js';
 import type { Result } from './result.js';
 import { attempt, runSafe } from './run-safe.js';
 import { ensureCollectionDefinition, ensureDatabaseLike } from './validation.js';
+import { wholeCollection } from './variant.js';
+import type { Scope, VariantOf } from './variant.js';
 
 type RepositoryInternal = {
   readonly session?: ClientSession;
   readonly filters?: Filters;
+  readonly scope?: Scope;
 };
 
 // The server picks the `_id` during the write. Reading it first would let a concurrent insert slip
@@ -50,20 +54,25 @@ export const createRepository = <
 >(
   collection: CollectionDef<Schema, Id, Defaulted>,
   database: DatabaseLike,
-  { session, filters = STORED_FILTERS }: RepositoryInternal = {},
+  { session, filters = STORED_FILTERS, scope: given }: RepositoryInternal = {},
 ): Repository<CollectionDef<Schema, Id, Defaulted>> => {
   ensureCollectionDefinition(collection);
   ensureDatabaseLike(database);
+  type Definition = CollectionDef<Schema, Id, Defaulted>;
   type TDoc = Doc<Schema, Id>;
-  const coll = openCollection<TDoc>(database, collection.name);
   const schema = collection.schema;
+  const scope = given ?? wholeCollection(schema, collection.name);
+  const coll = scope.collection(openCollection<TDoc>(database, collection.name));
   const idStrategy = collection.id;
   const sessionOptions = shake({ session });
 
   // A collection schema always describes an object, which ZodCompat does not state.
   const parse = (data: unknown) => schema.parse(data) as Infer<Schema> & object;
 
-  const parseSchema = (data: unknown) => attempt(() => parse(data));
+  const parseSchema = (data: unknown) => attempt(() => parse(scope.complete(data)));
+
+  const updateOf = (patch: object) =>
+    attempt(() => toUpdate(scope.schema, scope.ensurePatch(patch), collection.updateDefaults));
 
   const chooseId = (validated: object): unknown => {
     if (idStrategy === 'objectid' || idStrategy === 'uuid') return generateId(idStrategy);
@@ -89,8 +98,16 @@ export const createRepository = <
     return id.ok ? ok({ ...validated, _id: id.value }) : id;
   };
 
-  const read = <F extends Fields<TDoc>>() =>
-    readWithFind<Selected<TDoc, F> & Document>(coll, sessionOptions);
+  const read =
+    <F extends Fields<TDoc>>(): Reader<Selected<TDoc, F> & Document> =>
+    async (request) =>
+      readWithFind<Selected<TDoc, F> & Document>(
+        coll,
+        sessionOptions,
+      )({
+        ...request,
+        where: request.where && (await filters.toRead(request.where, request.options)),
+      });
 
   return {
     findById: (id, options) =>
@@ -190,7 +207,7 @@ export const createRepository = <
     },
 
     updateById: async (id, patch, options?) => {
-      const update = attempt(() => toUpdate(schema, patch, collection.updateDefaults));
+      const update = updateOf(patch);
       if (!update.ok) return update;
       return runSafe(() =>
         findOneAndModify(
@@ -206,7 +223,7 @@ export const createRepository = <
     },
 
     updateOne: async (filter, patch, options?) => {
-      const update = attempt(() => toUpdate(schema, patch, collection.updateDefaults));
+      const update = updateOf(patch);
       if (!update.ok) return update;
       return runSafe(() =>
         findOneAndModify(coll, filters.toWrite(filter), {
@@ -218,7 +235,7 @@ export const createRepository = <
     },
 
     updateMany: async (filter, patch, options?) => {
-      const update = attempt(() => toUpdate(schema, patch, collection.updateDefaults));
+      const update = updateOf(patch);
       if (!update.ok) return update;
       return runSafe(() =>
         coll
@@ -273,6 +290,14 @@ export const createRepository = <
       ),
 
     session: (clientSession) =>
-      createRepository(collection, database, { session: clientSession, filters }),
+      createRepository(collection, database, { session: clientSession, filters, scope }),
+
+    variant: <const Value extends VariantOf<Definition>>(value: Value) =>
+      // The same collection, whose documents and updates now have the types of one variant.
+      createRepository(collection, database, {
+        ...shake({ session }),
+        filters,
+        scope: scope.variant(value),
+      }) as unknown as VariantRepository<Definition, Value>,
   };
 };

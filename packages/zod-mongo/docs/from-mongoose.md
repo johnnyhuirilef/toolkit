@@ -5,15 +5,16 @@ database during the change, and stored documents stay as they are.
 
 ## Should you migrate?
 
-| You want                                                  | Recommendation                                             |
-| --------------------------------------------------------- | ---------------------------------------------------------- |
-| Types that come from one Zod schema                       | Migrate                                                    |
-| Database errors the compiler makes you handle             | Migrate                                                    |
-| Plain objects instead of documents with methods           | Migrate                                                    |
-| Middleware (`pre`, `post`), plugins or discriminators     | Stay, unless you can move that logic to your own functions |
-| `populate()`                                              | Migrate. [Relations](#populate) replace it, with types     |
-| `refPath`                                                 | Stay, or write that query with `aggregate`                 |
-| To keep the Mongoose style in NestJS, with Zod validation | See [`@code-lovers/nest-ts-valid-mongodb`][nest-ts-valid]  |
+| You want                                                  | Recommendation                                                    |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| Types that come from one Zod schema                       | Migrate                                                           |
+| Database errors the compiler makes you handle             | Migrate                                                           |
+| Plain objects instead of documents with methods           | Migrate                                                           |
+| Middleware (`pre`, `post`) or plugins                     | Stay, unless you can move that logic to your own functions        |
+| Discriminators                                            | Migrate. [`variant()`](#discriminators) replaces the child models |
+| `populate()`                                              | Migrate. [Relations](#populate) replace it, with types            |
+| `refPath`                                                 | Stay, or write that query with `aggregate`                        |
+| To keep the Mongoose style in NestJS, with Zod validation | See [`@code-lovers/nest-ts-valid-mongodb`][nest-ts-valid]         |
 
 ## Quick reference
 
@@ -176,6 +177,40 @@ Mongoose indexes a `ref` only if you ask, and so does this library.
 
 As with `populate()`, a related document that no longer exists gives `null`, and an array of ids
 keeps its order.
+
+## Discriminators
+
+A discriminator becomes a member of a `z.discriminatedUnion()`, with the discriminator key as a
+field of every member:
+
+```typescript
+const Vehicles = defineCollection('vehicles', {
+  schema: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('car'), plate: z.string(), doors: z.number() }),
+    z.object({ kind: z.literal('truck'), plate: z.string(), load: z.number() }),
+  ]),
+});
+
+const vehicles = createRepository(Vehicles, db); // was Vehicle
+const cars = vehicles.variant('car'); // was Car
+```
+
+| Mongoose                             | `@code-lovers/mongo`                                     |
+| ------------------------------------ | -------------------------------------------------------- |
+| `Car.find()`                         | `cars.find()`                                            |
+| `Car.create({ plate, doors })`       | `cars.insert({ plate, doors })`                          |
+| `Car.findByIdAndUpdate(id, changes)` | `cars.updateById(id, changes)`                           |
+| `overwriteDiscriminatorKey: true`    | `vehicles.updateById(id, vehicle)`, with a whole variant |
+
+What changes:
+
+- The key is `__t` in Mongoose, unless the schema sets `discriminatorKey`. Use the stored name.
+- Documents that the base model created have no key, so they do not fit the union. Give them one
+  before you migrate, or keep that collection in Mongoose.
+- An update with a field of another variant does not compile. Mongoose ignores that field.
+
+See
+[Work with one variant](https://github.com/johnnyhuirilef/toolkit/tree/main/packages/zod-mongo#work-with-one-variant).
 
 ## What has no direct equivalent
 

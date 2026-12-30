@@ -9,7 +9,7 @@ export { desc, index, uniqueIndex, syncIndexes, generateIndexMigration } from '.
 export type { CollectionConfig, CollectionDef, UpdateDefaults } from './collection.js';
 export { defineCollection } from './collection.js';
 export type { DatabaseLike } from './collection-like.js';
-export type { Repository } from './repository.js';
+export type { Repository, VariantRepository } from './repository.js';
 export { createRepository } from './mongo-repository.js';
 export { defineRelations } from './relations.js';
 export type { AnyRelations, Relations, With } from './relations.js';

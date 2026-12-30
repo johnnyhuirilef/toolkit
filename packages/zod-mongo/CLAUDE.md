@@ -27,6 +27,7 @@ src/
   relation-filters.ts   — turns `some` and `none` inside `where` into $in and $nin with ids
   relation-loading.ts   — loads the relations of `with`, by $lookup or by a second query
   field-changes.ts — increment(), append(), remove(), unset(), Patch; turns a patch into operators
+  variant.ts       — limits a repository to one variant: every filter goes through it
   schema-fields.ts — the only module that reads inside a schema: its variants, fields and defaults
   mongo-repository.ts — createRepository()
   result.ts         — Result<T, E>, Ok, Err, ok(), err(), isOk(), isErr()

@@ -153,7 +153,7 @@ const validateVariantOf =
   (variant: unknown): boolean => {
     const value: unknown = new Map(Object.entries(document)).get(discriminator);
     const field = validateZodCompat(variant) ? fieldSchema(variant, discriminator) : undefined;
-    return !isNullish(value) && !isNullish(field) && attempt(() => field.parse(value)).ok;
+    return value !== undefined && !isNullish(field) && attempt(() => field.parse(value)).ok;
   };
 
 /** The parts that remain after every discriminator. One that fits no variant leaves them all. */
@@ -180,6 +180,26 @@ export const fieldsOfOtherVariants = (schema: ZodCompat, document: object): read
   if (hidden || own.some((variant) => validateOpen(variant))) return [];
   const ownFields = new Set(own.flatMap((variant) => [...declaredFields(variant)]));
   return [...declaredFields(schema)].filter((field) => !ownFields.has(field));
+};
+
+/**
+ * The schema of the variant whose discriminator has the value. A union that changes the whole
+ * document gives none, because the schema of the variant would leave that change out.
+ */
+export const variantSchema = (
+  schema: ZodCompat,
+  value: unknown,
+): { readonly discriminator: string; readonly schema: ZodCompat } | undefined => {
+  const union = unwrap(schema);
+  const discriminator = get(definitionOf(union), 'discriminator');
+  if (!isString(discriminator) || validateOverwrites(schema)) return undefined;
+  const validateVariant = validateVariantOf(discriminator, { [discriminator]: value });
+  const own = joinedBy(union)
+    .filter((option) => validateZodCompat(option))
+    .find((option) => alternatives(option).some((variant) => validateVariant(variant)));
+  if (isNullish(own)) return undefined;
+  const nested = get(definitionOf(unwrap(own)), 'discriminator') === discriminator;
+  return nested ? variantSchema(own, value) : { discriminator, schema: own };
 };
 
 const NO_VALUE = undefined;

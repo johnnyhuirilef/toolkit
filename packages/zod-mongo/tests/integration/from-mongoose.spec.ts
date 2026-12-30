@@ -56,6 +56,13 @@ const postSchema = new mongoose.Schema({
   authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 });
 
+const Vehicles = defineCollection('vehicles', {
+  schema: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('car'), plate: z.string(), doors: z.number() }),
+    z.object({ kind: z.literal('truck'), plate: z.string(), load: z.number() }),
+  ]),
+});
+
 const valueOf = <T>(result: Result<T>): T => {
   if (isErr(result)) throw new Error(result.error.message);
   return result.value;
@@ -352,5 +359,72 @@ describe('migrating from Mongoose', () => {
       perDocument.map((user) => user.posts.map(({ title }) => title)),
     );
     expect(limited.map((user) => user.posts.length)).toStrictEqual([2, 1]);
+  });
+
+  const setupVehicles = async () => {
+    await database.collection('vehicles').deleteMany({});
+    connection.deleteModel(/^(Vehicle|Car|Truck)$/);
+    const Vehicle = connection.model(
+      'Vehicle',
+      new mongoose.Schema({ plate: String }, { discriminatorKey: 'kind' }),
+    );
+    const vehicles = createRepository(Vehicles, database);
+    return {
+      Vehicle,
+      Car: Vehicle.discriminator('Car', new mongoose.Schema({ doors: Number }), 'car'),
+      Truck: Vehicle.discriminator('Truck', new mongoose.Schema({ load: Number }), 'truck'),
+      vehicles,
+      cars: vehicles.variant('car'),
+      stored: database.collection('vehicles'),
+    };
+  };
+
+  it('should replace a discriminator with a variant', async () => {
+    // Arrange
+    const { Car, Truck, cars, stored } = await setupVehicles();
+    const car = await Car.create({ plate: 'AA', doors: 4 });
+    const truck = await Truck.create({ plate: 'BB', load: 5 });
+    const idOf = ({ _id }: { _id: unknown }) => new ObjectId(String(_id));
+
+    // Act
+    const read = valueOf(await cars.find());
+    const updated = valueOf(await cars.updateById(idOf(car), { doors: 2 }));
+    const other = valueOf(await cars.updateById(idOf(truck), { doors: 2 }));
+    const created = valueOf(await cars.insert({ plate: 'CC', doors: 3 }));
+
+    // Assert
+    expect(read.map(({ plate }) => plate)).toStrictEqual(['AA']);
+    expect(updated).toMatchObject({ kind: 'car', plate: 'AA', doors: 2 });
+    expect(other).toBeNull();
+    expect(await Car.findById(String(created._id))).toMatchObject({ plate: 'CC', doors: 3 });
+    expect(await stored.findOne({ plate: 'BB' })).toMatchObject({ kind: 'truck', load: 5 });
+  });
+
+  it('should find no discriminator key in a document of the base model', async () => {
+    // Arrange
+    const { Vehicle, stored } = await setupVehicles();
+    const Animal = connection.model('Animal', new mongoose.Schema({}), 'vehicles');
+
+    // Act
+    await Vehicle.create({ plate: 'DD' });
+
+    // Assert
+    expect(await stored.findOne({ plate: 'DD' })).not.toHaveProperty('kind');
+    expect(Animal.schema.get('discriminatorKey')).toBe('__t');
+    connection.deleteModel('Animal');
+  });
+
+  it('should refuse a field of another variant, which Mongoose ignores', async () => {
+    // Arrange
+    const { Car, cars, stored } = await setupVehicles();
+    const { _id } = await Car.create({ plate: 'AA', doors: 4 });
+
+    // Act
+    await Car.updateOne({ _id }, { $set: { load: 9 } });
+    // @ts-expect-error a car has no load
+    void (() => cars.updateById(new ObjectId(String(_id)), { load: 9 }));
+
+    // Assert
+    expect(await stored.findOne({ plate: 'AA' })).not.toHaveProperty('load');
   });
 });
