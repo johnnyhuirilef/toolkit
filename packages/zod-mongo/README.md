@@ -35,6 +35,8 @@ Coming from Mongoose? Read
 [Migrating from Mongoose](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/docs/from-mongoose.md).
 Using the driver directly? Read
 [Migrating from the MongoDB driver](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/docs/from-driver.md).
+Using `ts-valid-mongodb`? Read
+[Migrating from ts-valid-mongodb](https://github.com/johnnyhuirilef/toolkit/blob/main/packages/zod-mongo/docs/from-ts-valid-mongodb.md).
 Still choosing? See the
 [comparison with other libraries](https://github.com/johnnyhuirilef/toolkit/blob/main/docs/alternatives.md).
 

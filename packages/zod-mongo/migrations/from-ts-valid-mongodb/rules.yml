@@ -1,0 +1,107 @@
+# The arguments of the calls. The results and the rest are in ../../docs/from-ts-valid-mongodb.md,
+# in the repository. Only files that import ts-valid-mongodb change, because other libraries share
+# these method names. `find` and `delete` need a literal filter: arrays and maps have them too.
+id: find
+language: TypeScript
+severity: warning
+message: 'find with a filter takes it in `where`'
+rule:
+  pattern: '$MODEL.find($FILTER)'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      has: { field: source, regex: '^.ts-valid-mongodb.$' }
+constraints:
+  FILTER:
+    kind: object
+    # A second run would wrap the filter again.
+    not: { has: { kind: pair, has: { field: key, regex: '^where$' } } }
+fix: '$MODEL.find({ where: $FILTER })'
+---
+id: find-one-by
+language: TypeScript
+severity: warning
+message: 'findOneBy is now findOne'
+rule:
+  pattern: '$MODEL.findOneBy($FILTER)'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      has: { field: source, regex: '^.ts-valid-mongodb.$' }
+fix: '$MODEL.findOne({ where: $FILTER })'
+---
+id: update-by-id
+language: TypeScript
+severity: warning
+message: 'updateById takes the values directly'
+rule:
+  pattern: '$MODEL.updateById($ID, { values: $VALUES })'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      has: { field: source, regex: '^.ts-valid-mongodb.$' }
+fix: '$MODEL.updateById($ID, $VALUES)'
+---
+id: update-one-by
+language: TypeScript
+severity: warning
+message: 'updateOneBy is now updateOne, with the filter first'
+rule:
+  pattern: '$MODEL.updateOneBy({ values: $VALUES }, $FILTER)'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      has: { field: source, regex: '^.ts-valid-mongodb.$' }
+fix: '$MODEL.updateOne($FILTER, $VALUES)'
+---
+id: update-many
+language: TypeScript
+severity: warning
+message: 'updateMany takes the filter first'
+rule:
+  pattern: '$MODEL.updateMany({ values: $VALUES }, $FILTER)'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      has: { field: source, regex: '^.ts-valid-mongodb.$' }
+fix: '$MODEL.updateMany($FILTER, $VALUES)'
+---
+id: delete
+language: TypeScript
+severity: warning
+message: 'delete is now deleteMany'
+rule:
+  pattern: '$MODEL.delete($FILTER)'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      has: { field: source, regex: '^.ts-valid-mongodb.$' }
+constraints:
+  FILTER: { kind: object }
+fix: '$MODEL.deleteMany($FILTER)'
+---
+id: delete-one-by
+language: TypeScript
+severity: warning
+message: 'deleteOneBy is now deleteOne'
+rule:
+  pattern: '$MODEL.deleteOneBy($FILTER)'
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      kind: import_statement
+      has: { field: source, regex: '^.ts-valid-mongodb.$' }
+fix: '$MODEL.deleteOne($FILTER)'

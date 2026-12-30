@@ -19,19 +19,23 @@ something changed, please open an issue.
 `@code-lovers/mongo` is a young library, still in version 0.x: a minor version can change its API.
 If you need a stable API or a large community, choose the driver or Mongoose.
 
+`ts-valid-mongodb` had the same idea first, and inspired this library. The
+[guide to move from it](../packages/zod-mongo/docs/from-ts-valid-mongodb.md) shows what is
+different.
+
 ## Close to the driver
 
-|                          | `@code-lovers/mongo`                                     | Driver                                               | Mongoose                                                                                      | Papr                                 |
-| ------------------------ | -------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------ |
-| **Version checked**      | 0.7.0                                                    | 8.0.0                                                | 9.13.6                                                                                        | 17.1.1                               |
-| **Driver versions**      | 5.9 to 8                                                 | It is the driver                                     | 7.9                                                                                           | 7                                    |
-| **Types**                | From the Zod schema                                      | [Written by hand][driver-types]                      | [From its schema, or by hand][mongoose-types]                                                 | [From its schema][papr-schema]       |
-| **Validation of writes** | In your application, with Zod, except `unsafeUpdateMany` | [In the server, if you set it up][server-validation] | [In your application; updates only if you ask][mongoose-validation]                           | [In the server][papr-validation]     |
-| **Relations**            | `with`, typed from the query, and filters by relation    | `$lookup` by hand                                    | [`populate()`][mongoose-populate], separate queries, [typed by hand][mongoose-populate-types] | [None][papr-features]                |
-| **Hooks**                | None                                                     | None                                                 | [Yes][mongoose-hooks]                                                                         | [Yes][papr-hooks]                    |
-| **Transactions**         | Yes                                                      | [Yes][driver-transactions]                           | [Yes][mongoose-transactions]                                                                  | [With driver sessions][papr-recipes] |
-| **Errors**               | Returned as a `Result`                                   | Thrown                                               | Thrown                                                                                        | Thrown                               |
-| **NestJS**               | [`@code-lovers/nest-mongo`][nest-mongo]                  | No official module                                   | [`@nestjs/mongoose`][nest-chapter]                                                            | No official module                   |
+|                          | `@code-lovers/mongo`                                     | Driver                                               | Mongoose                                                                                      | Papr                                 | ts-valid-mongodb                                      |
+| ------------------------ | -------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------- |
+| **Version checked**      | 0.11.2                                                   | 8.0.0                                                | 9.13.6                                                                                        | 17.1.1                               | 1.0.0, from 2023                                      |
+| **Driver versions**      | 5.9 to 8                                                 | It is the driver                                     | 7.9                                                                                           | 7                                    | [5][tsvalid]                                          |
+| **Types**                | From the Zod schema                                      | [Written by hand][driver-types]                      | [From its schema, or by hand][mongoose-types]                                                 | [From its schema][papr-schema]       | From the Zod schema                                   |
+| **Validation of writes** | In your application, with Zod, except `unsafeUpdateMany` | [In the server, if you set it up][server-validation] | [In your application; updates only if you ask][mongoose-validation]                           | [In the server][papr-validation]     | In your application, with Zod, only in `insert`       |
+| **Relations**            | `with`, typed from the query, and filters by relation    | `$lookup` by hand                                    | [`populate()`][mongoose-populate], separate queries, [typed by hand][mongoose-populate-types] | [None][papr-features]                | None                                                  |
+| **Hooks**                | None                                                     | None                                                 | [Yes][mongoose-hooks]                                                                         | [Yes][papr-hooks]                    | None                                                  |
+| **Transactions**         | Yes                                                      | [Yes][driver-transactions]                           | [Yes][mongoose-transactions]                                                                  | [With driver sessions][papr-recipes] | With driver sessions, except `deleteById`             |
+| **Errors**               | Returned as a `Result`                                   | Thrown                                               | Thrown                                                                                        | Thrown                               | Thrown                                                |
+| **NestJS**               | [`@code-lovers/nest-mongo`][nest-mongo]                  | No official module                                   | [`@nestjs/mongoose`][nest-chapter]                                                            | No official module                   | [`@code-lovers/nest-ts-valid-mongodb`][nest-ts-valid] |
 
 ## Object mappers
 
@@ -82,8 +86,10 @@ In most applications the network and the indexes matter more than the library.
 - It does not build aggregations for you. `aggregate` takes a pipeline of the driver, and a schema
   for its result.
 
-Coming from [Mongoose](../packages/zod-mongo/docs/from-mongoose.md) or from
-[the driver](../packages/zod-mongo/docs/from-driver.md)? Each guide has code for each case.
+Coming from [Mongoose](../packages/zod-mongo/docs/from-mongoose.md), from
+[the driver](../packages/zod-mongo/docs/from-driver.md) or from
+[ts-valid-mongodb](../packages/zod-mongo/docs/from-ts-valid-mongodb.md)? Each guide has code for
+each case.
 
 [driver]: https://www.mongodb.com/docs/drivers/node/current/
 [driver-types]: https://www.mongodb.com/docs/drivers/node/current/typescript/
@@ -125,5 +131,7 @@ Coming from [Mongoose](../packages/zod-mongo/docs/from-mongoose.md) or from
 [mikro-events]: https://github.com/mikro-orm/mikro-orm/blob/master/docs/docs/events.md
 [mikro-mongo]: https://github.com/mikro-orm/mikro-orm/blob/master/docs/docs/usage-with-mongo.md
 [nest-mongo]: ../packages/nest-zod-mongo
+[nest-ts-valid]: ../packages/nest-ts-valid-mongodb
+[tsvalid]: https://github.com/eljou/ts-valid-mongodb
 [nest-chapter]: https://github.com/nestjs/docs.nestjs.com/blob/master/content/data/mongo.md
 [nest-mikro]: https://github.com/nestjs/docs.nestjs.com/blob/master/content/data/mikroorm.md
