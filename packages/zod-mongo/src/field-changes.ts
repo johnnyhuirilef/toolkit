@@ -253,12 +253,13 @@ const defaultsFor = (sent: object, defaults: Defaults): object => {
   return shake(Object.fromEntries(missing.map(([field, give]) => [field, give()])));
 };
 
-const NEVER_REMOVED = '_id';
+// The _id cannot change, and MongoDB reads a dot as a path inside another field.
+const validateRemovable = (field: string): boolean => field !== '_id' && !field.includes('.');
 
 /** Without this, a document that changes to another variant would keep the fields of the first. */
-const removalsFor = (schema: ZodCompat, written: object): Document => {
-  const removed = fieldsOfOtherVariants(schema, written).filter(
-    (field) => field !== NEVER_REMOVED && !Object.hasOwn(written, field),
+const removalsFor = (schema: ZodCompat, written: object): Readonly<Document> => {
+  const removed = fieldsOfOtherVariants(schema, written).filter((field) =>
+    validateRemovable(field),
   );
   return isEmpty(removed)
     ? {}

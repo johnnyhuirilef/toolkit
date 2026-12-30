@@ -118,18 +118,22 @@ const objectsOf = (schema: unknown): readonly unknown[] =>
       : [found],
   );
 
-const shapesOf = (schema: unknown): readonly unknown[] =>
-  objectsOf(schema).map((object) => get(object, 'shape'));
-
 /** Every field that the schema declares, in any of its variants. */
 export const declaredFields = (schema: unknown): ReadonlySet<string> =>
-  new Set(shapesOf(schema).flatMap((shape) => (isObject(shape) ? Object.keys(shape) : [])));
+  new Set(
+    objectsOf(schema)
+      .map((object) => get(object, 'shape'))
+      .flatMap((shape) => (isObject(shape) ? Object.keys(shape) : [])),
+  );
 
 /** Whether the object keeps fields that it does not declare, which could have any name. */
 const validateOpen = (object: unknown): boolean => {
-  const catchall = get(definitionOf(object), 'catchall');
-  const strict = isNullish(catchall) || CLOSED_KINDS.has(kindOf(catchall));
-  return !strict || get(definitionOf(object), 'unknownKeys') === 'passthrough';
+  const definition = definitionOf(object);
+  const catchall = get(definition, 'catchall');
+  return (
+    get(definition, 'unknownKeys') === 'passthrough' ||
+    (!isNullish(catchall) && !CLOSED_KINDS.has(kindOf(catchall)))
+  );
 };
 
 const validateVariantOf =
@@ -140,12 +144,12 @@ const validateVariantOf =
     return !isNullish(value) && !isNullish(field) && attempt(() => field.parse(value)).ok;
   };
 
-/** What the document can be, after every discriminator of the schema and of the unions inside it. */
+/** The objects that remain after every discriminator of the schema and of the unions inside it. */
 const variantsOf = (schema: unknown, document: object): readonly unknown[] => {
   const definition = definitionOf(unwrap(schema));
   const discriminator = get(definition, 'discriminator');
   const options = get(definition, 'options');
-  if (!isString(discriminator) || !isArray(options)) return [schema];
+  if (!isString(discriminator) || !isArray(options)) return objectsOf(schema);
   const validateVariant = validateVariantOf(discriminator, document);
   return options
     .filter((option) => alternatives(option).some((variant) => validateVariant(variant)))
@@ -158,16 +162,10 @@ const variantsOf = (schema: unknown, document: object): readonly unknown[] => {
  */
 export const fieldsOfOtherVariants = (schema: ZodCompat, document: object): readonly string[] => {
   const own = variantsOf(schema, document);
-  const known =
-    !isEmpty(own) &&
-    shapesOf(schema).every((shape) => isObject(shape)) &&
-    !own.flatMap((variant) => objectsOf(variant)).some((object) => validateOpen(object));
-  if (!known) return [];
+  const hidden = objectsOf(schema).some((object) => !isObject(get(object, 'shape')));
+  if (isEmpty(own) || hidden || own.some((variant) => validateOpen(variant))) return [];
   const ownFields = new Set(own.flatMap((variant) => [...declaredFields(variant)]));
-  // MongoDB reads a dot as a path inside another field.
-  return [...declaredFields(schema)].filter(
-    (field) => !ownFields.has(field) && !field.includes('.'),
-  );
+  return [...declaredFields(schema)].filter((field) => !ownFields.has(field));
 };
 
 const NO_VALUE = undefined;

@@ -9,7 +9,7 @@ import { createInMemoryDatabase } from '../../src/testing/index.js';
 const EVENTS = {
   'Zod 4': z.discriminatedUnion('type', [
     z.object({ type: z.literal('click'), at: z.number(), x: z.number(), label: z.string() }),
-    z.object({
+    z.strictObject({
       type: z.literal('purchase'),
       at: z.number(),
       amount: z.number(),
@@ -97,26 +97,34 @@ describe('update of other schemas without partial()', () => {
         z.object({ size: z.number(), unit: z.string().default('cm') }),
         z.object({ weight: z.number() }),
       ]),
+      missing: '"unit"',
     },
     {
       name: 'an intersection',
       schema: z.intersection(
-        z.object({ size: z.number() }),
-        z.object({ unit: z.string().default('cm') }),
+        z.object({ size: z.number(), unit: z.string().default('cm') }),
+        z.object({ color: z.string().default('red') }),
       ),
+      missing: '"unit", "color"',
     },
-  ])('should refuse to reset a stored value to its default in $name', async ({ schema }) => {
-    // Arrange
-    const stored = { _id: 'a', size: 1, unit: 'in' };
-    const { events, read } = await setup(schema, [stored]);
+  ])(
+    'should refuse to reset a stored value to its default in $name',
+    async ({ schema, missing }) => {
+      // Arrange
+      const stored = { _id: 'a', size: 1, unit: 'in' };
+      const { events, read } = await setup(schema, [stored]);
 
-    // Act
-    const result = await events.updateById('a', { size: 2 });
+      // Act
+      const result = await events.updateById('a', { size: 2 });
 
-    // Assert
-    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
-    expect(await read()).toStrictEqual([stored]);
-  });
+      // Assert
+      expect(result).toMatchObject({
+        ok: false,
+        error: { kind: 'validation', message: expect.stringContaining(missing) },
+      });
+      expect(await read()).toStrictEqual([stored]);
+    },
+  );
 
   it('should keep the fields of a union that does not say which variant is stored', async () => {
     // Arrange
