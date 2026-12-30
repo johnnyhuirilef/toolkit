@@ -1,558 +1,137 @@
-import type { Document, UpdateFilter, UpdateOptions } from 'mongodb';
 import { ObjectId } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
 import * as z4 from 'zod/v4';
 
-import { findAndModifyResult } from './driver-shape.js';
-import type { CollectionLike, DatabaseLike } from '../../src/collection-like.js';
+import type { CollectionLike, InMemoryDatabase } from '../../src/collection-like.js';
 import { defineCollection } from '../../src/collection.js';
+import type { CollectionDef } from '../../src/collection.js';
 import type { ZodCompat } from '../../src/compat/zod.js';
 import { ConfigurationError } from '../../src/errors.js';
+import type { IdStrategy } from '../../src/id.js';
 import { createRepository } from '../../src/mongo-repository.js';
-import type { PatchManyOptions, PatchOneOptions } from '../../src/patch-options.js';
+import { createInMemoryDatabase } from '../../src/testing/index.js';
 
 const schema = z.object({ name: z.string() });
 
-const TestCollection = defineCollection('test', { schema, idStrategy: 'uuid' as const });
+const Users = defineCollection('users', { schema, idStrategy: 'uuid' });
 
-type TestDoc = { _id: string; name: string };
+const ALICE = { _id: 'uuid-1', name: 'Alice' };
+const BOB = { _id: 'uuid-2', name: 'Bob' };
 
-const throwingIdSchema = z.object({ name: z.string() });
+const UPDATES = [
+  ['updateById', 'uuid-1'],
+  ['updateOne', { name: 'Alice' }],
+  ['updateMany', { name: 'Alice' }],
+] as const;
 
-const throwingIdStrategy: ZodCompat<string> = {
-  _output: '',
-  parse: () => {
-    throw new z.ZodError([]);
-  },
+// JSON.parse returns `any`, so the invalid value reaches the repository as it would in JavaScript.
+const INVALID_USER = JSON.parse('{"name": 42}');
+
+const setup = async <Schema extends ZodCompat, Id extends IdStrategy>(
+  definition: CollectionDef<Schema, Id>,
+  stored: readonly object[] = [],
+) => {
+  const database = createInMemoryDatabase();
+  const collection = database.collection(definition.name);
+  if (stored.length > 0) await collection.insertMany(stored);
+  const read = () => collection.find({}).toArray();
+  return { repository: createRepository(definition, database), read };
 };
 
-const ThrowingIdCollection = defineCollection('throwing-id', {
-  schema: throwingIdSchema,
-  idStrategy: throwingIdStrategy,
+const drop = (): Promise<never> => Promise.reject(new Error('connection dropped'));
+
+const droppedCollection = <T>(): CollectionLike<T> => ({
+  find: () => ({ toArray: drop }),
+  aggregate: () => ({ toArray: drop }),
+  countDocuments: drop,
+  insertOne: drop,
+  insertMany: drop,
+  updateMany: drop,
+  deleteMany: drop,
+  findOneAndUpdate: drop,
+  findOneAndReplace: drop,
+  findOneAndDelete: drop,
+  createIndexes: drop,
 });
 
-type ThrowingIdDoc = { _id: string; name: string };
-
-const setupThrowingId = (overrides: Partial<CollectionLike<ThrowingIdDoc>> = {}) => {
-  const coll = makeCollection<ThrowingIdDoc>(overrides);
-  const repo = createRepository(ThrowingIdCollection, makeDb(coll));
-  return { coll, repo };
+const setupDroppedConnection = () => {
+  const database: InMemoryDatabase = {
+    kind: 'in-memory',
+    collection: () => droppedCollection(),
+  };
+  return { repository: createRepository(Users, database) };
 };
 
-const ObjectIdCollection = defineCollection('objectid-test', {
-  schema,
-  idStrategy: 'objectid' as const,
-});
-
-type ObjectIdDoc = { _id: ObjectId; name: string };
-
-const setupObjectId = (overrides: Partial<CollectionLike<ObjectIdDoc>> = {}) => {
-  const coll = makeCollection<ObjectIdDoc>(overrides);
-  const repo = createRepository(ObjectIdCollection, makeDb(coll));
-  return { coll, repo };
-};
-
-const StringIdCollection = defineCollection('string-id-test', {
-  schema: z.object({ _id: z.string(), name: z.string() }),
-  idStrategy: 'string' as const,
-});
-
-type StringIdDoc = { _id: string; name: string };
-
-const setupStringId = (overrides: Partial<CollectionLike<StringIdDoc>> = {}) => {
-  const coll = makeCollection<StringIdDoc>(overrides);
-  const repo = createRepository(StringIdCollection, makeDb(coll));
-  return { coll, repo };
-};
-
-// Bug repro: schema names its identity field `id`, not `_id` — the 'string'
-// strategy contract requires `_id` itself, which this schema never declares.
-const MisnamedStringIdCollection = defineCollection('misnamed-string-id-test', {
-  schema: z.object({ id: z.string(), name: z.string() }),
-  idStrategy: 'string' as const,
-});
-
-type MisnamedStringIdDoc = { _id: string; id: string; name: string };
-
-const setupMisnamedStringId = (overrides: Partial<CollectionLike<MisnamedStringIdDoc>> = {}) => {
-  const coll = makeCollection<MisnamedStringIdDoc>(overrides);
-  const repo = createRepository(MisnamedStringIdCollection, makeDb(coll));
-  return { coll, repo };
-};
-
-const customIdSchema = z.object({ _id: z.string(), name: z.string() });
-
-const customIdStrategy: ZodCompat<string> = {
-  _output: '',
-  parse: (data) => `custom-${data as string}`,
-};
-
-const CustomIdCollection = defineCollection('custom-id-test', {
-  schema: customIdSchema,
-  idStrategy: customIdStrategy,
-});
-
-type CustomIdDoc = { _id: string; name: string };
-
-const setupCustomId = (overrides: Partial<CollectionLike<CustomIdDoc>> = {}) => {
-  const coll = makeCollection<CustomIdDoc>(overrides);
-  const repo = createRepository(CustomIdCollection, makeDb(coll));
-  return { coll, repo };
-};
-
-const makeCollection = <Doc extends Document = TestDoc>(
-  overrides: Partial<CollectionLike<Doc>> = {},
-): CollectionLike<Doc> => ({
-  find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
-  findOneAndUpdate: vi.fn().mockResolvedValue(null),
-  findOneAndReplace: vi.fn().mockResolvedValue(null),
-  findOneAndDelete: vi.fn().mockResolvedValue(null),
-  updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
-  deleteMany: vi.fn().mockResolvedValue({ deletedCount: 0 }),
-  insertOne: vi.fn().mockResolvedValue({ insertedId: 'uuid-123' }),
-  insertMany: vi.fn().mockResolvedValue({ insertedCount: 0 }),
-  countDocuments: vi.fn().mockResolvedValue(0),
-  aggregate: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
-  createIndexes: vi.fn().mockResolvedValue([]),
-  ...overrides,
-});
-
-const makeDb = <Doc extends Document>(coll: CollectionLike<Doc>): DatabaseLike => ({
-  collection: vi.fn().mockReturnValue(coll),
-});
-
-const setup = (overrides: Partial<CollectionLike<TestDoc>> = {}) => {
-  const coll = makeCollection(overrides);
-  const repo = createRepository(TestCollection, makeDb(coll));
-  return { coll, repo };
+const setupWatchedCollection = async () => {
+  const collection = createInMemoryDatabase().collection('users');
+  await collection.insertMany([ALICE]);
+  const watched = {
+    findOneAndUpdate: vi.fn(collection.findOneAndUpdate),
+    updateMany: vi.fn(collection.updateMany),
+    countDocuments: vi.fn(collection.countDocuments),
+  };
+  const database = { collection: () => ({ ...collection, ...watched }) };
+  return { watched, repository: Reflect.apply(createRepository, undefined, [Users, database]) };
 };
 
 // Reflect.apply performs an untyped call, exactly like a plain JS caller: createRepository's
 // declared parameter types cannot express these malformed arguments.
-const callCreateRepositoryAsUntypedCaller = (
-  collectionArgument: unknown,
-  databaseArgument: unknown,
-): unknown => Reflect.apply(createRepository, undefined, [collectionArgument, databaseArgument]);
+const createUntyped = (collection: unknown, database: unknown) => (): unknown =>
+  Reflect.apply(createRepository, undefined, [collection, database]);
 
 describe('createRepository() boundary validation (untyped callers)', () => {
-  it('rejects a non-collection-definition first argument with ConfigurationError, not a deep TypeError', () => {
-    const database = makeDb(makeCollection());
-
-    expect(() => callCreateRepositoryAsUntypedCaller({}, database)).toThrow(ConfigurationError);
-    expect(() => callCreateRepositoryAsUntypedCaller({}, database)).toThrow(/"collection\.name"/);
-    expect(() => callCreateRepositoryAsUntypedCaller({}, database)).not.toThrow(TypeError);
-  });
-
-  it('rejects a non-database second argument with ConfigurationError, not a deep TypeError', () => {
-    expect(() => callCreateRepositoryAsUntypedCaller(TestCollection, {})).toThrow(
-      ConfigurationError,
-    );
-    expect(() => callCreateRepositoryAsUntypedCaller(TestCollection, {})).toThrow(/"database"/);
-    expect(() => callCreateRepositoryAsUntypedCaller(TestCollection, {})).not.toThrow(TypeError);
-  });
-
-  it('rejects a collection whose "id" is not a valid id strategy with ConfigurationError', () => {
-    const malformedCollection = { ...TestCollection, id: 42 };
-    const database = makeDb(makeCollection());
-
-    expect(() => callCreateRepositoryAsUntypedCaller(malformedCollection, database)).toThrow(
-      ConfigurationError,
-    );
-    expect(() => callCreateRepositoryAsUntypedCaller(malformedCollection, database)).toThrow(
-      /"collection\.id"/,
-    );
+  it.each([
+    {
+      name: 'a value that is not a collection definition',
+      create: createUntyped({}, createInMemoryDatabase()),
+      message: /"collection\.name"/,
+    },
+    {
+      name: 'a value that is not a database',
+      create: createUntyped(Users, {}),
+      message: /"database"/,
+    },
+    {
+      name: 'a collection whose "id" is not a valid id strategy',
+      create: createUntyped({ ...Users, id: 42 }, createInMemoryDatabase()),
+      message: /"collection\.id"/,
+    },
+  ])('should reject $name', ({ create, message }) => {
+    // Act & Assert
+    expect(create).toThrow(ConfigurationError);
+    expect(create).toThrow(message);
   });
 });
 
-describe('count', () => {
-  it('should call countDocuments with the given filter', async () => {
+describe('a driver that fails', () => {
+  it.each([
+    ['findById', (users) => users.findById('uuid-1')],
+    ['findOne', (users) => users.findOne({ where: { name: 'Alice' } })],
+    ['find', (users) => users.find()],
+    ['count', (users) => users.count()],
+    ['exists', (users) => users.exists({ name: 'Alice' })],
+    ['insert', (users) => users.insert({ name: 'Alice' })],
+    ['insertMany', (users) => users.insertMany([{ name: 'Alice' }])],
+    ['upsertById', (users) => users.upsertById('uuid-1', { name: 'Alice' })],
+    ['upsertOne', (users) => users.upsertOne({ name: 'Alice' }, { name: 'Alice' })],
+    ['updateById', (users) => users.updateById('uuid-1', { name: 'Ann' })],
+    ['updateOne', (users) => users.updateOne({ name: 'Alice' }, { name: 'Ann' })],
+    ['updateMany', (users) => users.updateMany({ name: 'Alice' }, { name: 'Ann' })],
+    ['unsafeUpdateMany', (users) => users.unsafeUpdateMany({}, { $set: { name: 'Ann' } })],
+    ['deleteById', (users) => users.deleteById('uuid-1')],
+    ['deleteOne', (users) => users.deleteOne({ name: 'Alice' })],
+    ['deleteMany', (users) => users.deleteMany({ name: 'Alice' })],
+    ['aggregate', (users) => users.aggregate([], z.object({ total: z.number() }))],
+  ] satisfies readonly (readonly [
+    string,
+    (users: ReturnType<typeof setupDroppedConnection>['repository']) => Promise<unknown>,
+  ])[])('should return the error of the driver in %s', async (_method, run) => {
     // Arrange
-    const { coll, repo } = setup({ countDocuments: vi.fn().mockResolvedValue(5) });
+    const { repository } = setupDroppedConnection();
 
     // Act
-    const result = await repo.count({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toBe(5);
-    expect(coll.countDocuments).toHaveBeenCalledWith({ name: 'Alice' }, {});
-  });
-
-  it('should default filter to empty object when omitted', async () => {
-    // Arrange
-    const { coll, repo } = setup({ countDocuments: vi.fn().mockResolvedValue(0) });
-
-    // Act
-    await repo.count();
-
-    // Assert
-    expect(coll.countDocuments).toHaveBeenCalledWith({}, {});
-  });
-
-  it('should return an unknown error when the driver rejects', async () => {
-    // Arrange
-    const { repo } = setup({
-      countDocuments: vi.fn().mockRejectedValue(new Error('connection dropped')),
-    });
-
-    // Act
-    const result = await repo.count({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('unknown');
-    expect(result.error.message).toContain('connection dropped');
-  });
-});
-
-describe('exists', () => {
-  it('should call countDocuments with limit 1 and return true when a match is found', async () => {
-    // Arrange
-    const { coll, repo } = setup({ countDocuments: vi.fn().mockResolvedValue(1) });
-
-    // Act
-    const result = await repo.exists({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toBe(true);
-    expect(coll.countDocuments).toHaveBeenCalledWith({ name: 'Alice' }, { limit: 1 });
-  });
-
-  it('should return false when no document matches', async () => {
-    // Arrange
-    const { repo } = setup({ countDocuments: vi.fn().mockResolvedValue(0) });
-
-    // Act
-    const result = await repo.exists({ name: 'Ghost' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toBe(false);
-  });
-
-  it('should return an unknown error when the driver rejects', async () => {
-    // Arrange
-    const { repo } = setup({
-      countDocuments: vi.fn().mockRejectedValue(new Error('connection dropped')),
-    });
-
-    // Act
-    const result = await repo.exists({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('unknown');
-  });
-});
-
-describe('insert', () => {
-  it('should return a validation error and never call the driver when data is invalid', async () => {
-    // Arrange
-    const { coll, repo } = setup();
-
-    // Act
-    // ponytail: JSON.parse yields `any`, letting invalid runtime shapes flow in without a type assertion.
-    const invalidData = JSON.parse('{"name": 42}');
-    const result = await repo.insert(invalidData);
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.insertOne).not.toHaveBeenCalled();
-  });
-
-  it("should generate and inject an ObjectId _id for the 'objectid' strategy", async () => {
-    // Arrange
-    const { coll, repo } = setupObjectId();
-
-    // Act
-    const result = await repo.insert({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value._id).toBeInstanceOf(ObjectId);
-    expect(coll.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: expect.any(ObjectId), name: 'Alice' }),
-      {},
-    );
-  });
-
-  it("should generate and inject a string uuid _id for the 'uuid' strategy", async () => {
-    // Arrange
-    const { coll, repo } = setup();
-
-    // Act
-    const result = await repo.insert({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(typeof result.value._id).toBe('string');
-    expect(coll.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: expect.any(String), name: 'Alice' }),
-      {},
-    );
-  });
-
-  it("should pass the caller-supplied _id through unmodified for the 'string' strategy", async () => {
-    // Arrange
-    const { coll, repo } = setupStringId();
-
-    // Act
-    const result = await repo.insert({ _id: 'caller-id-1', name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value._id).toBe('caller-id-1');
-    expect(coll.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: 'caller-id-1', name: 'Alice' }),
-      {},
-    );
-  });
-
-  it('should parse _id through a custom ZodCompat id strategy', async () => {
-    // Arrange
-    const { coll, repo } = setupCustomId();
-
-    // Act
-    const result = await repo.insert({ _id: 'raw-1', name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value._id).toBe('custom-raw-1');
-    expect(coll.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: 'custom-raw-1', name: 'Alice' }),
-      {},
-    );
-  });
-
-  it('should return a validation error and never call the driver when the custom id strategy throws', async () => {
-    // Arrange
-    const { coll, repo } = setupThrowingId();
-
-    // Act
-    const result = await repo.insert({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.insertOne).not.toHaveBeenCalled();
-  });
-
-  it("should return a validation error and never call the driver for the 'string' strategy when _id is absent from the schema", async () => {
-    // Arrange
-    const { coll, repo } = setupMisnamedStringId();
-
-    // Act
-    const result = await repo.insert({ id: 'my-app-id-123', name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.insertOne).not.toHaveBeenCalled();
-  });
-
-  // Issue #95 repro: schema names its identity field `id`, not `_id`. Zod's
-  // `.parse()` strips the explicitly-passed `_id` before resolveId ever sees
-  // it, so the write still fails. `id` is the caller's own domain field —
-  // unrelated to `_id` — so the message never varies based on its presence.
-  it("should return the same MissingIdError message regardless of an unrelated 'id' field", async () => {
-    // Arrange
-    const { coll, repo } = setupMisnamedStringId();
-
-    // Act
-    // ponytail: JSON.parse yields `any` — the schema types `id` + `name` only,
-    // but the repro needs an explicit (schema-unknown) `_id` on the raw input.
-    const dataWithExplicitId = JSON.parse(
-      '{"id": "my-app-id-456", "name": "Alice", "_id": "my-app-id-456"}',
-    );
-    const result = await repo.insert(dataWithExplicitId);
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(result.error.message).toBe(
-      'Collection "misnamed-string-id-test" uses the \'string\' id strategy, which requires ' +
-        "'_id' to be present in the schema and input data",
-    );
-    expect(coll.insertOne).not.toHaveBeenCalled();
-  });
-});
-
-describe('insertMany', () => {
-  it('should return a validation error and never call the driver when any item is invalid', async () => {
-    // Arrange
-    const { coll, repo } = setup();
-
-    // Act
-    // ponytail: JSON.parse yields `any`, letting invalid runtime shapes flow in without a type assertion.
-    const invalidItem = JSON.parse('{"name": 42}');
-    const result = await repo.insertMany([{ name: 'Alice' }, invalidItem]);
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.insertMany).not.toHaveBeenCalled();
-  });
-
-  it('should insert all documents and return them in the Result value', async () => {
-    // Arrange
-    const { coll, repo } = setup({ insertMany: vi.fn().mockResolvedValue({ insertedCount: 2 }) });
-
-    // Act
-    const result = await repo.insertMany([{ name: 'Alice' }, { name: 'Bob' }]);
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toHaveLength(2);
-    expect(result.value.map((document_) => document_.name)).toEqual(['Alice', 'Bob']);
-    expect(coll.insertMany).toHaveBeenCalledWith(
-      [expect.objectContaining({ name: 'Alice' }), expect.objectContaining({ name: 'Bob' })],
-      {},
-    );
-  });
-
-  it('should return an unknown error when the driver rejects', async () => {
-    // Arrange
-    const { repo } = setup({
-      insertMany: vi.fn().mockRejectedValue(new Error('connection dropped')),
-    });
-
-    // Act
-    const result = await repo.insertMany([{ name: 'Alice' }]);
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('unknown');
-    expect(result.error.message).toContain('connection dropped');
-  });
-
-  it("should return a validation error and never call the driver for the 'string' strategy when _id is absent from the schema", async () => {
-    // Arrange
-    const { coll, repo } = setupMisnamedStringId();
-
-    // Act
-    const result = await repo.insertMany([{ id: 'my-app-id-123', name: 'Alice' }]);
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.insertMany).not.toHaveBeenCalled();
-  });
-});
-
-describe('upsertById', () => {
-  it('should return a validation error and never call the driver when data is invalid', async () => {
-    // Arrange
-    const { coll, repo } = setup();
-
-    // Act
-    // ponytail: JSON.parse yields `any`, letting invalid runtime shapes flow in without a type assertion.
-    const invalidData = JSON.parse('{"name": 42}');
-    const result = await repo.upsertById('uuid-1', invalidData);
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.findOneAndReplace).not.toHaveBeenCalled();
-  });
-
-  it('should replace with upsert:true and returnDocument:after, keyed by the given id', async () => {
-    // Arrange
-    const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
-    const { coll, repo } = setup({
-      findOneAndReplace: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
-
-    // Act
-    const result = await repo.upsertById('uuid-1', { name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toEqual(document_);
-    expect(coll.findOneAndReplace).toHaveBeenCalledWith(
-      { _id: 'uuid-1' },
-      expect.objectContaining({ name: 'Alice', _id: 'uuid-1' }),
-      expect.objectContaining({ upsert: true, returnDocument: 'after' }),
-    );
-  });
-
-  it('should return a not-found-derived error when the driver resolves null after write', async () => {
-    // Arrange
-    const { repo } = setup({ findOneAndReplace: vi.fn().mockResolvedValue(null) });
-
-    // Act
-    const result = await repo.upsertById('uuid-1', { name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('not-found');
-    expect(result.error.message).toContain('upsert returned null after write');
-  });
-});
-
-describe('upsertOne', () => {
-  it('should return a validation error and never call the driver when data is invalid', async () => {
-    // Arrange
-    const { coll, repo } = setup();
-
-    // Act
-    // ponytail: JSON.parse yields `any`, letting invalid runtime shapes flow in without a type assertion.
-    const invalidData = JSON.parse('{"name": 42}');
-    const result = await repo.upsertOne({ name: 'Alice' }, invalidData);
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-    expect(coll.findOneAndUpdate).not.toHaveBeenCalled();
-  });
-
-  it('should return a not-found-derived error when the driver resolves null after write', async () => {
-    // Arrange
-    const { repo } = setup({
-      findOneAndUpdate: vi.fn().mockResolvedValue(null),
-    });
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('not-found');
-    expect(result.error.message).toContain('upsert returned null after write');
-  });
-
-  it('should return the driver error when the write fails', async () => {
-    // Arrange
-    const { repo } = setup({
-      findOneAndUpdate: vi.fn().mockRejectedValue(new Error('connection dropped')),
-    });
-
-    // Act
-    const result = await repo.upsertOne({ name: 'Alice' }, { name: 'Alice' });
+    const result = await run(repository);
 
     // Assert
     expect(result).toMatchObject({
@@ -560,355 +139,382 @@ describe('upsertOne', () => {
       error: { kind: 'unknown', message: 'connection dropped' },
     });
   });
-});
 
-describe('updateById', () => {
-  it('should forward options to the driver when provided', async () => {
+  it.each([
+    ['upsertById', 'findOneAndReplace'],
+    ['upsertOne', 'findOneAndUpdate'],
+  ] as const)('should return an error when %s gets no document back', async (method, command) => {
     // Arrange
-    const document_: TestDoc = { _id: 'uuid-3', name: 'Dave' };
-    const { coll, repo } = setup({
-      findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
-    const options: PatchOneOptions = { comment: 'test-update' };
+    const database: InMemoryDatabase = {
+      kind: 'in-memory',
+      collection: () => ({ ...droppedCollection(), [command]: () => Promise.resolve(null) }),
+    };
+    const users = createRepository(Users, database);
+    const run = {
+      upsertById: () => users.upsertById('uuid-1', { name: 'Alice' }),
+      upsertOne: () => users.upsertOne({ name: 'Alice' }, { name: 'Alice' }),
+    };
 
     // Act
-    const result = await repo.updateById('uuid-3', { name: 'Dave' }, options);
+    const result = await run[method]();
 
     // Assert
-    expect(result.ok).toBe(true);
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'uuid-3' },
-      expect.objectContaining({ $set: expect.anything() }),
-      expect.objectContaining({ returnDocument: 'after', ...options }),
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        kind: 'not-found',
+        message: expect.stringContaining('upsert returned null after write'),
+      },
+    });
+  });
+});
+
+describe('invalid data', () => {
+  it.each([
+    ['insert', [INVALID_USER]],
+    ['insertMany', [[{ name: 'Carol' }, INVALID_USER]]],
+    ['upsertById', ['uuid-1', INVALID_USER]],
+    ['upsertOne', [{ name: 'Alice' }, INVALID_USER]],
+    ['updateById', ['uuid-1', INVALID_USER]],
+    ['updateOne', [{ name: 'Alice' }, INVALID_USER]],
+    ['updateMany', [{ name: 'Alice' }, INVALID_USER]],
+  ] as const)('should write nothing in %s', async (method, sent) => {
+    // Arrange
+    const { repository, read } = await setup(Users, [ALICE]);
+
+    // Act
+    const result = await Reflect.apply(repository[method], undefined, sent);
+
+    // Assert
+    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
+    expect(await read()).toStrictEqual([ALICE]);
+  });
+});
+
+describe('count and exists', () => {
+  it.each([
+    { name: 'the documents that match', filter: { name: 'Alice' }, expected: 1 },
+    { name: 'no document', filter: { name: 'Ghost' }, expected: 0 },
+    { name: 'every document without a filter', filter: undefined, expected: 2 },
+  ])('should count $name', async ({ filter, expected }) => {
+    // Arrange
+    const { repository } = await setup(Users, [ALICE, BOB]);
+
+    // Act
+    const result = await repository.count(filter);
+
+    // Assert
+    expect(result).toStrictEqual({ ok: true, value: expected });
+  });
+
+  it.each([
+    { name: 'Alice', expected: true },
+    { name: 'Ghost', expected: false },
+  ])('should answer $expected when it looks for $name', async ({ name, expected }) => {
+    // Arrange
+    const { repository } = await setup(Users, [ALICE, BOB]);
+
+    // Act
+    const result = await repository.exists({ name });
+
+    // Assert
+    expect(result).toStrictEqual({ ok: true, value: expected });
+  });
+});
+
+describe('the _id of a new document', () => {
+  it("should be an ObjectId with the 'objectid' strategy", async () => {
+    // Arrange
+    const { repository, read } = await setup(defineCollection('users', { schema }));
+
+    // Act
+    await repository.insert({ name: 'Alice' });
+
+    // Assert
+    expect(await read()).toStrictEqual([{ _id: expect.any(ObjectId), name: 'Alice' }]);
+  });
+
+  it("should be a UUID with the 'uuid' strategy", async () => {
+    // Arrange
+    const { repository, read } = await setup(Users);
+
+    // Act
+    await repository.insert({ name: 'Alice' });
+
+    // Assert
+    expect(await read()).toStrictEqual([
+      { _id: expect.stringMatching(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/), name: 'Alice' },
+    ]);
+  });
+
+  it("should be the one of the caller with the 'string' strategy", async () => {
+    // Arrange
+    const { repository, read } = await setup(
+      defineCollection('users', {
+        schema: z.object({ _id: z.string(), name: z.string() }),
+        idStrategy: 'string',
+      }),
     );
-  });
-
-  it('should call driver without extra options when omitted', async () => {
-    // Arrange
-    const document_: TestDoc = { _id: 'uuid-4', name: 'Eve' };
-    const { coll, repo } = setup({
-      findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
 
     // Act
-    await repo.updateById('uuid-4', { name: 'Eve' });
+    await repository.insert({ _id: 'caller-id-1', name: 'Alice' });
 
     // Assert
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'uuid-4' },
-      expect.objectContaining({ $set: expect.anything() }),
-      expect.objectContaining({ returnDocument: 'after' }),
+    expect(await read()).toStrictEqual([{ _id: 'caller-id-1', name: 'Alice' }]);
+  });
+
+  it('should be what the schema of a custom strategy returns', async () => {
+    // Arrange
+    const { repository, read } = await setup(
+      defineCollection('users', {
+        schema: z.object({ _id: z.string(), name: z.string() }),
+        idStrategy: z.string().transform((id) => `custom-${id}`),
+      }),
     );
-  });
-});
-
-describe('updateOne', () => {
-  it('should forward options to the driver when provided', async () => {
-    // Arrange
-    const document_: TestDoc = { _id: 'uuid-5', name: 'Frank' };
-    const { coll, repo } = setup({
-      findOneAndUpdate: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
-    const options: PatchOneOptions = { comment: 'test-update-one' };
 
     // Act
-    const result = await repo.updateOne({ name: 'Frank' }, { name: 'Frank Updated' }, options);
+    await repository.insert({ _id: 'raw-1', name: 'Alice' });
 
     // Assert
-    expect(result.ok).toBe(true);
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { name: 'Frank' },
-      expect.objectContaining({ $set: expect.anything() }),
-      expect.objectContaining({ returnDocument: 'after', ...options }),
+    expect(await read()).toStrictEqual([{ _id: 'custom-raw-1', name: 'Alice' }]);
+  });
+
+  it('should stop the insert when the schema of a custom strategy refuses it', async () => {
+    // Arrange
+    const { repository, read } = await setup(
+      defineCollection('users', { schema, idStrategy: z.string().min(1) }),
     );
+
+    // Act
+    const result = await repository.insert({ name: 'Alice' });
+
+    // Assert
+    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
+    expect(await read()).toStrictEqual([]);
   });
 });
 
-describe('updateMany', () => {
-  it('should forward options to the driver when provided', async () => {
+// The 'string' strategy needs `_id` itself. This schema calls its own field `id`, so Zod removes the
+// `_id` that the caller sends, and the message must not depend on that field.
+describe("a 'string' strategy whose schema has no _id", () => {
+  const Misnamed = defineCollection('misnamed', {
+    schema: z.object({ id: z.string(), name: z.string() }),
+    idStrategy: 'string',
+  });
+  const USER = { id: 'my-id', name: 'Alice' };
+
+  it.each([
+    ['insert', USER],
+    ['insert', { ...USER, _id: 'my-id' }],
+    ['insertMany', [USER]],
+  ] as const)('should refuse %s of %j', async (method, data) => {
     // Arrange
-    const { coll, repo } = setup({
-      updateMany: vi.fn().mockResolvedValue({ modifiedCount: 2 }),
-    });
-    const options: PatchManyOptions = { comment: 'batch-update' };
+    const { repository, read } = await setup(Misnamed);
 
     // Act
-    const result = await repo.updateMany({ name: 'Grace' }, { name: 'Grace Updated' }, options);
+    const result = await Reflect.apply(repository[method], undefined, [data]);
 
     // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.modifiedCount).toBe(2);
-    expect(coll.updateMany).toHaveBeenCalledWith(
-      { name: 'Grace' },
-      expect.objectContaining({ $set: expect.anything() }),
-      options,
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        kind: 'validation',
+        message:
+          'Collection "misnamed" uses the \'string\' id strategy, which requires ' +
+          "'_id' to be present in the schema and input data",
+      },
+    });
+    expect(await read()).toStrictEqual([]);
+  });
+});
+
+describe('writes', () => {
+  it('should store every document of insertMany and return them', async () => {
+    // Arrange
+    const { repository, read } = await setup(Users);
+
+    // Act
+    const result = await repository.insertMany([{ name: 'Alice' }, { name: 'Bob' }]);
+
+    // Assert
+    const stored = await read();
+    expect(result).toStrictEqual({ ok: true, value: stored });
+    expect(stored.map(({ name }) => name)).toStrictEqual(['Alice', 'Bob']);
+  });
+
+  it.each([
+    { name: 'insert the document when the id is new', stored: [BOB], expected: [BOB, ALICE] },
+    {
+      name: 'replace the document that has the id',
+      stored: [{ ...ALICE, name: 'Old', legacy: true }, BOB],
+      expected: [ALICE, BOB],
+    },
+  ])('should $name in upsertById', async ({ stored, expected }) => {
+    // Arrange
+    const { repository, read } = await setup(Users, stored);
+
+    // Act
+    const result = await repository.upsertById('uuid-1', { name: 'Alice' });
+
+    // Assert
+    expect(result).toStrictEqual({ ok: true, value: ALICE });
+    expect(await read()).toStrictEqual(expected);
+  });
+
+  it('should keep the given id in upsertById when the data has another one', async () => {
+    // Arrange
+    const { repository, read } = await setup(
+      defineCollection('users', {
+        schema: z.object({ _id: z.string(), name: z.string() }),
+        idStrategy: 'string',
+      }),
     );
-  });
-
-  it('should call driver without options when omitted', async () => {
-    // Arrange
-    const { coll, repo } = setup({
-      updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
-    });
 
     // Act
-    await repo.updateMany({ name: 'Henry' }, { name: 'Henry Updated' });
+    await repository.upsertById('uuid-1', BOB);
 
     // Assert
-    expect(coll.updateMany).toHaveBeenCalledWith(
-      { name: 'Henry' },
-      expect.objectContaining({ $set: expect.anything() }),
-      {},
-    );
-  });
-});
-
-describe('unsafeUpdateMany', () => {
-  it('should pass the update filter directly to the driver without $set wrapping', async () => {
-    // Arrange
-    const { coll, repo } = setup({
-      updateMany: vi.fn().mockResolvedValue({ modifiedCount: 3 }),
-    });
-    const update: UpdateFilter<{ _id: string; name: string }> = { $inc: { name: 1 } as never };
-
-    // Act
-    const result = await repo.unsafeUpdateMany({}, update);
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.modifiedCount).toBe(3);
-    expect(coll.updateMany).toHaveBeenCalledWith({}, update, {});
+    expect(await read()).toStrictEqual([{ _id: 'uuid-1', name: 'Bob' }]);
   });
 
-  it('should forward options to the driver when provided', async () => {
+  it.each(UPDATES)('should change only the documents that %s looks for', async (method, target) => {
     // Arrange
-    const { coll, repo } = setup({
-      updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
-    });
-    const update: UpdateFilter<{ _id: string; name: string }> = { $set: { name: 'raw' } };
-    const options: UpdateOptions = { comment: 'raw-update' };
+    const { repository, read } = await setup(Users, [BOB, ALICE]);
 
     // Act
-    await repo.unsafeUpdateMany({ name: 'old' }, update, options);
+    await Reflect.apply(repository[method], undefined, [target, { name: 'Ann' }]);
 
     // Assert
-    expect(coll.updateMany).toHaveBeenCalledWith({ name: 'old' }, update, options);
+    expect(await read()).toStrictEqual([BOB, { ...ALICE, name: 'Ann' }]);
   });
 
-  it('should return modifiedCount zero when no documents match', async () => {
+  it('should write what unsafeUpdateMany sends, and count the documents', async () => {
     // Arrange
-    const { repo } = setup({
-      updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
-    });
+    const { repository, read } = await setup(Users, [ALICE, BOB]);
 
     // Act
-    const result = await repo.unsafeUpdateMany({ name: 'ghost' }, { $set: { name: 'x' } });
+    const result = await repository.unsafeUpdateMany({ name: 'Alice' }, { $set: { name: 'raw' } });
 
     // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.modifiedCount).toBe(0);
+    expect(result).toStrictEqual({ ok: true, value: { modifiedCount: 1 } });
+    expect(await read()).toStrictEqual([{ ...ALICE, name: 'raw' }, BOB]);
+  });
+
+  it('should count no document when unsafeUpdateMany finds none', async () => {
+    // Arrange
+    const { repository } = await setup(Users, [ALICE]);
+
+    // Act
+    const result = await repository.unsafeUpdateMany({ name: 'Ghost' }, { $set: { name: 'x' } });
+
+    // Assert
+    expect(result).toStrictEqual({ ok: true, value: { modifiedCount: 0 } });
   });
 });
 
-describe('deleteById', () => {
-  it('should call findOneAndDelete keyed by id and return the deleted document', async () => {
+describe('deletes', () => {
+  it.each([
+    { name: 'deleteById', sent: 'uuid-1', value: ALICE, left: [BOB] },
+    { name: 'deleteById', sent: 'ghost', value: null, left: [ALICE, BOB] },
+    { name: 'deleteOne', sent: { name: 'Alice' }, value: ALICE, left: [BOB] },
+    { name: 'deleteOne', sent: { name: 'Ghost' }, value: null, left: [ALICE, BOB] },
+    { name: 'deleteMany', sent: { name: 'Alice' }, value: { deletedCount: 1 }, left: [BOB] },
+  ] as const)('should return $value from $name', async ({ name, sent, value, left }) => {
     // Arrange
-    const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
-    const { coll, repo } = setup({
-      findOneAndDelete: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
+    const { repository, read } = await setup(Users, [ALICE, BOB]);
 
     // Act
-    const result = await repo.deleteById('uuid-1');
+    const result = await Reflect.apply(repository[name], undefined, [sent]);
 
     // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toEqual(document_);
-    expect(coll.findOneAndDelete).toHaveBeenCalledWith({ _id: 'uuid-1' }, {});
-  });
-
-  it('should return null when no document matches the id', async () => {
-    // Arrange
-    const { repo } = setup({ findOneAndDelete: vi.fn().mockResolvedValue(null) });
-
-    // Act
-    const result = await repo.deleteById('ghost-id');
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toBeNull();
-  });
-});
-
-describe('deleteOne', () => {
-  it('should call findOneAndDelete with the given filter and return the deleted document', async () => {
-    // Arrange
-    const document_: TestDoc = { _id: 'uuid-1', name: 'Alice' };
-    const { coll, repo } = setup({
-      findOneAndDelete: vi.fn().mockResolvedValue(findAndModifyResult(document_)),
-    });
-
-    // Act
-    const result = await repo.deleteOne({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toEqual(document_);
-    expect(coll.findOneAndDelete).toHaveBeenCalledWith({ name: 'Alice' }, {});
-  });
-
-  it('should return null when no document matches the filter', async () => {
-    // Arrange
-    const { repo } = setup({ findOneAndDelete: vi.fn().mockResolvedValue(null) });
-
-    // Act
-    const result = await repo.deleteOne({ name: 'Ghost' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toBeNull();
-  });
-});
-
-describe('deleteMany', () => {
-  it('should call deleteMany with the given filter and return the deletedCount', async () => {
-    // Arrange
-    const { coll, repo } = setup({ deleteMany: vi.fn().mockResolvedValue({ deletedCount: 3 }) });
-
-    // Act
-    const result = await repo.deleteMany({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.deletedCount).toBe(3);
-    expect(coll.deleteMany).toHaveBeenCalledWith({ name: 'Alice' }, {});
-  });
-
-  it('should return an unknown error when the driver rejects', async () => {
-    // Arrange
-    const { repo } = setup({
-      deleteMany: vi.fn().mockRejectedValue(new Error('connection dropped')),
-    });
-
-    // Act
-    const result = await repo.deleteMany({ name: 'Alice' });
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('unknown');
-    expect(result.error.message).toContain('connection dropped');
+    expect(result).toStrictEqual({ ok: true, value });
+    expect(await read()).toStrictEqual(left);
   });
 });
 
 describe('aggregate', () => {
-  it('should call the driver aggregate with the given pipeline and parse each result through outputSchema', async () => {
+  it('should return what the pipeline gives', async () => {
     // Arrange
-    const outputSchema = z.object({ total: z.number() });
-    const toArray = vi.fn().mockResolvedValue([{ total: 1 }, { total: 2 }]);
-    const { coll, repo } = setup({ aggregate: vi.fn().mockReturnValue({ toArray }) });
-    const pipeline = [{ $group: { _id: null, total: { $sum: 1 } } }];
+    const { repository } = await setup(Users, [ALICE, BOB]);
 
     // Act
-    const result = await repo.aggregate(pipeline, outputSchema);
+    const result = await repository.aggregate(
+      [{ $match: { name: 'Bob' } }],
+      z.object({ name: z.string() }),
+    );
 
     // Assert
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toEqual([{ total: 1 }, { total: 2 }]);
-    expect(coll.aggregate).toHaveBeenCalledWith(pipeline, expect.anything());
+    expect(result).toStrictEqual({ ok: true, value: [{ name: 'Bob' }] });
   });
 
-  it('should return a validation error when a result document fails outputSchema parsing', async () => {
+  it('should return a validation error when a result does not fit the schema', async () => {
     // Arrange
-    const outputSchema = z.object({ total: z.number() });
-    const toArray = vi.fn().mockResolvedValue([{ total: 'not-a-number' }]);
-    const { repo } = setup({ aggregate: vi.fn().mockReturnValue({ toArray }) });
+    const { repository } = await setup(Users, [ALICE]);
 
     // Act
-    const result = await repo.aggregate([], outputSchema);
+    const result = await repository.aggregate([], z.object({ total: z.number() }));
 
     // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('validation');
-  });
-
-  it('should return an unknown error when the driver rejects', async () => {
-    // Arrange
-    const toArray = vi.fn().mockRejectedValue(new Error('connection dropped'));
-    const { repo } = setup({ aggregate: vi.fn().mockReturnValue({ toArray }) });
-
-    // Act
-    const result = await repo.aggregate([], z.object({ total: z.number() }));
-
-    // Assert
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe('unknown');
-    expect(result.error.message).toContain('connection dropped');
+    expect(result).toMatchObject({ ok: false, error: { kind: 'validation' } });
   });
 });
 
-// TASK-01: session() identity + contract
-// radashi's shake() drops only undefined keys, so an explicit null in a patch reaches $set and
-// clears the stored field. These tests pin that contract for every method that builds a $set.
-const NullableCollection = defineCollection('nullable', {
-  schema: z.object({ name: z.string(), deletedAt: z.string().nullable() }),
-  idStrategy: 'uuid' as const,
+// No stored document shows them: only the driver uses these options.
+describe('options for the driver', () => {
+  it.each([
+    ['updateById', ['uuid-1', { name: 'Ann' }], 'findOneAndUpdate', { returnDocument: 'after' }],
+    [
+      'updateOne',
+      [{ name: 'Alice' }, { name: 'Ann' }],
+      'findOneAndUpdate',
+      { returnDocument: 'after' },
+    ],
+    ['updateMany', [{ name: 'Alice' }, { name: 'Ann' }], 'updateMany', {}],
+    ['unsafeUpdateMany', [{ name: 'Alice' }, { $set: { name: 'Ann' } }], 'updateMany', {}],
+  ] as const)('should reach it from %s', async (method, sent, command, added) => {
+    // Arrange
+    const { watched, repository } = await setupWatchedCollection();
+    const options = { comment: 'from a test' };
+
+    // Act
+    await Reflect.apply(repository[method], undefined, [...sent, options]);
+
+    // Assert
+    expect(watched[command]).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ ...added, ...options }),
+    );
+  });
+
+  it('should stop counting at the first match in exists', async () => {
+    // Arrange
+    const { watched, repository } = await setupWatchedCollection();
+
+    // Act
+    await repository.exists({ name: 'Alice' });
+
+    // Assert
+    expect(watched.countDocuments).toHaveBeenCalledWith({ name: 'Alice' }, { limit: 1 });
+  });
 });
 
-type NullableDoc = { _id: string; name: string; deletedAt: string | null };
-
-const setupNullable = () => {
-  const coll = makeCollection<NullableDoc>();
-  const repo = createRepository(NullableCollection, makeDb(coll));
-  return { coll, repo };
-};
-
+// Only undefined means "not sent": null is a value, and it replaces the stored one.
 describe('update patches with an explicit null field', () => {
-  it('updateById sends the null field to $set', async () => {
-    const { coll, repo } = setupNullable();
-
-    await repo.updateById('uuid-5', { deletedAt: null });
-
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'uuid-5' },
-      { $set: { deletedAt: null } },
-      expect.anything(),
-    );
+  const Nullable = defineCollection('nullable', {
+    schema: z.object({ name: z.string(), deletedAt: z.string().nullable() }),
+    idStrategy: 'uuid',
   });
 
-  it('updateOne sends the null field to $set', async () => {
-    const { coll, repo } = setupNullable();
+  it.each(UPDATES)('should store the null in %s', async (method, target) => {
+    // Arrange
+    const { repository, read } = await setup(Nullable, [{ ...ALICE, deletedAt: 'today' }]);
 
-    await repo.updateOne({ name: 'Ann' }, { deletedAt: null });
+    // Act
+    await Reflect.apply(repository[method], undefined, [target, { deletedAt: null }]);
 
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { name: 'Ann' },
-      { $set: { deletedAt: null } },
-      expect.anything(),
-    );
-  });
-
-  it('updateMany sends the null field to $set', async () => {
-    const { coll, repo } = setupNullable();
-
-    await repo.updateMany({ name: 'Ann' }, { deletedAt: null });
-
-    expect(coll.updateMany).toHaveBeenCalledWith(
-      { name: 'Ann' },
-      { $set: { deletedAt: null } },
-      expect.anything(),
-    );
+    // Assert
+    expect(await read()).toStrictEqual([{ ...ALICE, deletedAt: null }]);
   });
 });
 
@@ -924,105 +530,61 @@ describe.each([
     schemaWithDefaults: z4.object({ name: z4.string(), role: z4.string().default('user') }),
   },
 ])('update patches on a schema with defaults ($version)', ({ schemaWithDefaults }) => {
-  type DefaultsDoc = { _id: string; name: string; role: string };
+  const Members = defineCollection('members', { schema: schemaWithDefaults, idStrategy: 'uuid' });
+  const ADMIN = { ...ALICE, role: 'admin' };
 
-  const setupDefaults = () => {
-    const coll = makeCollection<DefaultsDoc>();
-    const collection = defineCollection('defaults-test', {
-      schema: schemaWithDefaults,
-      idStrategy: 'uuid' as const,
-    });
-    return { coll, repo: createRepository(collection, makeDb(coll)) };
-  };
+  it.each(UPDATES)('should keep the stored value of a default in %s', async (method, target) => {
+    // Arrange
+    const { repository, read } = await setup(Members, [ADMIN]);
 
-  it('should leave defaulted fields untouched when updateById does not send them', async () => {
-    const { coll, repo } = setupDefaults();
+    // Act
+    await Reflect.apply(repository[method], undefined, [target, { name: 'Ann' }]);
 
-    await repo.updateById('uuid-1', { name: 'Ann' });
-
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'uuid-1' },
-      { $set: { name: 'Ann' } },
-      expect.anything(),
-    );
+    // Assert
+    expect(await read()).toStrictEqual([{ ...ADMIN, name: 'Ann' }]);
   });
 
-  it('should leave defaulted fields untouched when updateOne does not send them', async () => {
-    const { coll, repo } = setupDefaults();
+  it.each([
+    {
+      name: 'keep the stored value when the patch sends undefined',
+      role: undefined,
+      left: 'admin',
+    },
+    { name: 'write the value that the patch sends', role: 'guest', left: 'guest' },
+  ])('should $name', async ({ role, left }) => {
+    // Arrange
+    const { repository, read } = await setup(Members, [ADMIN]);
 
-    await repo.updateOne({ name: 'Bob' }, { name: 'Ann' });
+    // Act
+    await repository.updateById('uuid-1', { name: 'Ann', role });
 
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { name: 'Bob' },
-      { $set: { name: 'Ann' } },
-      expect.anything(),
-    );
-  });
-
-  it('should leave defaulted fields untouched when updateMany does not send them', async () => {
-    const { coll, repo } = setupDefaults();
-
-    await repo.updateMany({ name: 'Bob' }, { name: 'Ann' });
-
-    expect(coll.updateMany).toHaveBeenCalledWith(
-      { name: 'Bob' },
-      { $set: { name: 'Ann' } },
-      expect.anything(),
-    );
-  });
-
-  it('should treat an explicit undefined as not sent when the field has a default', async () => {
-    const { coll, repo } = setupDefaults();
-
-    await repo.updateById('uuid-1', { name: 'Ann', role: undefined });
-
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'uuid-1' },
-      { $set: { name: 'Ann' } },
-      expect.anything(),
-    );
-  });
-
-  it('should write a defaulted field when the patch sends it', async () => {
-    const { coll, repo } = setupDefaults();
-
-    await repo.updateById('uuid-1', { role: 'admin' });
-
-    expect(coll.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'uuid-1' },
-      { $set: { role: 'admin' } },
-      expect.anything(),
-    );
+    // Assert
+    expect(await read()).toStrictEqual([{ ...ALICE, name: 'Ann', role: left }]);
   });
 });
 
-const setupThrowingPartial = () => {
-  const coll = makeCollection();
-  const schemaWithThrowingPartial = {
-    _output: { name: '' },
-    parse: (data: unknown) => schema.parse(data),
-    partial: () => {
-      throw new Error('.partial() cannot be used on object schemas containing refinements');
-    },
-  };
-  const collection = defineCollection('throwing-partial-test', {
-    schema: schemaWithThrowingPartial,
-    idStrategy: 'uuid' as const,
-  });
-  return { coll, repo: createRepository(collection, makeDb(coll)) };
-};
-
 // Zod 4.6.7 throws from `.partial()` itself when the object schema carries refinements.
 describe('update patches on a schema whose partial() throws', () => {
-  it('should return err without touching the driver when partial() throws', async () => {
-    const { coll, repo } = setupThrowingPartial();
+  it('should return the error and write nothing', async () => {
+    // Arrange
+    const message = '.partial() cannot be used on object schemas containing refinements';
+    const schemaThatThrows = {
+      _output: { name: '' },
+      parse: (data: unknown) => schema.parse(data),
+      partial: () => {
+        throw new Error(message);
+      },
+    };
+    const { repository, read } = await setup(
+      defineCollection('users', { schema: schemaThatThrows, idStrategy: 'uuid' }),
+      [ALICE],
+    );
 
-    const result = await repo.updateById('uuid-1', { name: 'Ann' });
+    // Act
+    const result = await repository.updateById('uuid-1', { name: 'Ann' });
 
-    expect(result).toMatchObject({
-      ok: false,
-      error: { message: '.partial() cannot be used on object schemas containing refinements' },
-    });
-    expect(coll.findOneAndUpdate).not.toHaveBeenCalled();
+    // Assert
+    expect(result).toMatchObject({ ok: false, error: { message } });
+    expect(await read()).toStrictEqual([ALICE]);
   });
 });
