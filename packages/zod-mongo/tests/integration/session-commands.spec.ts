@@ -20,7 +20,7 @@ const relations = defineRelations({ teams: Teams, users: Users }, (r) => ({
   users: { team: r.one.teams({ from: r.users.teamId }) },
 }));
 
-type Method = Exclude<keyof Repository<typeof Users>, 'session'>;
+type Method = Exclude<keyof Repository<typeof Users>, 'session' | 'variant'>;
 
 const id = new ObjectId();
 const where = { name: 'Alice' };

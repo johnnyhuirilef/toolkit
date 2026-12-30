@@ -189,6 +189,7 @@ describe('filters by relation', () => {
     deleteById: 'has no filter',
     aggregate: 'has no filter',
     session: 'has no filter',
+    variant: 'has no filter',
   };
   const READS: ReadonlySet<string> = new Set(['find', 'findOne', 'pages', 'count', 'exists']);
   const settle = async (result: unknown): Promise<unknown> =>

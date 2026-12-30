@@ -441,16 +441,33 @@ await events.updateById(id, { type: 'purchase', amount: 9, currency: 'CLP' });
   If the document was a click, it loses `x` and `y`. A variant that accepts any field, such as
   `z.looseObject()`, loses nothing.
 
-To update only some fields, use a repository for one variant of the same collection, and put the
-variant in the filter:
+To update only some fields, use [`variant()`](#work-with-one-variant).
+
+### Work with one variant
+
+`variant()` gives the repository of one variant of a `z.discriminatedUnion()`. It knows which
+variant is stored, so an update can send only some fields and
+[change a stored value](#change-a-stored-value):
 
 ```typescript
-const Purchase = z.object({ type: z.literal('purchase'), amount: z.number() });
-const purchases = createRepository(defineCollection('events', { schema: Purchase }), db);
+const purchases = events.variant('purchase');
 
-// The result is null if the document is not a purchase
-await purchases.updateOne({ _id: id, type: 'purchase' }, { amount: increment(5) });
+await purchases.updateById(id, { amount: increment(5) }); // null if it is not a purchase
+await purchases.insert({ amount: 9 }); // writes type: 'purchase'
+await purchases.find({ where: { currency: 'CLP' } }); // only purchases
 ```
+
+- No method changes or finds a document of another variant. `upsertById` with the id of a click
+  returns a `duplicate-key` error. Only `unsafeUpdateMany` can still write another `type` in a
+  purchase.
+- The data and the updates have no `type`, because it cannot change here. To turn a click into a
+  purchase, use the repository of the collection.
+- `aggregate` starts with a `$match` of the variant, or has it after `$geoNear`, `$search` and
+  `$vectorSearch`, which MongoDB needs first. A `$lookup`, `$graphLookup` or `$unionWith` in your
+  pipeline can still read any document.
+- Every filter includes the `type`, so an index that starts with it helps large collections.
+- With [relations](#relations), the repository of a variant has no `with`.
+- Its type is `VariantRepository<typeof Events, 'purchase'>`.
 
 ### Update without validation
 
@@ -1066,9 +1083,9 @@ error classes are `ConfigurationError` and `NotFoundError`.
 | `deleteMany(filter)`                                        | `{ deletedCount: number }`  |                    |
 | `aggregate(pipeline, outputSchema)`                         | `Infer<Out>[]`              |                    |
 
-Every method above returns `Promise<Result<value>>`. `session(clientSession)` returns a `Repository`
-directly. The option types come from `mongodb`, except `PatchOneOptions` and `PatchManyOptions`,
-which are those of the driver without `upsert` and `includeResultMetadata`.
+Every method above returns `Promise<Result<value>>`. `session(clientSession)` and `variant(value)`
+return a `Repository` directly. The option types come from `mongodb`, except `PatchOneOptions` and
+`PatchManyOptions`, which are those of the driver without `upsert` and `includeResultMetadata`.
 
 ## Acknowledgements
 

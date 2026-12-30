@@ -16,6 +16,7 @@ import type {
   Where,
 } from './query.js';
 import type { Result } from './result.js';
+import type { OneVariant, VariantOf } from './variant.js';
 
 type Select<Definition extends CollectionDef> = Definition['$inferSelect'];
 
@@ -83,4 +84,14 @@ export type Repository<Definition extends CollectionDef> = {
     outputSchema: Out,
   ): Promise<Result<Infer<Out>[]>>;
   session(clientSession: ClientSession): Repository<Definition>;
+  /** The repository of one variant of `z.discriminatedUnion()`, whose updates can be partial. */
+  variant<const Value extends VariantOf<Definition>>(
+    value: Value,
+  ): VariantRepository<Definition, Value>;
 };
+
+/** What `variant()` returns: `VariantRepository<typeof Vehicles, 'car'>`. */
+export type VariantRepository<
+  Definition extends CollectionDef,
+  Value extends VariantOf<Definition>,
+> = Repository<OneVariant<Definition, Value>>;
