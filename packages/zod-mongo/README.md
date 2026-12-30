@@ -431,7 +431,9 @@ await events.updateById(id, { type: 'purchase', amount: 9, currency: 'CLP' });
 ```
 
 - Send the fields that have a default too, such as `currency`. Without them the result is an error,
-  because the default could replace the stored value.
+  because the default could replace the stored value. The same happens when the schema of the
+  collection uses `.transform()`, `.pipe()` or `z.preprocess()`, because Zod then needs the whole
+  document.
 - With `z.discriminatedUnion()`, the update removes the fields that only the other variants declare.
   If the document was a click, it loses `x` and `y`. A variant that accepts any field, such as
   `z.looseObject()`, loses nothing.

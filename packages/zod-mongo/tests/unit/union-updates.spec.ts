@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as z3 from 'zod/v3';
 import * as z from 'zod/v4';
 
@@ -100,12 +100,60 @@ describe('update of other schemas without partial()', () => {
       missing: '"unit"',
     },
     {
+      name: 'a union of Zod 3',
+      schema: z3.union([
+        z3.object({ size: z3.number(), unit: z3.string().default('cm') }),
+        z3.object({ weight: z3.number() }),
+      ]),
+      missing: '"unit"',
+    },
+    {
       name: 'an intersection',
       schema: z.intersection(
         z.object({ size: z.number(), unit: z.string().default('cm') }),
         z.object({ color: z.string().default('red') }),
       ),
       missing: '"unit", "color"',
+    },
+    {
+      name: 'a transform',
+      schema: z.object({ size: z.number(), unit: z.string().default('cm') }).transform((v) => v),
+      missing: '"unit"',
+    },
+    {
+      name: 'a transform of Zod 3',
+      schema: z3.object({ size: z3.number(), unit: z3.string().default('cm') }).transform((v) => v),
+      missing: '"unit"',
+    },
+    {
+      name: 'a preprocess',
+      schema: z.preprocess(
+        (value) => value,
+        z.object({ size: z.number(), unit: z.string().default('cm') }),
+      ),
+      missing: '"unit"',
+    },
+    {
+      name: 'a preprocess of Zod 3',
+      schema: z3.preprocess(
+        (value) => value,
+        z3.object({ size: z3.number(), unit: z3.string().default('cm') }),
+      ),
+      missing: '"unit"',
+    },
+    {
+      name: 'the second schema of a pipe',
+      schema: z
+        .object({ size: z.number() })
+        .pipe(z.object({ size: z.number(), unit: z.string().default('cm') })),
+      missing: '"unit"',
+    },
+    {
+      name: 'the second schema of a pipe of Zod 3',
+      schema: z3
+        .object({ size: z3.number() })
+        .pipe(z3.object({ size: z3.number(), unit: z3.string().default('cm') })),
+      missing: '"unit"',
     },
   ])(
     'should refuse to reset a stored value to its default in $name',
@@ -125,6 +173,105 @@ describe('update of other schemas without partial()', () => {
       expect(await read()).toStrictEqual([stored]);
     },
   );
+
+  it('should not ask for the default of a field that the update sends', async () => {
+    // Arrange
+    const asked = vi.fn(() => 'cm');
+    const schema = z
+      .object({ size: z.number(), unit: z.string().default(asked) })
+      .transform((value) => value);
+    const { events } = await setup(schema, [{ _id: 'a', size: 1, unit: 'in' }]);
+
+    // Act
+    await events.updateById('a', { size: 2, unit: 'in' });
+
+    // Assert
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: 'renames before another schema checks them',
+      schema: z
+        .object({ first: z.string() })
+        .transform(({ first }) => ({ name: first }))
+        .pipe(z.object({ name: z.string() })),
+    },
+    {
+      name: 'computes for an optional field',
+      schema: z
+        .object({ first: z.string(), name: z.string().optional() })
+        .transform(({ first }) => ({ name: first })),
+    },
+  ])('should write the fields that a transform $name', async ({ schema }) => {
+    // Arrange
+    const { events, read } = await setup(schema, [{ _id: 'a', name: 'Ann' }]);
+
+    // Act
+    await events.updateById('a', { first: 'Bob' });
+
+    // Assert
+    expect(await read()).toStrictEqual([{ _id: 'a', name: 'Bob' }]);
+  });
+
+  it.each([
+    { name: 'Zod 4', schema: EVENTS['Zod 4'].transform((event) => ({ ...event, x: 0 })) },
+    { name: 'Zod 3', schema: EVENTS['Zod 3'].transform((event) => ({ ...event, x: 0 })) },
+  ])('should remove nothing when a transform of $name can write any field', async ({ schema }) => {
+    // Arrange
+    const { events, read } = await setup(schema, [CLICK]);
+    const sale = { type: 'purchase', at: 1, amount: 9, currency: 'USD' };
+
+    // Act
+    await events.updateById('click', sale);
+
+    // Assert
+    expect(await read()).toStrictEqual([{ ...CLICK, ...sale, x: 0 }]);
+  });
+
+  it.each([
+    {
+      name: 'Zod 4',
+      schema: z.intersection(z.object({ tag: z.string() }), EVENTS['Zod 4']),
+    },
+    {
+      name: 'Zod 3',
+      schema: z3.intersection(z3.object({ tag: z3.string() }), EVENTS['Zod 3']),
+    },
+  ])(
+    'should leave no fields of the previous variant inside an intersection of $name',
+    async ({ schema }) => {
+      // Arrange
+      const { events, read } = await setup(schema, [{ ...CLICK, tag: 'old' }]);
+      const sale = { type: 'purchase', at: 1, amount: 9, currency: 'USD', tag: 'new' };
+
+      // Act
+      await events.updateById('click', sale);
+
+      // Assert
+      expect(await read()).toStrictEqual([{ _id: 'click', ...sale }]);
+    },
+  );
+
+  it('should keep the fields of an intersection when the document does not say its variant', async () => {
+    // Arrange
+    const schema = z.intersection(
+      z.object({ tag: z.string() }),
+      z.discriminatedUnion('type', [
+        z.object({ type: z.literal('click').optional(), x: z.number().optional() }),
+        z.object({ type: z.literal('visit'), url: z.string() }),
+      ]),
+    );
+    const { events, read } = await setup(schema, [
+      { _id: 'a', type: 'visit', url: '/', tag: 'old' },
+    ]);
+
+    // Act
+    await events.updateById('a', { tag: 'new' });
+
+    // Assert
+    expect(await read()).toStrictEqual([{ _id: 'a', type: 'visit', url: '/', tag: 'new' }]);
+  });
 
   it('should keep the fields of a union that does not say which variant is stored', async () => {
     // Arrange

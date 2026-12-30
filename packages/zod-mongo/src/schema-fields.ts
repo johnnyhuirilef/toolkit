@@ -34,7 +34,19 @@ const TRANSPARENT_KINDS: ReadonlySet<string> = new Set([
   'ZodLazy',
 ]);
 const UNION_KINDS: ReadonlySet<string> = new Set(['union', 'ZodUnion', 'ZodDiscriminatedUnion']);
-const INTERSECTION_KINDS: ReadonlySet<string> = new Set(['intersection', 'ZodIntersection']);
+// Where the definition keeps the schemas that a document goes through. An effect of Zod 3 is one of
+// them: it has no fields, so it says that something unknown can change the document.
+const PARTS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['union', ['options']],
+  ['ZodUnion', ['options']],
+  ['ZodDiscriminatedUnion', ['options']],
+  ['intersection', ['left', 'right']],
+  ['ZodIntersection', ['left', 'right']],
+  ['pipe', ['in', 'out']],
+  ['ZodPipeline', ['in', 'out']],
+  ['ZodEffects:transform', ['schema', 'effect']],
+  ['ZodEffects:preprocess', ['schema', 'effect']],
+]);
 const CLOSED_KINDS: ReadonlySet<string> = new Set(['never', 'ZodNever']);
 const NUMBER_KINDS: ReadonlySet<string> = new Set(['number', 'ZodNumber']);
 const ARRAY_KINDS: ReadonlySet<string> = new Set(['array', 'ZodArray']);
@@ -102,29 +114,29 @@ export const withoutObjectRules = (schema: ZodCompat): ZodCompat => {
   return validateZodCompat(plain) ? plain : schema;
 };
 
+const fieldsOf = (object: unknown): ReadonlyMap<string, unknown> => {
+  const shape = get(object, 'shape');
+  return new Map(isObject(shape) ? Object.entries(shape) : []);
+};
+
 export const fieldSchema = (schema: ZodCompat, field: string): ZodCompat | undefined => {
-  const shape = get(unwrap(schema), 'shape');
-  const found: unknown = isObject(shape) ? new Map(Object.entries(shape)).get(field) : undefined;
+  const found = fieldsOf(unwrap(schema)).get(field);
   return validateZodCompat(found) ? found : undefined;
 };
 
-/** The objects that a document can be made of: the variants of a union, the sides of an intersection. */
-const objectsOf = (schema: unknown): readonly unknown[] =>
-  alternatives(schema).flatMap((found) =>
-    INTERSECTION_KINDS.has(kindOf(found))
-      ? [get(definitionOf(found), 'left'), get(definitionOf(found), 'right')].flatMap((side) =>
-          objectsOf(side),
-        )
-      : [found],
-  );
+/** The schemas that this one joins. Empty when a document only goes through this one. */
+const joinedBy = (schema: unknown): readonly unknown[] =>
+  (PARTS.get(kindOf(schema)) ?? []).flatMap((part) => get(definitionOf(schema), part));
 
-/** Every field that the schema declares, in any of its variants. */
-export const declaredFields = (schema: unknown): ReadonlySet<string> =>
-  new Set(
-    objectsOf(schema)
-      .map((object) => get(object, 'shape'))
-      .flatMap((shape) => (isObject(shape) ? Object.keys(shape) : [])),
-  );
+/** Every schema that a document can go through, without the ones that only join others. */
+const partsOf = (schema: unknown): readonly unknown[] => {
+  const found = unwrap(schema);
+  const joined = joinedBy(found);
+  return isEmpty(joined) ? [found] : joined.flatMap((part) => partsOf(part));
+};
+
+const declaredFields = (schema: unknown): ReadonlySet<string> =>
+  new Set(partsOf(schema).flatMap((part) => [...fieldsOf(part).keys()]));
 
 /** Whether the object keeps fields that it does not declare, which could have any name. */
 const validateOpen = (object: unknown): boolean => {
@@ -144,16 +156,18 @@ const validateVariantOf =
     return !isNullish(value) && !isNullish(field) && attempt(() => field.parse(value)).ok;
   };
 
-/** The objects that remain after every discriminator of the schema and of the unions inside it. */
+/** The parts that remain after every discriminator. One that fits no variant leaves them all. */
 const variantsOf = (schema: unknown, document: object): readonly unknown[] => {
-  const definition = definitionOf(unwrap(schema));
-  const discriminator = get(definition, 'discriminator');
-  const options = get(definition, 'options');
-  if (!isString(discriminator) || !isArray(options)) return objectsOf(schema);
+  const found = unwrap(schema);
+  const joined = joinedBy(found);
+  if (isEmpty(joined)) return [found];
+  const discriminator = get(definitionOf(found), 'discriminator');
+  if (!isString(discriminator)) return joined.flatMap((part) => variantsOf(part, document));
   const validateVariant = validateVariantOf(discriminator, document);
-  return options
-    .filter((option) => alternatives(option).some((variant) => validateVariant(variant)))
-    .flatMap((option) => variantsOf(option, document));
+  const own = joined.filter((option) =>
+    alternatives(option).some((variant) => validateVariant(variant)),
+  );
+  return isEmpty(own) ? partsOf(found) : own.flatMap((option) => variantsOf(option, document));
 };
 
 /**
@@ -162,8 +176,8 @@ const variantsOf = (schema: unknown, document: object): readonly unknown[] => {
  */
 export const fieldsOfOtherVariants = (schema: ZodCompat, document: object): readonly string[] => {
   const own = variantsOf(schema, document);
-  const hidden = objectsOf(schema).some((object) => !isObject(get(object, 'shape')));
-  if (isEmpty(own) || hidden || own.some((variant) => validateOpen(variant))) return [];
+  const hidden = partsOf(schema).some((part) => !isObject(get(part, 'shape')));
+  if (hidden || own.some((variant) => validateOpen(variant))) return [];
   const ownFields = new Set(own.flatMap((variant) => [...declaredFields(variant)]));
   return [...declaredFields(schema)].filter((field) => !ownFields.has(field));
 };
@@ -174,6 +188,15 @@ const validateAbsent = (schema: ZodCompat): boolean => {
   const parsed = attempt(() => schema.parse(NO_VALUE));
   return parsed.ok && parsed.value === undefined;
 };
+
+const validateFilled = (schema: unknown): boolean => {
+  const parsed = attempt(() => (validateZodCompat(schema) ? schema.parse(NO_VALUE) : NO_VALUE));
+  return parsed.ok && parsed.value !== undefined;
+};
+
+/** Whether the field gets a value, such as a default, when the document does not have it. */
+export const validateFilledField = (schema: ZodCompat, field: string): boolean =>
+  partsOf(schema).some((part) => validateFilled(fieldsOf(part).get(field)));
 
 /** The schemas of a field that take a number: several when it is a union. */
 export const numberSchemas = (schema: ZodCompat): readonly ZodCompat[] =>
