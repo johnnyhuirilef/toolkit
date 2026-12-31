@@ -501,6 +501,8 @@ works only with the documents of `'default'`.
 In a collection that already has documents without `docType`, write it in them first: `variant()`
 does not find a document that lacks it.
 
+Thanks to Scott, from the NestJS community on Discord, for sharing this pattern.
+
 ### Update without validation
 
 `unsafeUpdateMany` sends a MongoDB update as it is. Use it for what the methods above do not cover,
