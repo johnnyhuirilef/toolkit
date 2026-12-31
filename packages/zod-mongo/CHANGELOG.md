@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.1](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.12.0...mongo-v0.12.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **mongo:** accept a union of one variant with the package zod 3.25 ([#185](https://github.com/johnnyhuirilef/toolkit/issues/185)) ([622dbaf](https://github.com/johnnyhuirilef/toolkit/commit/622dbaf01633b79a53798b7ab2d1cbad612707f4))
+
+
+### Documentation
+
+* **mongo:** credit Scott for the one-variant recipe ([#187](https://github.com/johnnyhuirilef/toolkit/issues/187)) ([746878d](https://github.com/johnnyhuirilef/toolkit/commit/746878dc9b8e5c81b84e45e6ca6d84b3106840fd))
+
 ## [0.12.0](https://github.com/johnnyhuirilef/toolkit/compare/mongo-v0.11.3...mongo-v0.12.0) (2026-12-30)
 
 

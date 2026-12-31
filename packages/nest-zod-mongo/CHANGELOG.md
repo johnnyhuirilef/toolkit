@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.10](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.8.9...nest-mongo-v0.8.10) (2026-12-31)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @code-lovers/mongo bumped to 0.12.1
+  * peerDependencies
+    * @code-lovers/mongo bumped from ^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 to ^0.12.1
+
 ## [0.8.9](https://github.com/johnnyhuirilef/toolkit/compare/nest-mongo-v0.8.8...nest-mongo-v0.8.9) (2026-12-30)
 
 
