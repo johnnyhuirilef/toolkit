@@ -516,3 +516,89 @@ describe('a command of a variant', () => {
     );
   });
 });
+
+// Pins the section "Start with one variant" of the README.
+describe('variant() of a collection that starts with one variant', () => {
+  const audit = z.object({ createdBy: z.string(), updatedAt: z.number().default(1) });
+  const audit3 = z3.object({ createdBy: z3.string(), updatedAt: z3.number().default(1) });
+  const PERSON = audit.extend({ docType: z.literal('default'), name: z.string() });
+  const PERSON3 = audit3.extend({ docType: z3.literal('default'), name: z3.string() });
+  const FIRST = {
+    'Zod 4': z.discriminatedUnion('docType', [PERSON]),
+    'Zod 3': z3.discriminatedUnion('docType', [PERSON3]),
+  };
+  const LATER = {
+    'Zod 4': z.discriminatedUnion('docType', [
+      PERSON,
+      audit.extend({ docType: z.literal('business'), taxId: z.string() }),
+    ]),
+    'Zod 3': z3.discriminatedUnion('docType', [
+      PERSON3,
+      audit3.extend({ docType: z3.literal('business'), taxId: z3.string() }),
+    ]),
+  };
+
+  const setupAccounts = <Schema extends (typeof FIRST | typeof LATER)[keyof typeof FIRST]>(
+    schema: Schema,
+    database = createInMemoryDatabase(),
+  ) => ({
+    database,
+    accounts: createRepository(
+      defineCollection('accounts', { schema, idStrategy: 'uuid' }),
+      database,
+    ),
+  });
+
+  it.each(['Zod 4', 'Zod 3'] as const)(
+    'should write the discriminator and update some fields with %s',
+    async (version) => {
+      // Arrange
+      const { accounts, database } = setupAccounts(FIRST[version]);
+      const people = accounts.variant('default');
+
+      // Act
+      await people.insert({ name: 'Alice', createdBy: 'admin' });
+      await people.updateMany({}, { name: 'Alice Smith' });
+
+      // Assert
+      expect(await database.collection('accounts').find({}).toArray()).toStrictEqual([
+        {
+          _id: expect.any(String),
+          docType: 'default',
+          name: 'Alice Smith',
+          createdBy: 'admin',
+          updatedAt: 1,
+        },
+      ]);
+    },
+  );
+
+  it.each(['Zod 4', 'Zod 3'] as const)(
+    'should keep its documents apart when %s gets another variant',
+    async (version) => {
+      // Arrange
+      const { accounts: first, database } = setupAccounts(FIRST[version]);
+      await first.variant('default').insert({ name: 'Alice', createdBy: 'admin' });
+      const BUSINESS = { _id: 'acme', docType: 'business', taxId: '1', createdBy: 'admin' };
+      await database.collection('accounts').insertMany([BUSINESS]);
+      const { accounts: later } = setupAccounts(LATER[version], database);
+
+      // Act
+      const result = await later.variant('default').find();
+
+      // Assert
+      expect(result).toStrictEqual({
+        ok: true,
+        value: [
+          {
+            _id: expect.any(String),
+            docType: 'default',
+            name: 'Alice',
+            createdBy: 'admin',
+            updatedAt: 1,
+          },
+        ],
+      });
+    },
+  );
+});

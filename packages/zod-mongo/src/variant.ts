@@ -17,16 +17,20 @@ type IsWide<Value> = string extends Value
       ? true
       : false;
 
-/** Whether the values are literals, and more than one. */
-type AreLiterals<Values> = [Values] extends [string | number | boolean | null]
+/** Whether the values are literals: more than one in a union, and only one in a single variant. */
+type TellsVariant<Values, Type> = [Values] extends [string | number | boolean | null]
   ? IsWide<Values> extends true
     ? false
-    : IsUnion<Values>
+    : IsUnion<Values> extends IsUnion<Type>
+      ? true
+      : false
   : false;
 
-/** The fields that every member of a union has, with a literal that is not the same in all. */
+/** The fields that every variant has, with a literal that is not the same in all. */
 type LiteralField<Type> = keyof {
-  [Field in keyof Type & string as AreLiterals<Type[Field]> extends false ? never : Field]: true;
+  [Field in keyof Type & string as TellsVariant<Type[Field], Type> extends false
+    ? never
+    : Field]: true;
 };
 
 /** The name of the discriminator in the definition, which each version of Zod keeps elsewhere. */

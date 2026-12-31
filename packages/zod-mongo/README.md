@@ -470,6 +470,37 @@ await purchases.find({ where: { currency: 'CLP' } }); // only purchases
 - With [relations](#relations), the repository of a variant has no `with`.
 - Its type is `VariantRepository<typeof Events, 'purchase'>`.
 
+#### Start with one variant
+
+A collection that may have more kinds of documents later can have a discriminator from the first
+day. Then a new kind is only a new variant: the stored documents and the code that uses them stay as
+they are.
+
+```typescript
+const audit = z.object({
+  createdBy: z.string(),
+  createdAt: z.date().default(() => new Date()),
+  updatedAt: z.date().default(() => new Date()),
+});
+
+const Accounts = defineCollection('accounts', {
+  schema: z.discriminatedUnion('docType', [
+    audit.extend({ docType: z.literal('default'), name: z.string() }),
+  ]),
+  updateDefaults: { updatedAt: () => new Date() },
+});
+const accounts = createRepository(Accounts, db).variant('default');
+
+await accounts.insert({ name: 'Alice', createdBy: 'admin' }); // writes docType: 'default'
+await accounts.updateById(id, { name: 'Alice Smith' }); // also writes updatedAt
+```
+
+Later, add `audit.extend({ docType: z.literal('business'), ... })` to the union. `accounts` still
+works only with the documents of `'default'`.
+
+In a collection that already has documents without `docType`, write it in them first: `variant()`
+does not find a document that lacks it.
+
 ### Update without validation
 
 `unsafeUpdateMany` sends a MongoDB update as it is. Use it for what the methods above do not cover,
